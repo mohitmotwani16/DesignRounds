@@ -13,6 +13,7 @@ import { interviewsRouter } from "./modules/interviews.js";
 import { articlesRouter } from "./modules/articles.js";
 import { maintenanceRouter } from "./modules/maintenance.js";
 import { catalogRouter } from "./modules/catalog.js";
+import { trendingRouter } from "./modules/trending.js";
 import { roundsRouter } from "./modules/rounds.js";
 import { waitlistRouter } from "./modules/waitlist.js";
 import { reportsRouter } from "./modules/reports.js";
@@ -70,6 +71,8 @@ export async function createApp({ migrate = true, serveFrontend = true } = {}) {
   });
   // Public catalog: no cookies or session lookup, so it never touches the database.
   api.use("/v1", catalogRouter);
+  // Trending guides: public and CDN-cached, and never touches the database either.
+  api.use("/v1", trendingRouter);
   // Voice answers carry base64 audio, so they get a larger limit than everything else
   // (a parsed body is skipped by the general parser below).
   api.use("/v1/sessions/:sessionId/interview/audio", express.json({ limit: "3mb" }));

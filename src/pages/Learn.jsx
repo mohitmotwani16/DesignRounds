@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { SearchBox, ShortcutHint, useSearchShortcut } from "../components/SearchBox.jsx";
+import { SearchBox, ShortcutHint, useSearchShortcut, useSearchTracking } from "../components/SearchBox.jsx";
 import { Activity, ArrowLeft, ArrowRight, Blocks, BookOpen, Bot, Boxes, Braces, Brain, ChevronDown, ChevronRight, Clock3, Database, ExternalLink, Gauge, ListOrdered, LoaderCircle, Lock, Map as MapIcon, Menu, MessageSquare, Network, PenLine, Search, Server, Share2, ShieldCheck, Smartphone, Sparkles, Target, Users, Workflow, X, Zap } from "lucide-react";
 import { getTrack, prompts, tracks } from "../data/prompts.js";
 import { CATEGORIES, DISCIPLINES, GROUPS, LEARN_PATH, LEARN_UPDATED, categoryById, neighbours, topicMeta, topicPath } from "../learn/catalog.js";
@@ -13,6 +13,7 @@ import { searchIntent, searchKeywords } from "../learn/search-intent.js";
 import { Rich, plainText } from "../components/rich.jsx";
 import { AccessBadge, LevelMeter, SiteFooter } from "../components/site.jsx";
 import { LearnEndCta, LearnLoginPrompt } from "../components/LearnLoginPrompt.jsx";
+import { TrendingGuides } from "../components/TrendingGuides.jsx";
 import { useAuth } from "../auth.jsx";
 import { Link, useRoute } from "../router.js";
 import { roundPath, trackPath, TRACK_SEO } from "../seo.js";
@@ -85,6 +86,7 @@ export function LearnSidebar({ currentSlug }) {
     group,
     visible: group.categories.map(categoryById).filter(Boolean).map((category) => [category, categoryEntries(category).filter(matches)]).filter(([, list]) => list.length),
   })).filter(({ visible }) => visible.length);
+  useSearchTracking("learn_sidebar", query, needle ? families.reduce((sum, { visible }) => sum + visible.reduce((count, [, list]) => count + list.length, 0), 0) : null);
 
   const currentTitle = currentCategory ? categoryById(currentCategory)?.title : null;
 
@@ -377,6 +379,8 @@ export function LearnTopicPage({ slug }) {
                 </nav>
               )}
 
+              <TrendingGuides variant="article" exclude={slug} limit={5} title="Trending in the handbook this week" />
+
               <LearnEndCta slug={slug} />
 
               <nav className="learn-pager" aria-label="Previous and next topic">
@@ -424,7 +428,9 @@ export function LearnHubPage() {
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
   const all = CATEGORIES.flatMap(categoryEntries);
-  const results = needle ? all.filter((entry) => `${entry.title} ${entry.short} ${entry.description} ${categoryById(entry.category)?.title || ""}`.toLowerCase().includes(needle)) : [];
+  // Search keywords let a reader's phrasing ("scd type 2", "lld") find a guide titled otherwise.
+  const results = needle ? all.filter((entry) => `${entry.title} ${entry.short} ${entry.description} ${categoryById(entry.category)?.title || ""} ${searchKeywords(entry.slug).join(" ")}`.toLowerCase().includes(needle)) : [];
+  useSearchTracking("learn_hub", query, needle ? results.length : null);
   const general = ROADMAPS["system-design"];
   const families = GROUPS.filter((group) => group.id !== "start");
 
@@ -467,6 +473,8 @@ export function LearnHubPage() {
           </section>
         ) : (
           <>
+            <TrendingGuides variant="hub" lede="The guides other engineers are reading most right now." />
+
             <section className="lh-section" id="roadmaps" aria-labelledby="lh-roadmaps-title">
               <div className="lh-section-head">
                 <h2 id="lh-roadmaps-title">Follow a roadmap</h2>

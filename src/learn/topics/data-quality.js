@@ -14,6 +14,18 @@ export default {
       ["Accuracy / reconciliation", "Does it match the source of truth?", "Daily revenue equals the payment system's settlement total"],
     ] },
 
+    { type: "h2", text: "Data observability vs data quality" },
+    { type: "p", text: "The two terms are often used interchangeably, but they answer different questions. **Data quality** is a property of the data, checked against rules you wrote down in advance: is `order_id` unique, does revenue reconcile. **Data observability** is the ability to notice and explain problems you didn't write a rule for, by watching every important table's freshness, volume, schema and distributions over time and tracing a problem through lineage to its cause and its consumers." },
+    { type: "table", head: ["", "Data quality checks", "Data observability"], rows: [
+      ["Question it answers", "Does this data meet the rules we know about?", "Is anything unusual happening, and where did it start?"],
+      ["How problems are found", "Explicit tests: `not null`, `unique`, accepted values, reconciliation", "Monitors with learned baselines on freshness, volume, schema and distribution"],
+      ["Coverage", "The tables and rules someone wrote tests for", "Every monitored table, including failures nobody predicted"],
+      ["When it runs", "Inside the pipeline, before data is published", "Continuously, across pipelines and warehouses"],
+      ["Typical output", "A failed test that blocks or quarantines a load", "An alert with lineage: the upstream cause and the affected dashboards and models"],
+      ["Typical tools", "dbt tests, Great Expectations, Soda checks", "Monte Carlo, Bigeye, Elementary"],
+    ] },
+    { type: "p", text: "You need both. Quality checks are precise but only cover what you anticipated; observability is broad but can't tell you a value is wrong if it looks like yesterday's. A practical setup writes blocking tests for the rules that matter most (keys, reconciliation) and adds freshness and volume monitors on every table consumers depend on." },
+
     { type: "h2", text: "Where to check in a pipeline" },
     { type: "diagram", kind: "flow", caption: "Checks at each boundary stop bad data close to where it entered, and failed checks either block publication or quarantine rows.", nodes: [
       { id: "src", label: "Source", shape: "pill", col: 0, row: 1 },

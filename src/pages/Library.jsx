@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { SearchBox } from "../components/SearchBox.jsx";
+import { SearchBox, useSearchTracking } from "../components/SearchBox.jsx";
 import { ArrowRight, ArrowUp, Check, ChevronDown, LayoutGrid, PlayCircle, RotateCcw, SearchX, SlidersHorizontal, WifiOff, X } from "lucide-react";
 import { practiceTracks } from "../data/interests.js";
 import { prompts, topics, tracks } from "../data/prompts.js";
@@ -108,6 +108,9 @@ export default function LibraryPage({ onStart, track: routeTrack }) {
   const prefer = useMemo(() => (sort === "recommended" ? practiceTracks(user) : []), [sort, user]);
   const query = useMemo(() => ({ q, track, level: levels, duration: durations, topic: selectedTopics, access, sort, prefer }), [q, track, levels, durations, selectedTopics, access, sort, prefer]);
   const catalog = useCatalog(query);
+  // Counted only once the results for this exact query have arrived.
+  const settled = q && catalog.status === "idle" && catalog.key === JSON.stringify(query);
+  useSearchTracking("library", q, settled ? catalog.total : null);
 
   useEffect(() => {
     if (authStatus !== "signed-in") { setSessions([]); return undefined; }

@@ -77,7 +77,7 @@ export default {
     "Scope memories per user and give users control and deletion.",
     "Address memory poisoning and sensitive data.",
   ],
-  related: ["ai-agent-architecture", "retrieval-augmented-generation", "prompt-injection", "design-chatgpt", "vector-databases"],
+  related: ["ai-agent-architecture", "retrieval-augmented-generation", "prompt-injection", "design-chatgpt", "vector-databases", "context-engineering"],
   practice: ["rag-search"],
   reading: [
     { title: "MemGPT: Towards LLMs as Operating Systems", publisher: "Packer et al., 2023", url: "https://arxiv.org/abs/2310.08560" },
