@@ -10,6 +10,25 @@ export function nuggetDebriefSent(turns) {
   return turns.some((turn) => turn.role === "interviewer" && String(turn.content ?? "").includes("Quick debrief:"));
 }
 
+// Communication feedback after a drill closes: at most this many calls per session, and
+// a call still marked as running after this long (deadline plus one repair round) is
+// treated as lost, so the Review tab doesn't wait forever.
+export const DRILL_COMMUNICATION_ATTEMPTS = 2;
+export const DRILL_COMMUNICATION_STALE_MS = 75_000;
+
+/** A learner turn the communication feedback can judge: a typed answer or a transcribed voice answer. */
+export function isLearnerAnswer(turn) {
+  return turn.role === "learner" && (turn.kind === "message" || (turn.kind === "audio" && Boolean(turn.content)));
+}
+
+/** Whether the drill's communication feedback is still coming: running now, or due another attempt. */
+export function drillCommunicationPending(stateRow, turns, now = Date.now()) {
+  if (stateRow?.drill_communication || !turns.some(isLearnerAnswer)) return false;
+  if ((stateRow?.drill_communication_attempts ?? 0) < DRILL_COMMUNICATION_ATTEMPTS) return true;
+  const started = stateRow?.drill_communication_started_at ? new Date(stateRow.drill_communication_started_at).getTime() : 0;
+  return now - started < DRILL_COMMUNICATION_STALE_MS;
+}
+
 /** Tighter pacing for short incident drills. */
 export function nuggetDrillConventions(conventions) {
   return {

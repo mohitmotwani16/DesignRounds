@@ -112,9 +112,10 @@ export function leadingFields(rawJson) {
 // output. Every call is metered in ai_usage; no prompt or output text is logged.
 //
 // A task is { name, output: zodSchema, fake(input) } plus either { system, buildUser(input) }
-// or { blocks(input) } returning context blocks.
+// or { blocks(input) } returning context blocks. `settings` names another entry of
+// aiConfig.tasks to run with (model, deadline); usage is still recorded under `name`.
 export async function runTask(task, input, { userId, sessionId, meter = true } = {}) {
-  const settings = aiConfig.tasks[task.name];
+  const settings = aiConfig.tasks[task.settings ?? task.name];
   const meta = { task: task.name, userId, sessionId, meter };
 
   if (aiConfig.provider === "fake") {
@@ -180,7 +181,7 @@ function gateRejection(gate, raw) {
 }
 
 export async function runTaskStream(task, input, { userId, sessionId, meter = true, onDelta, onReset, gate } = {}) {
-  const settings = aiConfig.tasks[task.name];
+  const settings = aiConfig.tasks[task.settings ?? task.name];
   const meta = { task: task.name, userId, sessionId, meter };
 
   if (aiConfig.provider === "fake") {
