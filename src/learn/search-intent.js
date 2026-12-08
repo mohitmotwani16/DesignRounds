@@ -15,7 +15,7 @@ export const SEARCH_INTENT = {
     ],
   },
   "four-step-dimensional-design": {
-    keywords: ["four step dimensional design process", "kimball four step process", "declare the grain", "how to design a fact table", "dimensional design process"],
+    keywords: ["four step dimensional design process", "kimball four step process", "kimball 4 step process", "4 step design process", "declare the grain", "how to design a fact table", "dimensional design process"],
     faq: [
       { q: "What are the four steps of dimensional design?", a: "Choose the business process, declare the grain, identify the dimensions, and identify the facts, in that order. Each step constrains the next." },
       { q: "Why should the grain be as atomic as possible?", a: "Atomic data can always be summarised to answer new questions, but summarised data can never be broken back down. Starting atomic also means you rarely have to rebuild a fact table when requirements change." },
@@ -244,7 +244,7 @@ export const SEARCH_INTENT = {
     ],
   },
   "cold-start-problem": {
-    keywords: ["cold start problem", "cold start recommender system", "new user recommendations", "new item cold start", "how to solve cold start"],
+    keywords: ["cold start problem", "cold start problem in recommender systems", "cold start recommender system", "content based filtering cold start", "new user recommendations", "new item cold start", "how to solve cold start"],
     faq: [
       { q: "What is the cold start problem?", a: "When a recommender has no interaction history for a new user, a new item or a new system, so collaborative signals do not exist and new items may never get exposure." },
       { q: "How do you solve cold start for new items?", a: "Use content-based embeddings from text, images and metadata so the item has a representation on arrival, start from creator or category priors, reserve exploration impressions for new items, and stream early engagement into features quickly." },
@@ -547,6 +547,138 @@ export const SEARCH_INTENT = {
     faq: [
       { q: "How do AI video generators like Seedance work?", a: "A VAE compresses video into a small latent, a diffusion transformer with separate spatial and temporal layers turns noise into a latent guided by text and references, a refiner raises the resolution, and a VAE decoder produces the frames. Distillation reduces the number of steps needed." },
       { q: "How do you serve AI video generation at scale?", a: "Run generation as asynchronous jobs with priority tiers, estimate work in GPU-seconds, schedule multi-GPU stages as gangs, checkpoint latents between stages, offer cheap low-resolution drafts, scan outputs for safety, add provenance labels, and deliver through a CDN." },
+    ],
+  },
+  // Pages Google already shows for these searches (Search Console, Oct–Dec 2026). The
+  // keywords and questions match how people phrase them, so the result reads as the answer.
+  "load-shedding": {
+    keywords: ["what is load shedding in system design", "load shedding system design", "graceful degradation", "load shedding vs rate limiting", "admission control", "overload protection"],
+    faq: [
+      { q: "What is load shedding in system design?", a: "Deliberately rejecting some requests when a service is overloaded, quickly and cheaply, so the requests it accepts are still served fast. Without it, every request slows down, clients time out and retry, and the service ends up serving almost nothing." },
+      { q: "What is the difference between load shedding and rate limiting?", a: "Rate limiting caps how much each client may send, whatever the server's state, to keep usage fair. Load shedding reacts to the server's own overload and drops the least important work first, whoever sent it. Most systems use both." },
+      { q: "What is graceful degradation?", a: "Turning off or simplifying non-essential features under stress, such as showing popular items instead of personalised recommendations, so the core actions like login and checkout keep working." },
+    ],
+  },
+  "slowly-changing-dimensions": {
+    keywords: ["scd 1 vs 2 vs 3", "scd type 1 vs type 2 vs type 3", "scd types", "scd type 2", "slowly changing dimension type 2", "slowly changing dimensions", "scd type 2 merge"],
+    faq: [
+      { q: "What is the difference between SCD Type 1, Type 2 and Type 3?", a: "Type 1 overwrites the old value, so no history is kept. Type 2 adds a new row for each change with effective dates and a current flag, so full history is kept. Type 3 keeps the previous value in an extra column, so only one prior version is kept." },
+      { q: "When should I use SCD Type 2?", a: "When reports must show facts against the attribute values that were true at the time, such as sales by the region a customer lived in when they bought. Use Type 1 for corrections and attributes nobody analyses historically." },
+      { q: "How do you load an SCD Type 2 table?", a: "Compare incoming rows with the current dimension rows, expire the changed ones by setting their end date and current flag, and insert new versions with new surrogate keys, usually in one MERGE statement." },
+    ],
+  },
+  "lambda-vs-kappa-architecture": {
+    keywords: ["lambda vs kappa architecture", "lambda architecture", "kappa architecture", "lambda and kappa architecture", "batch layer speed layer serving layer", "kappa architecture reprocessing"],
+    faq: [
+      { q: "What is the difference between Lambda and Kappa architecture?", a: "Lambda runs two pipelines, a batch layer for complete, accurate results and a speed layer for fresh approximate ones, merged in a serving layer. Kappa runs a single streaming pipeline and recomputes history by replaying the event log through it." },
+      { q: "When should you choose Kappa over Lambda?", a: "When one streaming engine can produce correct results and the event log is retained long enough to replay. Choose Lambda when batch recomputation is much cheaper or more accurate than streaming, and you accept maintaining the logic twice." },
+    ],
+  },
+  "design-patterns": {
+    keywords: ["lld design patterns", "design patterns for lld interview", "low level design patterns", "lld interview preparation", "strategy pattern", "observer pattern", "factory pattern"],
+    faq: [
+      { q: "Which design patterns are most important for LLD interviews?", a: "Strategy, observer, factory, builder, singleton, state, decorator and adapter cover most low-level design questions, such as parking lots, elevators, vending machines and notification systems." },
+      { q: "How should I use design patterns in an LLD interview?", a: "Start from the requirements and classes, then name a pattern only where it solves a concrete problem, such as strategy for swappable pricing rules or state for an elevator's modes, and explain the trade-off it brings." },
+    ],
+  },
+  "probabilistic-data-structures": {
+    keywords: ["count min sketch vs hyperloglog", "bloom filter", "hyperloglog", "count min sketch", "probabilistic data structures", "bloom filter vs hyperloglog"],
+    faq: [
+      { q: "What is the difference between Count-Min Sketch and HyperLogLog?", a: "HyperLogLog estimates how many distinct items a stream contains, such as unique visitors. Count-Min Sketch estimates how often each item appears, such as the views of each video, and is used for heavy hitters and top-k." },
+      { q: "When should you use a Bloom filter?", a: "When you need a fast, memory-cheap answer to whether an item might be in a set, and an occasional false positive is acceptable but a false negative is not, such as skipping disk reads for keys that don't exist." },
+    ],
+  },
+  "cache-eviction": {
+    keywords: ["cache eviction policies", "lru vs lfu", "lfu vs lru", "best cache eviction policy", "lru cache", "redis eviction policy", "cache sizing"],
+    faq: [
+      { q: "What is the difference between LRU and LFU?", a: "LRU evicts the item that hasn't been used for the longest time, which suits recency-driven traffic. LFU evicts the item used least often, which keeps long-term popular items but adapts slowly when popularity shifts." },
+      { q: "Which cache eviction policy is best?", a: "LRU, or an approximation of it, is the right default for most workloads. Prefer LFU when a stable set of items stays popular for a long time, and measure hit rate on real traffic before changing policy." },
+    ],
+  },
+  "geo-replication": {
+    keywords: ["geo replication", "multi region database", "active active replication", "multi region architecture", "cross region replication", "geo replicated database"],
+    faq: [
+      { q: "What is geo-replication?", a: "Keeping copies of a database in several geographic regions so users read nearby data with low latency and the system survives losing a whole region. The cost is that writes either wait for distant regions or accept that regions briefly disagree." },
+      { q: "What is the difference between single-leader and multi-leader geo-replication?", a: "Single-leader sends every write to one region and replicates outwards, which keeps writes consistent but adds latency for distant users. Multi-leader (active-active) accepts writes in every region, which is fast locally but needs conflict resolution when two regions change the same data." },
+    ],
+  },
+  "mlops-model-registry": {
+    keywords: ["mlops model registry", "model registry", "what is a model registry", "ci cd for machine learning", "mlops pipeline", "model versioning"],
+    faq: [
+      { q: "What is a model registry in MLOps?", a: "A versioned catalogue of trained models with the metadata needed to trust and reproduce them: the code and data versions used, metrics, lineage, approval state and which version is deployed in each environment. Deployments and rollbacks are driven from it." },
+      { q: "How is CI/CD for ML different from normal CI/CD?", a: "Besides code, ML pipelines version data and models, retrain on new data, and gate promotion on evaluation metrics against the current model, not just on passing tests. A model can break with no code change when the data shifts." },
+    ],
+  },
+  "data-quality": {
+    keywords: ["data observability vs data quality", "data quality checks", "data observability", "data quality dimensions", "data quality in data pipelines", "data sla"],
+    faq: [
+      { q: "What is the difference between data observability and data quality?", a: "Data quality checks test data against rules you know in advance, such as unique keys or reconciled totals. Data observability continuously monitors freshness, volume, schema and distributions to catch problems nobody wrote a rule for, and uses lineage to find their cause and impact." },
+      { q: "What are the dimensions of data quality?", a: "Freshness, volume or completeness, schema, validity, uniqueness, referential integrity, distribution and accuracy against the source of truth." },
+    ],
+  },
+  "retrieval-augmented-generation": {
+    keywords: ["rag architecture", "rag architecture explained", "retrieval augmented generation", "what is rag", "rag pipeline", "rag system design"],
+    faq: [
+      { q: "What is RAG architecture?", a: "Retrieval-augmented generation splits documents into chunks, embeds and indexes them, retrieves the chunks most relevant to a question at query time, and puts them in the LLM's prompt so the answer is grounded in your data and can cite its sources." },
+      { q: "What are the main components of a RAG system?", a: "An ingestion pipeline (parsing, chunking, embedding), a vector or hybrid search index, a retriever with re-ranking, a prompt builder that assembles context and instructions, the LLM, and evaluation of both retrieval and answers." },
+    ],
+  },
+  "rate-limiting": {
+    keywords: ["rate limiting", "rate limiter", "api rate limiting algorithms explained", "token bucket vs leaky bucket", "sliding window rate limiting", "distributed rate limiter"],
+    faq: [
+      { q: "What are the main rate limiting algorithms?", a: "Token bucket, leaky bucket, fixed window counter, sliding window log and sliding window counter. Token bucket is the most common because it allows short bursts while enforcing an average rate." },
+      { q: "How do you build a distributed rate limiter?", a: "Keep counters or token buckets in a shared store such as Redis, update them atomically with a script, key them by user, API key or IP, and return 429 with a Retry-After header when a limit is reached." },
+    ],
+  },
+  "pagination": {
+    keywords: ["cursor based pagination in api", "offset pagination in api", "cursor vs offset pagination", "keyset pagination", "api pagination", "pagination system design"],
+    faq: [
+      { q: "What is the difference between offset and cursor pagination?", a: "Offset pagination skips N rows and returns the next page, which is simple and allows jumping to any page but gets slower on deep pages and skips or repeats rows when data changes. Cursor pagination returns the rows after the last item seen, which stays fast and stable but only moves forward or back." },
+      { q: "When should an API use cursor pagination?", a: "For large or frequently changing collections such as feeds, logs and search results, where deep offsets would be slow and inserts would shift pages." },
+    ],
+  },
+  "sharding": {
+    keywords: ["database sharding", "what is sharding", "sharding vs partitioning", "shard key", "how to choose a shard key", "database partitioning"],
+    faq: [
+      { q: "What is database sharding?", a: "Splitting one dataset across several database servers, each holding a subset of the rows chosen by a shard key, so storage and write throughput can grow beyond one machine." },
+      { q: "How do you choose a shard key?", a: "Pick a key that spreads data and traffic evenly and that most queries include, so each query touches one shard. Avoid keys with hot values, such as a celebrity's user ID or the current date." },
+    ],
+  },
+  "consistent-hashing": {
+    keywords: ["consistent hashing", "consistent hashing explained", "hash ring", "virtual nodes", "consistent hashing in system design"],
+    faq: [
+      { q: "What is consistent hashing?", a: "A way to assign keys to servers by placing both on a hash ring, so each key belongs to the next server clockwise. When a server is added or removed, only the keys next to it move, instead of almost all keys as with hash mod N." },
+      { q: "Why does consistent hashing use virtual nodes?", a: "Each physical server is placed on the ring many times, which evens out the share of keys each server owns and spreads a failed server's load across many others instead of one neighbour." },
+    ],
+  },
+  "dimensional-modeling": {
+    keywords: ["star schema", "what is star schema", "3nf vs star schema", "star schema vs snowflake schema", "dimensional modeling", "fact and dimension tables"],
+    faq: [
+      { q: "What is a star schema?", a: "A data warehouse model with one central fact table of measurements, such as order lines, joined directly to denormalised dimension tables that describe them, such as customer, product and date." },
+      { q: "What is the difference between 3NF and a star schema?", a: "3NF normalises data to remove redundancy, which suits transactional systems with many small writes. A star schema denormalises dimensions so analytical queries need few joins and are easy to write, which suits reporting." },
+    ],
+  },
+  "ci-cd-pipelines": {
+    keywords: ["ci cd pipeline", "ci/cd pipelines", "what is ci cd", "continuous delivery vs continuous deployment", "ci cd pipeline stages"],
+    faq: [
+      { q: "What is a CI/CD pipeline?", a: "An automated path from a code change to production: continuous integration builds and tests every change, and continuous delivery packages the result and promotes it through environments, ready to release at any time." },
+      { q: "What is the difference between continuous delivery and continuous deployment?", a: "With continuous delivery, every change that passes the pipeline can be released, but a person decides when. With continuous deployment, every passing change goes to production automatically." },
+    ],
+  },
+  "context-engineering": {
+    keywords: ["context engineering", "context engineering for ai agents", "context engineering vs prompt engineering", "context window management", "context compaction", "context rot", "lost in the middle"],
+    faq: [
+      { q: "What is context engineering?", a: "Deciding what goes into an LLM's context window on every call: instructions, tools, retrieved knowledge, memory and earlier steps, in what order and at what length, so the model has the smallest set of high-signal tokens it needs for the next step." },
+      { q: "What is the difference between context engineering and prompt engineering?", a: "Prompt engineering is writing good instructions for one call. Context engineering manages everything the model sees across many calls, which matters most for agents whose context is rebuilt and grows on every step." },
+      { q: "How do long-running agents manage their context?", a: "They clear tool results once used, compact old history into summaries, keep structured notes outside the context, load content just in time from references, and delegate focused work to sub-agents with fresh contexts." },
+    ],
+  },
+  "agent-evaluation": {
+    keywords: ["ai agent evaluation", "how to evaluate ai agents", "agent evals", "evaluating llm agents", "pass^k", "pass@k vs pass^k", "agent trajectory evaluation"],
+    faq: [
+      { q: "How do you evaluate an AI agent?", a: "Give it realistic tasks in a sandboxed environment, run each task several times, and grade the final state in the system of record, the trajectory of tool calls, the response to the user, cost and steps, and policy violations." },
+      { q: "What is the difference between pass@k and pass^k?", a: "pass@k is the chance that at least one of k attempts succeeds, which measures capability. pass^k is the chance that all k attempts succeed, which measures the reliability an agent needs when it acts on its own every time." },
+      { q: "How would you evaluate an agent beyond checking its final answer?", a: "Check that the claimed action really happened in the system, that the tools were called in an allowed order with valid arguments, that no forbidden or unauthorised calls were made, and that the run stayed within its step, token and cost budgets." },
     ],
   },
 };

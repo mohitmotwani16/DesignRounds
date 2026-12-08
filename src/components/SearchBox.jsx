@@ -1,5 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
+import { trackSearch } from "../analytics.js";
+import { searchTerm } from "../search-term.js";
+
+// Records a search once the reader stops typing, so "k", "ka", "kaf" aren't three searches.
+// `results` is the number of matches shown; pass null while they are still loading and
+// the search is recorded when they arrive. Each distinct term is recorded once per page.
+const SEARCH_SETTLE_MS = 1500;
+export function useSearchTracking(surface, query, results) {
+  const sent = useRef(new Set());
+  useEffect(() => {
+    const term = searchTerm(query);
+    if (term.length < 2 || results === null || results === undefined || sent.current.has(term)) return undefined;
+    const timer = window.setTimeout(() => {
+      sent.current.add(term);
+      trackSearch({ surface, query: term, results });
+    }, SEARCH_SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [surface, query, results]);
+}
 
 // Ctrl K (⌘ K on a Mac) anywhere, or "/" when not already typing, focuses the page's
 // search. Shared by the library, the handbook and the handbook's sidebar.

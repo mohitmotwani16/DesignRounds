@@ -84,7 +84,7 @@ Orchestrator + 4 workers   : planner 10K + 4 × 40K (each reads its own sources)
     "Define compact, typed handoff payloads and durable state.",
     "Cap depth, handoffs and budgets, and trace across agents.",
   ],
-  related: ["ai-agent-architecture", "llm-tool-calling-mcp", "agent-memory", "llm-cost-optimization", "design-customer-support-ai-agent"],
+  related: ["ai-agent-architecture", "llm-tool-calling-mcp", "agent-memory", "llm-cost-optimization", "design-customer-support-ai-agent", "context-engineering"],
   practice: ["rag-search"],
   reading: [
     { title: "Building effective agents", publisher: "Anthropic", url: "https://www.anthropic.com/research/building-effective-agents" },
