@@ -1,133 +1,628 @@
 {
+  "schemaVersion": 2,
   "promptId": "offline-first-sync",
+  "packVersion": "pack-c2fde422",
+  "inputsFingerprint": "d3db8e137aa620ec392bc46f0150f6efdf8e2b2daadf2542b3b36c041f90dfe3",
+  "design": {
+    "summary": "This architecture supports a fully offline-first mobile experience by using a local database as the primary data source and an outbox to queue pending mutations. A background sync engine pushes local changes to the cloud and pulls remote deltas using version cursors. Conflict resolution and background cleanup workers ensure data remains consistent across multiple devices without data loss or unbounded storage growth.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-mobile",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "mobile",
+            "label": "Mobile UI"
+          }
+        },
+        {
+          "id": "c-local-db",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-sqlite",
+            "label": "Local SQLite"
+          }
+        },
+        {
+          "id": "c-outbox",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {
+            "kind": "outbox",
+            "label": "Pending Outbox"
+          }
+        },
+        {
+          "id": "c-sync-engine",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 430
+          },
+          "data": {
+            "kind": "service",
+            "label": "Sync Daemon"
+          }
+        },
+        {
+          "id": "s-websocket",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "websocket",
+            "label": "Push Notifier"
+          }
+        },
+        {
+          "id": "gw-api",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "s-sync",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "service",
+            "label": "Sync Service"
+          }
+        },
+        {
+          "id": "s-conflict",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "service",
+            "label": "Conflict Resolver"
+          }
+        },
+        {
+          "id": "q-changes",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-kafka",
+            "label": "Change Events"
+          }
+        },
+        {
+          "id": "db-primary",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-postgres",
+            "label": "Notes DB"
+          }
+        },
+        {
+          "id": "db-cursors",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "t-redis",
+            "label": "Cursor Cache"
+          }
+        },
+        {
+          "id": "w-tombstone",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "worker",
+            "label": "Tombstone Cleaner"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "c-mobile",
+          "target": "c-local-db",
+          "label": "read/write notes"
+        },
+        {
+          "id": "e2",
+          "source": "c-mobile",
+          "target": "c-outbox",
+          "label": "queue changes"
+        },
+        {
+          "id": "e3",
+          "source": "c-sync-engine",
+          "target": "c-local-db",
+          "label": "apply remote"
+        },
+        {
+          "id": "e4",
+          "source": "c-sync-engine",
+          "target": "c-outbox",
+          "label": "read pending"
+        },
+        {
+          "id": "e5",
+          "source": "c-sync-engine",
+          "target": "gw-api",
+          "label": "pull/push sync"
+        },
+        {
+          "id": "e6",
+          "source": "s-websocket",
+          "target": "c-sync-engine",
+          "label": "push events",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e7",
+          "source": "gw-api",
+          "target": "s-sync",
+          "label": "API requests"
+        },
+        {
+          "id": "e8",
+          "source": "s-sync",
+          "target": "db-primary",
+          "label": "query/mutate"
+        },
+        {
+          "id": "e9",
+          "source": "s-sync",
+          "target": "db-cursors",
+          "label": "get/set cursor"
+        },
+        {
+          "id": "e10",
+          "source": "s-sync",
+          "target": "s-conflict",
+          "label": "check conflicts"
+        },
+        {
+          "id": "e11",
+          "source": "s-sync",
+          "target": "q-changes",
+          "label": "publish changes",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e12",
+          "source": "q-changes",
+          "target": "s-websocket",
+          "label": "consume events",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e13",
+          "source": "q-changes",
+          "target": "w-tombstone",
+          "label": "consume deletes",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e14",
+          "source": "w-tombstone",
+          "target": "db-primary",
+          "label": "hard delete"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "offline-first-sync/note-edit-conflict",
-      "title": "Offline edits clobber each other",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.conflicts",
+      "id": "offline-first-sync/outbox-unbounded-growth",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "App Freezes on Reconnect",
+      "minutes": 2,
+      "parentAgendaItemId": "hl.sync_flow",
       "scenario": {
-        "symptoms": "A user edited a shared note on phone and laptop while offline for a flight. After reconnect, one device’s paragraph vanished with no warning.",
-        "interviewerSetup": "Sync uses last-write-wins by client timestamp without clock sync or merge semantics. The server picked the laptop edit because its clock was ahead."
+        "symptoms": "Users who edit heavily while offline report the app slows to a crawl. On reconnect, sync stalls at 0% and times out. The app's local storage usage is unexpectedly huge.",
+        "interviewerSetup": "The outbox is implemented as a naive append-only log. Every keystroke or auto-save inserts a new row. When offline for hours, it grows unboundedly, causing massive sync payloads."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-phone", "type": "systemNode", "position": { "x": 40, "y": 80 }, "data": { "kind": "mobile", "label": "Phone (offline)" } },
-          { "id": "n-laptop", "type": "systemNode", "position": { "x": 40, "y": 200 }, "data": { "kind": "client", "label": "Laptop (offline)" } },
-          { "id": "n-sync", "type": "systemNode", "position": { "x": 300, "y": 140 }, "data": { "kind": "service", "label": "Sync API" } },
-          { "id": "n-db", "type": "systemNode", "position": { "x": 560, "y": 140 }, "data": { "kind": "database", "label": "Document store" } }
+      "incident": {
+        "nodeIds": [
+          "c-outbox",
+          "c-sync-engine"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-phone", "target": "n-sync", "label": "Push edit" },
-          { "id": "e2", "source": "n-laptop", "target": "n-sync", "label": "Push edit" },
-          { "id": "e3", "source": "n-sync", "target": "n-db", "label": "LWW by client time" }
-        ]
+        "edgeIds": [],
+        "headline": "Heavy offline editing causes massive sync delays and local storage bloat."
       },
-      "incident": { "nodeIds": ["n-sync", "n-db"], "edgeIds": ["e3"], "headline": "Last-write-wins with skewed client clocks silently drops offline edits" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "data", "weight": 3, "required": true,
-          "goal": "Merge concurrent offline edits without silent data loss.",
-          "opener": "Two offline edits to the same note—one disappeared. How should conflict resolution work?",
-          "evidence": {
-            "strong": "CRDT or operational transform, version vectors, server-assigned revision ids, and UI conflict surfacing.",
-            "adequate": "Field-level merge for plain text but whole-document LWW otherwise.",
-            "weak": "Whole-document LWW using client timestamps."
-          },
-          "misconceptions": [{ "id": "conflict.client_time", "pattern": "Trusting client wall clocks for ordering.", "challenge": "Laptop clock ahead of phone—who wins and is that fair?" }],
-          "probes": ["How does the user recover text that lost a merge?", "What metadata travels with each edit?"],
-          "hints": ["Vector clocks detect concurrent edits.", "CRDTs merge without a single winner."],
-          "referenceFix": "Use CRDT/OT with version vectors, reject whole-document LWW, store edit history, and show merge UI when concurrent branches diverge."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 1,
+            "required": true,
+            "goal": "Compact the local outbox to prevent unbounded growth.",
+            "opener": "Users editing offline say the app grinds to a halt and fails to sync when reconnected. Looking at the highlighted local outbox and sync engine, what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Diagnoses that the outbox is storing every single edit instead of coalescing them. Implements local outbox compaction, ensuring only the final state of each modified note is sent to the server.",
+              "adequate": "Suggests batching the network requests to prevent timeouts, but misses the need to compact the local queue by note ID.",
+              "weak": "Suggests increasing the server timeout or upgrading the phone's storage capacity."
+            },
+            "probes": [
+              "How large can the outbox grow if a user makes 1,000 edits to a single note?",
+              "What should the outbox actually store: every edit event, or the final state of the document?"
+            ],
+            "hints": [
+              "Think about what happens to the outbox if a user types a long essay while on an airplane.",
+              "If I update Note A 50 times while disconnected, do I need to send 50 updates to the server, or just 1?"
+            ],
+            "referenceFix": "Implement outbox compaction: coalesce pending updates for the same note ID locally so only the final state is sent, keeping the outbox size strictly bounded.",
+            "misconceptions": [
+              {
+                "id": "outbox.increase_timeout",
+                "pattern": "Increase the API timeout so the huge outbox can finish syncing.",
+                "challenge": "If a user typed 10,000 characters offline, do we really need to send 10,000 separate update operations to the server?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "offline-first-sync/tombstone-resurrection",
-      "title": "Deleted items reappear after sync",
+      "id": "offline-first-sync/missing-cursor-index",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Sync Pull Latency Spike",
+      "minutes": 3,
+      "parentAgendaItemId": "deep.sync_protocol",
+      "scenario": {
+        "symptoms": "P99 latency for sync pulls spiked to 5 seconds. Database CPU is pinned at 95%. Slow query logs show millions of sequential scans on the notes table.",
+        "interviewerSetup": "The sync pull query fetches deltas using `SELECT * FROM notes WHERE user_id = X AND updated_at > Y`. It is missing a composite index, causing full table scans."
+      },
+      "incident": {
+        "nodeIds": [
+          "db-primary"
+        ],
+        "edgeIds": [],
+        "headline": "Sync pull queries are timing out and consuming 95% of database CPU."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 1,
+            "required": true,
+            "goal": "Add a composite index to optimize cursor-based delta queries.",
+            "opener": "Our sync pull endpoint is timing out, and the primary DB is on fire with sequential scans. What is causing this and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies the missing composite index on `(user_id, updated_at)` and explains how it allows the database to efficiently fetch only the delta of changes since the client's last sync cursor.",
+              "adequate": "Suggests adding an index on `updated_at` but misses `user_id`, or vice versa.",
+              "weak": "Suggests caching all notes in Redis or scaling up the database vertically."
+            },
+            "probes": [
+              "What exact query does the sync pull endpoint run to get new changes?",
+              "Why would an index on just `user_id` not be enough for users with thousands of notes?"
+            ],
+            "hints": [
+              "Clients ask the server for 'my notes updated after timestamp X'.",
+              "How does the database find the exact rows for that user and timestamp without scanning the whole table?"
+            ],
+            "referenceFix": "Add a composite B-tree index on `(user_id, updated_at)` to the notes table to support efficient cursor-based delta queries.",
+            "misconceptions": [
+              {
+                "id": "db.cache_everything",
+                "pattern": "Cache the notes in Redis to reduce database load.",
+                "challenge": "Each client requests a unique slice of data based on their specific `updated_at` cursor. How would you cache that effectively?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "offline-first-sync/duplicate-retries",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Duplicate Notes on Weak Cell",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.idempotency",
+      "scenario": {
+        "symptoms": "Users on spotty 3G networks report that new notes they create are showing up 2 or 3 times in their list.",
+        "interviewerSetup": "The client sends a create request, but the network drops before the ACK is received. The client retries, and the server processes the creation multiple times."
+      },
+      "incident": {
+        "nodeIds": [
+          "c-sync-engine",
+          "s-sync"
+        ],
+        "edgeIds": [
+          "e5",
+          "e7"
+        ],
+        "headline": "Notes created on spotty network connections appear multiple times."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 2,
+            "required": true,
+            "goal": "Ensure safe retries by implementing idempotency keys.",
+            "opener": "Users on weak cell connections are seeing duplicate notes. Looking at the sync engine and service, what is failing and how do we fix it?",
+            "evidence": {
+              "strong": "Explains that network timeouts cause the client to retry successful creations. Proposes generating a UUID on the client for the note or operation, and having the server use it as an idempotency key to ignore duplicates.",
+              "adequate": "Suggests deduplicating on the server by title or content, or adding an idempotency key without explaining that the client must generate it.",
+              "weak": "Suggests disabling retries on the client."
+            },
+            "probes": [
+              "If the server receives two identical requests 5 seconds apart, how can it tell if it is a retry or a genuine second note?",
+              "Who should generate the unique ID for the note, the client or the server?"
+            ],
+            "hints": [
+              "Think about what happens if the server processes the request, but the response is lost in transit.",
+              "How can the client uniquely identify the operation so the server knows it has seen it before?"
+            ],
+            "referenceFix": "Have the client generate a UUID for the note and send it as an idempotency key. The server rejects or ignores duplicates with the same ID.",
+            "misconceptions": [
+              {
+                "id": "retry.disable",
+                "pattern": "Just disable retries on the client so it only sends once.",
+                "challenge": "If the initial request actually failed to reach the server, and we don't retry, how does the note ever sync?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "offline-first-sync/tombstone-reappearance",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Deleted Notes Return",
       "minutes": 3,
       "parentAgendaItemId": "deep.tombstones",
       "scenario": {
-        "symptoms": "Users deleted tasks while offline, but items popped back after syncing from an older tablet that still held the rows locally.",
-        "interviewerSetup": "Deletes are implemented as hard deletes locally without tombstones propagated to the server. Slow devices replay stale snapshots that reinsert rows."
+        "symptoms": "Users delete notes on their phone. A week later, they turn on an old tablet, and the deleted notes magically reappear on all their devices.",
+        "interviewerSetup": "Hard deletes remove the row from the DB. The old tablet does not know it was deleted, so its sync engine pushes its local copy as an update, resurrecting the note."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-old", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "mobile", "label": "Stale tablet" } },
-          { "id": "n-sync", "type": "systemNode", "position": { "x": 280, "y": 120 }, "data": { "kind": "service", "label": "Sync merge" } },
-          { "id": "n-srv", "type": "systemNode", "position": { "x": 520, "y": 120 }, "data": { "kind": "database", "label": "Server state" } }
+      "incident": {
+        "nodeIds": [
+          "s-sync",
+          "db-primary"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-old", "target": "n-sync", "label": "Replay old rows" },
-          { "id": "e2", "source": "n-sync", "target": "n-srv", "label": "Resurrect records" }
-        ]
+        "edgeIds": [],
+        "headline": "Deleted notes magically reappear when users power on old devices."
       },
-      "incident": { "nodeIds": ["n-sync"], "edgeIds": ["e1", "e2"], "headline": "Missing tombstones let stale clients resurrect deleted objects" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "reliability", "weight": 3, "required": true,
-          "goal": "Ensure deletes win over stale replicas during sync.",
-          "opener": "Deleted tasks came back from an old device—what sync metadata prevents resurrection?",
-          "evidence": {
-            "strong": "Tombstone records with deletion vector, retention window, and merge rules that prefer delete over stale upserts.",
-            "adequate": "Server-side delete flag without propagating tombstones to all clients.",
-            "weak": "Hard delete locally with no server tombstone."
-          },
-          "misconceptions": [],
-          "probes": ["How long must tombstones live?", "What happens if two devices delete and update the same id?"],
-          "hints": ["Deletes are events, not absence of rows.", "GC tombstones only after all clients caught up."],
-          "referenceFix": "Persist tombstones with deletion timestamps/vectors, replicate them to clients, reject upserts that predate tombstones, and GC after sync horizon."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Use tombstones to correctly propagate offline deletions.",
+            "opener": "Deleted notes are coming back from the dead when users turn on old devices. Looking at the sync service and primary DB, what went wrong and how do we solve it?",
+            "evidence": {
+              "strong": "Identifies that hard deletes leave no trace for offline devices to sync. Implements tombstones (a `deleted_at` flag), syncs the tombstone to clients so they delete locally, and relies on a background worker to eventually hard delete old tombstones.",
+              "adequate": "Suggests soft deletes but does not explain how the client processes them or when to clean them up.",
+              "weak": "Suggests wiping the old tablet's database when it reconnects."
+            },
+            "probes": [
+              "If a row is physically deleted from the server DB, how does the tablet's sync pull know to delete its local copy?",
+              "Will soft-deleted rows stay in the database forever?"
+            ],
+            "hints": [
+              "If the record is just gone, the server has nothing to send to the tablet.",
+              "How can we record the fact that a note was deleted, so other devices can pull that fact?"
+            ],
+            "referenceFix": "Use tombstones (soft deletes). Mark the note as `deleted_at = NOW()`, allow clients to pull this update to delete their local copy, and hard-delete tombstones after a retention period.",
+            "misconceptions": [
+              {
+                "id": "delete.wipe_client",
+                "pattern": "Force the tablet to download a fresh copy of the whole database.",
+                "challenge": "What if the tablet was offline because the user was writing a very important new note on it? Wiping it would lose that data."
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "offline-first-sync/catch-up-storm",
-      "title": "Reconnect sync saturates mobile network",
-      "minutes": 3,
+      "id": "offline-first-sync/catch-up-thundering-herd",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Outage Triggers Reconnect Crash",
+      "minutes": 5,
       "parentAgendaItemId": "deep.catch_up",
       "scenario": {
-        "symptoms": "After a week offline, the app froze on ‘Syncing…’ and consumed 400 MB in minutes. Users on cellular complained about data caps.",
-        "interviewerSetup": "Catch-up pulls the full change log since epoch for every collection instead of incremental cursors or paginated deltas."
+        "symptoms": "After a 30-minute API gateway outage, millions of clients reconnected at once. The sync services ran out of memory and crashed, resulting in cascading failures and 502s.",
+        "interviewerSetup": "All clients reconnect simultaneously (thundering herd) and request un-paginated catch-up syncs. Large JSON payloads exhaust memory on the sync service."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-app", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "mobile", "label": "Mobile app" } },
-          { "id": "n-sync", "type": "systemNode", "position": { "x": 280, "y": 120 }, "data": { "kind": "service", "label": "Sync API" } },
-          { "id": "n-log", "type": "systemNode", "position": { "x": 520, "y": 120 }, "data": { "kind": "database", "label": "Global oplog" } }
+      "incident": {
+        "nodeIds": [
+          "c-sync-engine",
+          "gw-api",
+          "s-sync"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-app", "target": "n-sync", "label": "Full history pull" },
-          { "id": "e2", "source": "n-sync", "target": "n-log", "label": "Scan since epoch" }
-        ]
+        "edgeIds": [
+          "e5",
+          "e7"
+        ],
+        "headline": "A brief gateway outage causes a massive reconnect wave that crashes sync services."
       },
-      "incident": { "nodeIds": ["n-sync", "n-log"], "edgeIds": ["e1", "e2"], "headline": "Catch-up replays entire history instead of incremental deltas" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "scalability", "weight": 3, "required": true,
-          "goal": "Efficiently catch up long-offline clients without huge transfers.",
-          "opener": "A user offline for a week triggered a massive sync—how should catch-up be designed?",
-          "evidence": {
-            "strong": "Per-device sync tokens, paginated delta feeds, compression, Wi-Fi preference, and snapshot+bootstrap for very stale clients.",
-            "adequate": "Incremental since last sync but unbounded page size.",
-            "weak": "Full table dump on every reconnect."
-          },
-          "misconceptions": [],
-          "probes": ["When do you snapshot vs stream deltas?", "How do you resume a interrupted catch-up?"],
-          "hints": ["Store last applied sequence id on device.", "Batch and compress delta pages."],
-          "referenceFix": "Track per-client vector/sequence cursors, page deltas with backoff on cellular, offer snapshot bootstrap when lag exceeds threshold, and resume with range requests."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 3,
+            "required": true,
+            "goal": "Protect the backend from reconnect storms using jitter and pagination.",
+            "opener": "The brief gateway outage triggered a massive reconnect wave that took down our sync services with OOMs. What caused this cascading failure and how do we protect the system?",
+            "evidence": {
+              "strong": "Identifies two issues: the thundering herd of simultaneous reconnects, and unbounded payload sizes for offline catch-up. Fixes by adding exponential backoff with jitter to the client's reconnect logic, and paginating the sync pull endpoint using limit and continuation cursors.",
+              "adequate": "Suggests pagination or jitter, but not both.",
+              "weak": "Suggests auto-scaling the sync service to handle the load."
+            },
+            "probes": [
+              "Why did the sync service run out of memory specifically?",
+              "If 1 million clients retry every 5 seconds, what happens to the gateway?"
+            ],
+            "hints": [
+              "When the gateway came back, how many clients tried to connect at the exact same millisecond?",
+              "If a client was offline for a month, how big is the response payload?"
+            ],
+            "referenceFix": "Implement exponential backoff with jitter on client reconnects to smooth out the thundering herd, and paginate sync pulls (e.g., limit 100 records) to bound memory usage per request.",
+            "misconceptions": [
+              {
+                "id": "scale.auto_scale",
+                "pattern": "Just configure auto-scaling to add more sync service instances when CPU spikes.",
+                "challenge": "Auto-scaling takes minutes to spin up new pods. The clients are hitting you right now with 100MB payloads. How do you survive the spike?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
+    },
+    {
+      "id": "offline-first-sync/concurrent-clobber",
+      "level": 6,
+      "difficulty": "hard",
+      "title": "Silent Overwrite of Edits",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.conflicts",
+      "scenario": {
+        "symptoms": "A user edited a note on their laptop. Meanwhile, they edited the same note on their offline phone. When the phone reconnected, it silently overwrote the laptop's changes. Data was lost.",
+        "interviewerSetup": "Sync uses Last-Write-Wins based on client timestamps. Clock drift or late arrival caused the offline edit to overwrite the online edit without merging."
+      },
+      "incident": {
+        "nodeIds": [
+          "s-conflict",
+          "db-primary"
+        ],
+        "edgeIds": [],
+        "headline": "Concurrent offline and online edits result in permanent data loss."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 3,
+            "required": true,
+            "goal": "Prevent data loss from concurrent edits using version vectors and conflict resolution.",
+            "opener": "Offline edits are silently clobbering concurrent online edits, causing permanent data loss. Looking at the conflict resolver and primary DB, what is flawed and how do we fix it safely?",
+            "evidence": {
+              "strong": "Diagnoses that client-timestamp LWW is unsafe due to clock drift and lack of merge semantics. Proposes using logical clocks like version vectors or server-issued sequence numbers to detect concurrent edits, and branching the note or using CRDTs to merge text deterministically.",
+              "adequate": "Identifies LWW as the problem and suggests asking the user to resolve conflicts, but lacks a sound mechanism to accurately detect the conflict.",
+              "weak": "Suggests using server timestamps instead of client timestamps."
+            },
+            "probes": [
+              "How can the server mathematically prove that the phone's edit was made without seeing the laptop's edit?",
+              "What is the user experience when a conflict is detected?"
+            ],
+            "hints": [
+              "Timestamps just tell you when something happened, not what state it was based on.",
+              "How do version control systems like Git know when there is a merge conflict?"
+            ],
+            "referenceFix": "Use version vectors or server-issued revision numbers to track causal history. When the server detects an update based on a stale revision, it flags a conflict and creates a branched copy for the user to resolve.",
+            "misconceptions": [
+              {
+                "id": "conflict.server_timestamp",
+                "pattern": "Use the server's timestamp when it receives the update, instead of the client's.",
+                "challenge": "If the phone connects and sends its edit a day later, it gets a newer server timestamp. Doesn't it still blindly overwrite the laptop's edit?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
     }
   ]
 }

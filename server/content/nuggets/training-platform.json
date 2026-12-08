@@ -1,259 +1,519 @@
 {
+  "schemaVersion": 2,
   "promptId": "training-platform",
   "packVersion": "pack-c1fe0b4c",
   "inputsFingerprint": "16862d0d428b04b06924a2f4cfe598a35a8f25062b9b67a6632188cfd23f91a0",
+  "design": {
+    "summary": "A distributed training platform that schedules machine learning jobs across a shared GPU cluster. It features an API for job submission, a scheduler that works with a cluster orchestrator to allocate resources, and worker nodes that cache data locally while reading from shared object storage and saving checkpoints.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "n-client",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "client",
+            "label": "Data Scientist"
+          }
+        },
+        {
+          "id": "n-api",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "Job API"
+          }
+        },
+        {
+          "id": "n-scheduler",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "scheduler",
+            "label": "Job Scheduler"
+          }
+        },
+        {
+          "id": "n-metadata",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "database",
+            "label": "Lineage DB"
+          }
+        },
+        {
+          "id": "n-orchestrator",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "orchestrator",
+            "label": "Cluster Manager"
+          }
+        },
+        {
+          "id": "n-gpu-pool",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "gpu",
+            "label": "GPU Workers"
+          }
+        },
+        {
+          "id": "n-nvme",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "local-cache",
+            "label": "Node NVMe Cache"
+          }
+        },
+        {
+          "id": "n-dataset",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-s3",
+            "label": "Dataset Store"
+          }
+        },
+        {
+          "id": "n-checkpoint",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-s3",
+            "label": "Checkpoint Store"
+          }
+        },
+        {
+          "id": "n-registry",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 300
+          },
+          "data": {
+            "kind": "model-registry",
+            "label": "Model Registry"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "n-client",
+          "target": "n-api",
+          "label": "Submit job"
+        },
+        {
+          "id": "e2",
+          "source": "n-api",
+          "target": "n-scheduler",
+          "label": "Queue job",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e3",
+          "source": "n-api",
+          "target": "n-metadata",
+          "label": "Record run"
+        },
+        {
+          "id": "e4",
+          "source": "n-scheduler",
+          "target": "n-orchestrator",
+          "label": "Allocate nodes"
+        },
+        {
+          "id": "e5",
+          "source": "n-orchestrator",
+          "target": "n-gpu-pool",
+          "label": "Launch pods",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e6",
+          "source": "n-gpu-pool",
+          "target": "n-metadata",
+          "label": "Log metrics",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e7",
+          "source": "n-gpu-pool",
+          "target": "n-nvme",
+          "label": "Read/Write cache"
+        },
+        {
+          "id": "e8",
+          "source": "n-gpu-pool",
+          "target": "n-dataset",
+          "label": "Stream data"
+        },
+        {
+          "id": "e9",
+          "source": "n-gpu-pool",
+          "target": "n-checkpoint",
+          "label": "Save state"
+        },
+        {
+          "id": "e10",
+          "source": "n-gpu-pool",
+          "target": "n-registry",
+          "label": "Push model"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "training-platform/gang_scheduler_deadlock",
-      "title": "Gang Scheduling Deadlock Leaves 80 GPUs Idle",
+      "id": "training-platform/checkpoint-storage-explosion",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Checkpoint Storage Costs Explode",
+      "minutes": 2,
+      "parentAgendaItemId": "hl.architecture",
+      "scenario": {
+        "symptoms": "Billing alerts triggered this morning. The Checkpoint Store bucket size has grown from 10TB to 2PB over the last two weeks, driving up costs drastically. No jobs are failing.",
+        "interviewerSetup": "Jobs write model checkpoints every 100 steps but there is no cleanup mechanism. The object store is retaining every single checkpoint forever."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-checkpoint"
+        ],
+        "edgeIds": [
+          "e9"
+        ],
+        "headline": "Runaway storage growth in the checkpoint bucket."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 1,
+            "required": true,
+            "goal": "Apply a retention policy to limit checkpoint storage without impacting active training.",
+            "opener": "We just got a massive billing alert—the checkpoint bucket grew from 10TB to 2PB in two weeks. Take a look at the highlighted components. What is causing this, and how can we stop the bleeding?",
+            "evidence": {
+              "strong": "Identifies that checkpoints are being saved indefinitely without cleanup. Fixes it by applying a bucket lifecycle policy (TTL) to delete checkpoints older than X days, or configuring the training loop to only keep the last N checkpoints.",
+              "adequate": "Proposes a cron job to delete old checkpoints periodically.",
+              "weak": "Suggests compressing the checkpoints or moving to a cheaper storage tier without stopping the unbounded growth."
+            },
+            "probes": [
+              "If a researcher needs to resume a job that paused over the weekend, how does your TTL affect them?"
+            ],
+            "hints": [
+              "Think about what happens to old checkpoints when a new one is saved.",
+              "Is there a native object store feature that can automatically delete old files?"
+            ],
+            "referenceFix": "Implement an object store lifecycle rule (TTL) to expire checkpoint objects after 7 days, and configure training frameworks to retain only the last 3 checkpoints per run.",
+            "misconceptions": [
+              {
+                "id": "storage.compression",
+                "pattern": "We should compress the checkpoints before uploading.",
+                "challenge": "Compression might save 20% space, but the bucket grew by 20,000%. What fundamental limit is missing?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "training-platform/dataset-metadata-storm",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Cluster GPU Utilization Plummets",
+      "minutes": 3,
+      "parentAgendaItemId": "deep.data_storage",
+      "scenario": {
+        "symptoms": "GPU utilization across the entire cluster has dropped to 30%. The Dataset Store is returning millions of 503 Slow Down responses. Training throughput has crawled to a halt.",
+        "interviewerSetup": "The workers are requesting individual small files (e.g., millions of JPEGs) directly from the object store. This causes an S3 rate limit/metadata bottleneck."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-gpu-pool",
+          "n-dataset"
+        ],
+        "edgeIds": [
+          "e8"
+        ],
+        "headline": "Object store rate limits severely bottleneck training."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 2,
+            "required": true,
+            "goal": "Re-architect data loading to optimize storage I/O and keep GPUs fed.",
+            "opener": "Cluster GPU utilization just tanked to 30%, and the Dataset Store is throwing millions of 503 Slow Down errors. Look at the highlighted parts—what's bottlenecking our workers, and how do we fix it?",
+            "evidence": {
+              "strong": "Understands that fetching many small files directly from object storage hits request rate limits. Recommends pre-processing data into larger shards (like TFRecord or WebDataset), streaming shards, and utilizing the local NVMe cache with prefetching.",
+              "adequate": "Suggests caching the data on the NVMe but misses the need to bundle files into larger shards first.",
+              "weak": "Suggests adding more GPUs, adding retries, or asking the cloud provider to raise the API limit."
+            },
+            "probes": [
+              "How do you ensure the local NVMe cache doesn't fill up during a multi-terabyte dataset pass?",
+              "What is the cost or trade-off of converting raw images into large shard files?"
+            ],
+            "hints": [
+              "What kind of request pattern causes an object store to return 503 Slow Down?",
+              "How many API calls does it take to download 1 million individual images vs 1 million images packed into 10 files?"
+            ],
+            "referenceFix": "Pack raw training data into large shard files (100MB-1GB) before training. Configure workers to stream these shards, buffer/prefetch them into local NVMe cache, and decode them in memory to feed the GPUs.",
+            "misconceptions": [
+              {
+                "id": "storage.retries",
+                "pattern": "We should add exponential backoff to the S3 client to handle the 503s.",
+                "challenge": "Retries will resolve the errors, but how will that affect our GPU utilization which is already starving for data?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "training-platform/unreproducible-model-lineage",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Training Run Cannot Be Reproduced",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.lineage",
+      "scenario": {
+        "symptoms": "A deployed model is behaving poorly in production. The ML team re-runs the exact job ID to debug, using the same hyperparameters and code, but the resulting model weights and metrics are completely different.",
+        "interviewerSetup": "The Lineage DB records dataset locations using mutable URIs like 's3://datasets/prod/latest'. The data team updated the dataset in place, so the re-run used different data."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-metadata",
+          "n-dataset"
+        ],
+        "edgeIds": [
+          "e3"
+        ],
+        "headline": "Lineage tracks a mutable dataset path, breaking reproducibility."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Ensure cryptographic or versioned reproducibility of datasets used in training.",
+            "opener": "We tried to reproduce a model run to debug an issue, but the metrics came out entirely different. Look at the Lineage DB and the Dataset Store. Why did this happen, and how can we prevent it?",
+            "evidence": {
+              "strong": "Identifies that the dataset was mutated in place. Proposes enforcing immutable dataset versions (e.g., storing a hash digest or strict version ID in the lineage DB) so that a specific run is permanently tied to a specific dataset snapshot.",
+              "adequate": "Suggests turning on S3 versioning but doesn't explicitly link the version ID to the Lineage DB records.",
+              "weak": "Suggests locking the S3 bucket or telling the data team not to overwrite files."
+            },
+            "probes": [
+              "If we store a full copy of the dataset for every version, storage costs will explode. How can we optimize this?"
+            ],
+            "hints": [
+              "If the code and hyperparameters are exactly the same, what external dependency might have changed?",
+              "If the database says the model was trained on 's3://bucket/latest', how do you know what 'latest' was two weeks ago?"
+            ],
+            "referenceFix": "Use immutable URIs or hash digests for datasets (e.g., Git-like data versioning tools or S3 object version IDs) and mandate that the API records this exact immutable ID in the Lineage DB upon job submission.",
+            "misconceptions": [
+              {
+                "id": "lineage.seed",
+                "pattern": "We just need to fix the random seed in the training script.",
+                "challenge": "The random seed is already fixed and logged. What else goes into a model besides code and random seeds?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "training-platform/gang-scheduling-deadlock",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Large Training Jobs Stuck Pending",
       "minutes": 4,
       "parentAgendaItemId": "deep.scheduling",
       "scenario": {
-        "symptoms": "Cluster shows 80 free GPUs while 15 large training jobs stay pending for 6 hours. Each job needs 8 GPUs simultaneously but cluster fragments into 7-GPU islands.",
-        "interviewerSetup": "Scheduler allocates GPUs one at a time without gang scheduling or backfill; partial placements never start."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-jobs", "type": "systemNode", "position": { "x": 60, "y": 150 }, "data": { "kind": "ml-training", "label": "8-GPU Jobs (pending)" } },
-          { "id": "node-sched", "type": "systemNode", "position": { "x": 260, "y": 150 }, "data": { "kind": "kubernetes", "label": "GPU Scheduler" } },
-          { "id": "node-cluster", "type": "systemNode", "position": { "x": 460, "y": 150 }, "data": { "kind": "gpu", "label": "Fragmented GPU Nodes" } }
-        ],
-        "edges": [
-          { "id": "e-jobs-sched", "source": "node-jobs", "target": "node-sched", "label": "Request 8 GPUs" },
-          { "id": "e-sched-cluster", "source": "node-sched", "target": "node-cluster", "label": "Partial alloc only" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "The cluster currently has 80 free GPUs total. A 64-GPU job has been stuck in 'Pending' for 12 hours. Meanwhile, developers submitting 1-GPU and 2-GPU jobs see them start immediately.",
+        "interviewerSetup": "The scheduler allocates nodes incrementally. Small jobs continually backfill onto random free nodes, fragmenting the cluster and preventing the 64-GPU job from acquiring all its nodes simultaneously."
       },
       "incident": {
-        "nodeIds": ["node-sched", "node-cluster"],
-        "edgeIds": ["e-sched-cluster"],
-        "headline": "Non-gang GPU scheduling fragments cluster and deadlocks large distributed training jobs"
+        "nodeIds": [
+          "n-scheduler",
+          "n-orchestrator",
+          "n-gpu-pool"
+        ],
+        "edgeIds": [
+          "e4"
+        ],
+        "headline": "Cluster fragmentation starves large distributed jobs."
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_gang_schedule",
-          "stage": "incident",
-          "dimension": "scalability",
-          "weight": 3,
-          "required": true,
-          "goal": "Schedule multi-GPU jobs with gang/all-or-nothing placement, queueing, and optional backfill policies.",
-          "opener": "We had free GPUs but big training jobs never started. How does your platform schedule jobs that need 8 GPUs at once?",
-          "evidence": {
-            "strong": "Gang scheduler with minAvailable, coscheduling plugin, reservation pools, preemption rules, topology-aware placement on same NVLink domain.",
-            "adequate": "Manual reservation without automation.",
-            "weak": "Independent single-GPU allocation."
-          },
-          "misconceptions": [{ "id": "sched.util", "pattern": "Equates cluster utilization with successful job starts.", "challenge": "If seven GPUs are free on seven nodes, can an 8-GPU job run?" }],
-          "probes": ["When do you preempt smaller jobs?", "How is topology considered?"],
-          "hints": ["All-or-nothing placement avoids partial deadlocks.", "Queue until gang fits."],
-          "referenceFix": "Gang scheduling with queue, topology constraints, preemption for small jobs when configured."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 3,
+            "required": true,
+            "goal": "Implement gang scheduling and preemption to allow large jobs to claim required resources safely.",
+            "opener": "We have 80 GPUs sitting free, yet our 64-GPU job has been pending for 12 hours while 1-GPU jobs zip right through. Check the highlighted components. What is breaking down here, and how do we solve it?",
+            "evidence": {
+              "strong": "Diagnoses cluster fragmentation. Proposes 'gang scheduling' (all-or-nothing allocation) combined with preemption/pausing of smaller, lower-priority jobs to defragment the cluster and guarantee the large job can start.",
+              "adequate": "Suggests gang scheduling or pausing new submissions, but doesn't address how to clear out currently running small jobs to defragment the cluster.",
+              "weak": "Suggests buying more GPUs or splitting the 64-GPU job into 64 1-GPU jobs."
+            },
+            "probes": [
+              "If we preempt small jobs, how do we prevent them from losing their progress?",
+              "How does gang scheduling prevent the 'deadlock' where two large jobs hold half the cluster waiting for the other to yield?"
+            ],
+            "hints": [
+              "Think about how the 80 free GPUs are distributed across the cluster's physical nodes.",
+              "If a large job requires all 64 GPUs to start at the exact same time, what must the scheduler do differently?"
+            ],
+            "referenceFix": "Upgrade the scheduler to support Gang Scheduling (all-or-nothing allocation) to prevent resource hoarding. Enable priority-based preemption so the scheduler can safely suspend small jobs, free up contiguous nodes, and launch the large job.",
+            "misconceptions": [
+              {
+                "id": "scheduling.wait",
+                "pattern": "The scheduler just needs to reserve nodes one by one until it hits 64.",
+                "challenge": "If it holds 40 GPUs while waiting for 24 more, what happens to the overall cluster utilization?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "training-platform/checkpoint_corruption_resume",
-      "title": "Partial Checkpoint Write Corrupts Week-Long Training Run",
-      "minutes": 3,
+      "id": "training-platform/corrupted-checkpoint-resume",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Resumed Job Fails with NaN Loss",
+      "minutes": 5,
       "parentAgendaItemId": "deep.checkpoint_recovery",
       "scenario": {
-        "symptoms": "Job resumed from checkpoint after node failure diverges immediately with NaN loss. Object store contains truncated shard files from crash mid-upload.",
-        "interviewerSetup": "Checkpoints written directly to shared bucket without atomic rename or step validation on resume."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-train", "type": "systemNode", "position": { "x": 80, "y": 150 }, "data": { "kind": "ml-training", "label": "Training Worker" } },
-          { "id": "node-store", "type": "systemNode", "position": { "x": 280, "y": 150 }, "data": { "kind": "object-storage", "label": "Checkpoint Bucket" } },
-          { "id": "node-resume", "type": "systemNode", "position": { "x": 480, "y": 150 }, "data": { "kind": "ml-training", "label": "Replacement Worker" } }
-        ],
-        "edges": [
-          { "id": "e-train-store", "source": "node-train", "target": "node-store", "label": "Partial write on crash" },
-          { "id": "e-store-resume", "source": "node-store", "target": "node-resume", "label": "Load corrupt ckpt" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "A 128-GPU job experienced a hardware failure mid-epoch and crashed. The orchestrator automatically restarted it, but the loss immediately spiked to NaN (Not a Number) and the job aborted.",
+        "interviewerSetup": "The hardware failure happened exactly while writing the checkpoint to S3. The resume logic blindly pulled the corrupted, partially-written file."
       },
       "incident": {
-        "nodeIds": ["node-store", "node-train"],
-        "edgeIds": ["e-train-store"],
-        "headline": "Non-atomic checkpoint persistence serves corrupted state after worker failure"
+        "nodeIds": [
+          "n-gpu-pool",
+          "n-checkpoint"
+        ],
+        "edgeIds": [
+          "e9"
+        ],
+        "headline": "Partial writes corrupt checkpoints during node failure."
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_checkpoint_atomic",
-          "stage": "incident",
-          "dimension": "reliability",
-          "weight": 3,
-          "required": true,
-          "goal": "Write checkpoints atomically with step metadata, keep last N good checkpoints, validate on resume.",
-          "opener": "Resuming from checkpoint after a node death produced NaNs. How do you checkpoint long training jobs safely?",
-          "evidence": {
-            "strong": "Write to temp prefix then commit pointer, fsync/complete multipart, store step and hash manifest, resume validates before delete old, frequent incremental checkpoints.",
-            "adequate": "Single checkpoint path overwritten.",
-            "weak": "No checkpointing."
-          },
-          "misconceptions": [{ "id": "ckpt.freq", "pattern": "Assumes less frequent checkpoints are always cheaper overall.", "challenge": "What is the cost of restarting a 7-day run from scratch?" }],
-          "probes": ["How do you detect a bad checkpoint before training continues?", "Where is the pointer to latest good step?"],
-          "hints": ["Atomic swap of checkpoint manifest.", "Keep previous generation."],
-          "referenceFix": "Atomic checkpoint commits, manifest with step id, validation on load, retain last two steps."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 3,
+            "required": true,
+            "goal": "Ensure checkpoint writes are atomic and recovery only loads fully validated states.",
+            "opener": "Our 128-GPU job crashed, auto-resumed, and immediately spiked to NaN loss, killing the run permanently. Based on the highlighted nodes, what failed during the crash, and how do we harden this flow?",
+            "evidence": {
+              "strong": "Recognizes that the checkpoint was partially written and corrupted during the crash. Proposes writing checkpoints to a temporary path, performing an atomic rename/commit, using a manifest to point to the 'latest valid' state, and retaining the N-1 checkpoint as a fallback.",
+              "adequate": "Identifies the corrupt file and suggests writing to a temp file first, but misses the manifest or fallback strategy for the cluster.",
+              "weak": "Suggests turning off auto-resume or adding S3 upload retries, missing that the node died mid-write."
+            },
+            "probes": [
+              "Object stores like S3 don't support atomic renames of large files well. How else can we achieve a transactional commit of a checkpoint?",
+              "If the workers are saving distributed shards of the checkpoint, how does the orchestrator know when the *entire* checkpoint is safe to use?"
+            ],
+            "hints": [
+              "When the job resumed, what exactly did it read from the Checkpoint Store?",
+              "How can we guarantee that a reader only sees a file if the writer successfully finished writing 100% of it?"
+            ],
+            "referenceFix": "Implement a two-phase checkpoint commit: workers write shards to temporary paths, and the leader writes a small 'manifest' file only when all shards succeed. The resume script only loads checkpoints with a valid manifest, falling back to the previous step if necessary.",
+            "misconceptions": [
+              {
+                "id": "checkpoint.retry",
+                "pattern": "We should catch the crash and retry the upload to S3.",
+                "challenge": "The machine literally lost power. How can it retry the upload?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
       },
       "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "training-platform/shared_nfs_metadata_storm",
-      "title": "Shared NFS Metadata Storm Slows All Jobs",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.data_storage",
-      "scenario": {
-        "symptoms": "Input pipeline stalls; GPU utilization drops to 30% cluster-wide. NFS metadata ops/sec peg while thousands of workers list same dataset directory.",
-        "interviewerSetup": "All training jobs read shards via POSIX on shared NFS with small files per sample instead of object store or localized cache."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-workers", "type": "systemNode", "position": { "x": 60, "y": 150 }, "data": { "kind": "ml-training", "label": "DataLoader Workers" } },
-          { "id": "node-nfs", "type": "systemNode", "position": { "x": 280, "y": 150 }, "data": { "kind": "file-storage", "label": "Shared NFS" } },
-          { "id": "node-gpu", "type": "systemNode", "position": { "x": 480, "y": 150 }, "data": { "kind": "gpu", "label": "GPUs (idle)" } }
-        ],
-        "edges": [
-          { "id": "e-workers-nfs", "source": "node-workers", "target": "node-nfs", "label": "LIST/GET storm" },
-          { "id": "e-workers-gpu", "source": "node-workers", "target": "node-gpu", "label": "Starved" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
-      },
-      "incident": {
-        "nodeIds": ["node-nfs", "node-workers"],
-        "edgeIds": ["e-workers-nfs"],
-        "headline": "POSIX metadata bottleneck on shared filesystem starves GPU training pipelines"
-      },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_training_io",
-          "stage": "incident",
-          "dimension": "data",
-          "weight": 3,
-          "required": true,
-          "goal": "Serve training data from object storage with shard manifests, local NVMe cache, and sequential read patterns.",
-          "opener": "GPUs sit idle while NFS melts from dataloader metadata ops. Where should training data live and how is it read?",
-          "evidence": {
-            "strong": "Parquet/WebDataset shards on object storage, node-local cache, prefetch pipeline, manifest files not per-file listing, high-throughput parallel reads.",
-            "adequate": "NFS with fewer larger files.",
-            "weak": "Millions of small files on NFS."
-          },
-          "misconceptions": [{ "id": "io.shared", "pattern": "Treats shared POSIX as scalable data lake for ML.", "challenge": "What happens when 2000 workers stat the same directory?" }],
-          "probes": ["How are shards assigned to workers?", "When do you cache locally on GPU nodes?"],
-          "hints": ["Sequential large objects beat random small files.", "Keep GPUs fed with prefetch."],
-          "referenceFix": "Object store + shard format, local cache on training nodes, dataloader prefetch tuned to GPU."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "training-platform/lineage_missing_dataset_version",
-      "title": "Production Model Deployed Without Dataset Version Trace",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.lineage",
-      "scenario": {
-        "symptoms": "Regulator asks which training snapshot produced model v3.2; team cannot reproduce metrics because dataset was overwritten in place with same path.",
-        "interviewerSetup": "Jobs log git commit but not immutable dataset snapshot id; data team updated labels under s3://training/latest/ without bumping version."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-data", "type": "systemNode", "position": { "x": 80, "y": 150 }, "data": { "kind": "object-storage", "label": "Dataset (mutable path)" } },
-          { "id": "node-train", "type": "systemNode", "position": { "x": 280, "y": 150 }, "data": { "kind": "ml-training", "label": "Training Job" } },
-          { "id": "node-registry", "type": "systemNode", "position": { "x": 480, "y": 150 }, "data": { "kind": "registry", "label": "Model Registry" } },
-          { "id": "node-lineage", "type": "systemNode", "position": { "x": 280, "y": 300 }, "data": { "kind": "metadata", "label": "Lineage (code only)" } }
-        ],
-        "edges": [
-          { "id": "e-data-train", "source": "node-data", "target": "node-train", "label": "Unversioned read" },
-          { "id": "e-train-reg", "source": "node-train", "target": "node-registry", "label": "Register v3.2" },
-          { "id": "e-train-lineage", "source": "node-train", "target": "node-lineage", "label": "Git SHA only" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
-      },
-      "incident": {
-        "nodeIds": ["node-lineage", "node-data"],
-        "edgeIds": ["e-data-train"],
-        "headline": "Missing immutable dataset lineage prevents reproducing or auditing trained models"
-      },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_lineage",
-          "stage": "incident",
-          "dimension": "requirements",
-          "weight": 3,
-          "required": true,
-          "goal": "Capture end-to-end lineage: code, data snapshot, hyperparameters, metrics, and artifacts with immutable ids.",
-          "opener": "We cannot prove which data trained model v3.2 after the dataset path was overwritten. What lineage do you record per job?",
-          "evidence": {
-            "strong": "Immutable dataset snapshots with content hash, MLflow/W&B run ids linked to registry, config as code, artifact signing, block promote without lineage fields.",
-            "adequate": "Git commit hash logged manually.",
-            "weak": "Only final model weights stored."
-          },
-          "misconceptions": [{ "id": "lin.path", "pattern": "Uses mutable 'latest' dataset paths.", "challenge": "If data at the path changes tomorrow, what trained yesterday?" }],
-          "probes": ["What must be immutable before training starts?", "How does registry block incomplete lineage?"],
-          "hints": ["Snapshot data before job starts.", "Treat data like code releases."],
-          "referenceFix": "Versioned dataset snapshots, mandatory lineage metadata on model promotion."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "training-platform/nccl_timeout_straggler",
-      "title": "Single Straggler GPU Kills Distributed Training Step",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.network_failure",
-      "scenario": {
-        "symptoms": "128-GPU job hangs every 20 minutes at all-reduce; NCCL timeouts fire after one worker on a noisy network link slows collective.",
-        "interviewerSetup": "No automatic straggler detection or elastic shrink; job fails entirely on NCCL timeout instead of isolating bad node."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-gpus", "type": "systemNode", "position": { "x": 80, "y": 150 }, "data": { "kind": "gpu", "label": "128 GPU Workers" } },
-          { "id": "node-straggler", "type": "systemNode", "position": { "x": 80, "y": 280 }, "data": { "kind": "gpu", "label": "Straggler Node" } },
-          { "id": "node-nccl", "type": "systemNode", "position": { "x": 300, "y": 200 }, "data": { "kind": "network", "label": "NCCL All-Reduce" } }
-        ],
-        "edges": [
-          { "id": "e-gpus-nccl", "source": "node-gpus", "target": "node-nccl", "label": "Collective" },
-          { "id": "e-strag-nccl", "source": "node-straggler", "target": "node-nccl", "label": "Slow link" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
-      },
-      "incident": {
-        "nodeIds": ["node-straggler", "node-nccl"],
-        "edgeIds": ["e-strag-nccl"],
-        "headline": "Network straggler on one GPU node stalls entire synchronous distributed training step"
-      },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_network_straggler",
-          "stage": "incident",
-          "dimension": "reliability",
-          "weight": 3,
-          "required": true,
-          "goal": "Handle slow/failed nodes with health checks, elastic training, backup communicators, and automatic replace.",
-          "opener": "One bad network link hung our 128-GPU job repeatedly. How does the platform handle failures during distributed training?",
-          "evidence": {
-            "strong": "Node health preflight, NCCL async error handling, elastic/deep speed restart, exclude bad nodes, RDMA/network topology placement, checkpoint resume on shrink.",
-            "adequate": "Restart whole job on timeout.",
-            "weak": "No failure handling."
-          },
-          "misconceptions": [{ "id": "net.gpu", "pattern": "Assumes GPU count alone defines training reliability.", "challenge": "What happens to all-reduce if one participant is 10x slower?" }],
-          "probes": ["When do you shrink world size vs restart?", "How fast can you replace a bad node?"],
-          "hints": ["Synchronous steps wait for slowest.", "Elastic frameworks reduce blast radius."],
-          "referenceFix": "Straggler detection, automatic node replacement, elastic resume from checkpoint with smaller world size."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

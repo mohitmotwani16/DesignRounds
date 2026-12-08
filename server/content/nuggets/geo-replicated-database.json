@@ -1,690 +1,604 @@
 {
+  "schemaVersion": 2,
   "promptId": "geo-replicated-database",
   "packVersion": "pack-316b1db6",
   "inputsFingerprint": "259114ab6977e34aa8724f0142f23e384b15f0aa4b2fb6d5017b3fc75120c466",
+  "design": {
+    "summary": "This multi-leader architecture serves a globally distributed user base across two main regions (US and EU) to minimize latency. Clients are routed to their nearest region via Geo-DNS, where local API gateways send writes to the regional leader and reads to local read replicas. Writes are asynchronously replicated across the ocean via a cross-region event bus to maintain active-active availability.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "client-us",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "client",
+            "label": "US Clients"
+          }
+        },
+        {
+          "id": "client-eu",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 560
+          },
+          "data": {
+            "kind": "client",
+            "label": "EU Clients"
+          }
+        },
+        {
+          "id": "geo-dns",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 300
+          },
+          "data": {
+            "kind": "dns",
+            "label": "Global Geo-DNS"
+          }
+        },
+        {
+          "id": "router-us",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "US Gateway"
+          }
+        },
+        {
+          "id": "router-eu",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 560
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "EU Gateway"
+          }
+        },
+        {
+          "id": "ntp-us",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "clock",
+            "label": "US NTP Clock"
+          }
+        },
+        {
+          "id": "ntp-eu",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 430
+          },
+          "data": {
+            "kind": "clock",
+            "label": "EU NTP Clock"
+          }
+        },
+        {
+          "id": "leader-us",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "database",
+            "label": "US Leader"
+          }
+        },
+        {
+          "id": "leader-eu",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 560
+          },
+          "data": {
+            "kind": "database",
+            "label": "EU Leader"
+          }
+        },
+        {
+          "id": "replica-us",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 40
+          },
+          "data": {
+            "kind": "replica",
+            "label": "US Replica"
+          }
+        },
+        {
+          "id": "replica-eu",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 560
+          },
+          "data": {
+            "kind": "replica",
+            "label": "EU Replica"
+          }
+        },
+        {
+          "id": "cross-region-bus",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "event-bus",
+            "label": "Cross-Region Bus"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "client-us",
+          "target": "geo-dns",
+          "label": "resolve"
+        },
+        {
+          "id": "e2",
+          "source": "client-eu",
+          "target": "geo-dns",
+          "label": "resolve"
+        },
+        {
+          "id": "e3",
+          "source": "client-us",
+          "target": "router-us",
+          "label": "traffic"
+        },
+        {
+          "id": "e4",
+          "source": "client-eu",
+          "target": "router-eu",
+          "label": "traffic"
+        },
+        {
+          "id": "e5",
+          "source": "router-us",
+          "target": "leader-us",
+          "label": "writes"
+        },
+        {
+          "id": "e6",
+          "source": "router-eu",
+          "target": "leader-eu",
+          "label": "writes"
+        },
+        {
+          "id": "e7",
+          "source": "router-us",
+          "target": "replica-us",
+          "label": "reads"
+        },
+        {
+          "id": "e8",
+          "source": "router-eu",
+          "target": "replica-eu",
+          "label": "reads"
+        },
+        {
+          "id": "e9",
+          "source": "leader-us",
+          "target": "replica-us",
+          "label": "replicate",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e10",
+          "source": "leader-eu",
+          "target": "replica-eu",
+          "label": "replicate",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e11",
+          "source": "leader-us",
+          "target": "cross-region-bus",
+          "label": "emit",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e12",
+          "source": "leader-eu",
+          "target": "cross-region-bus",
+          "label": "emit",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e13",
+          "source": "cross-region-bus",
+          "target": "leader-eu",
+          "label": "apply",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e14",
+          "source": "cross-region-bus",
+          "target": "leader-us",
+          "label": "apply",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e15",
+          "source": "leader-us",
+          "target": "ntp-us",
+          "label": "timestamp"
+        },
+        {
+          "id": "e16",
+          "source": "leader-eu",
+          "target": "ntp-eu",
+          "label": "timestamp"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "geo-replicated-database/deep-conflict",
-      "title": "Concurrent Cross-Region Writes Fork User Profile",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.conflict",
-      "scenario": {
-        "symptoms": "Users in EU and APAC simultaneously update profile settings; merged record oscillates between conflicting values.",
-        "interviewerSetup": "Multi-master replication applies last-writer-wins using region-local clocks without vector clocks or CRDT merge."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-eu",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 120
-            },
-            "data": {
-              "kind": "database",
-              "label": "EU Region DB"
-            }
-          },
-          {
-            "id": "node-apac",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 260
-            },
-            "data": {
-              "kind": "database",
-              "label": "APAC Region DB"
-            }
-          },
-          {
-            "id": "node-sync",
-            "type": "systemNode",
-            "position": {
-              "x": 320,
-              "y": 190
-            },
-            "data": {
-              "kind": "stream-processor",
-              "label": "Replicator"
-            }
-          },
-          {
-            "id": "node-client",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 190
-            },
-            "data": {
-              "kind": "client",
-              "label": "Global Clients"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-eu",
-            "target": "node-sync",
-            "label": "Push writes"
-          },
-          {
-            "id": "e2",
-            "source": "node-apac",
-            "target": "node-sync",
-            "label": "Push writes"
-          },
-          {
-            "id": "e3",
-            "source": "node-sync",
-            "target": "node-eu",
-            "label": "Bidirectional"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-sync",
-          "node-eu",
-          "node-apac"
-        ],
-        "edgeIds": [
-          "e1",
-          "e2"
-        ],
-        "headline": "LWW without causal ordering loses concurrent cross-region updates"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_conflict",
-            "stage": "incident",
-            "dimension": "data",
-            "weight": 3,
-            "required": true,
-            "goal": "Resolve concurrent updates to the same key from different regions deterministically.",
-            "opener": "If users in Europe and Asia update the same record at the exact same millisecond, how does the system decide the final state?",
-            "evidence": {
-              "strong": "Evaluates Last-Write-Wins against CRDTs or application-specific merges, noting the inevitable data loss risk of LWW.",
-              "adequate": "Proposes LWW with timestamps but misses the nuances of clock skew across different physical servers.",
-              "weak": "Assumes the database magically merges conflicting business logic or claims multi-leader doesn't experience conflicts."
-            },
-            "misconceptions": [
-              {
-                "id": "auto-merge",
-                "pattern": "Assuming databases automatically know how to merge conflicting business data without a defined strategy.",
-                "challenge": "If one update increments a counter and another sets a boolean status, how does the database combine those underlying bytes?"
-              }
-            ],
-            "probes": [
-              "How do we know which write actually happened first across different regions?",
-              "What if the application cannot tolerate dropping either update?"
-            ],
-            "hints": [
-              "Is wall-clock time perfectly reliable across different servers globally?",
-              "Are there specialized data structures designed specifically to handle concurrent merges?"
-            ],
-            "referenceFix": "The candidate formulated a conflict resolution strategy."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "geo-replicated-database/deep-clocks",
-      "title": "Clock Skew Reorders Events Across Regions",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.clocks",
-      "scenario": {
-        "symptoms": "Audit log shows purchase B before purchase A despite A happening first globally; support refunds wrong orders.",
-        "interviewerSetup": "Events are ordered by wall-clock timestamps from each region's NTP without hybrid logical clocks."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-us",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "database",
-              "label": "US Primary"
-            }
-          },
-          {
-            "id": "node-eu",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 300
-            },
-            "data": {
-              "kind": "database",
-              "label": "EU Replica"
-            }
-          },
-          {
-            "id": "node-order",
-            "type": "systemNode",
-            "position": {
-              "x": 320,
-              "y": 220
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Order Service"
-            }
-          },
-          {
-            "id": "node-log",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 220
-            },
-            "data": {
-              "kind": "warehouse",
-              "label": "Event Log"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-order",
-            "target": "node-us",
-            "label": "Write US"
-          },
-          {
-            "id": "e2",
-            "source": "node-order",
-            "target": "node-eu",
-            "label": "Write EU"
-          },
-          {
-            "id": "e3",
-            "source": "node-us",
-            "target": "node-log",
-            "label": "Replicate timestamps"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-log",
-          "node-us"
-        ],
-        "edgeIds": [
-          "e3"
-        ],
-        "headline": "Physical clock skew corrupts global event ordering"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_clocks",
-            "stage": "incident",
-            "dimension": "data",
-            "weight": 3,
-            "required": true,
-            "goal": "Accurately order events across distinct regions despite physical clock skew.",
-            "opener": "Since regions are physically distant, how do we assign timestamps to events to guarantee a correct global order?",
-            "evidence": {
-              "strong": "Explains the unreliability of NTP and proposes Hybrid Logical Clocks or a TrueTime-like API with wait bounds.",
-              "adequate": "Mentions clock skew and suggests logical clocks, but struggles to explain how they track causality.",
-              "weak": "Relies entirely on standard system clocks and ignores the impact of clock drift on data consistency."
-            },
-            "misconceptions": [
-              {
-                "id": "ntp-perfect",
-                "pattern": "Assuming NTP synchronization eliminates all clock skew.",
-                "challenge": "What happens if a server experiences a temporary network partition from its NTP server and its local clock drifts by 50 milliseconds?"
-              }
-            ],
-            "probes": [
-              "How does a logical clock capture causality between events?",
-              "What happens to our latency if we have to wait out the clock uncertainty bound?"
-            ],
-            "hints": [
-              "Think about how we can use counters combined with physical time.",
-              "Look into how systems like Spanner handle time uncertainty."
-            ],
-            "referenceFix": "The candidate addressed physical clock skew using logical or synchronized clocks."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "geo-replicated-database/deep-consistency",
-      "title": "Read-Your-Writes Violated After Region Failover",
+      "id": "geo-replicated-database/stale-read-after-write",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Stale Data on Page Reload",
       "minutes": 3,
       "parentAgendaItemId": "deep.consistency",
       "scenario": {
-        "symptoms": "Users post content then immediately refresh and see empty feed; reads hit stale replica seconds after write ACK.",
-        "interviewerSetup": "Read traffic load-balances randomly across replicas without session stickiness or read-after-write tokens."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-client",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "client",
-              "label": "Clients"
-            }
-          },
-          {
-            "id": "node-lb",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 150
-            },
-            "data": {
-              "kind": "load-balancer",
-              "label": "Read LB"
-            }
-          },
-          {
-            "id": "node-primary",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 80
-            },
-            "data": {
-              "kind": "database",
-              "label": "Write Primary"
-            }
-          },
-          {
-            "id": "node-replica",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 220
-            },
-            "data": {
-              "kind": "database",
-              "label": "Async Replica"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-client",
-            "target": "node-primary",
-            "label": "Write"
-          },
-          {
-            "id": "e2",
-            "source": "node-client",
-            "target": "node-lb",
-            "label": "Read"
-          },
-          {
-            "id": "e3",
-            "source": "node-lb",
-            "target": "node-replica",
-            "label": "Stale read"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "Users in the US update their profiles, instantly reload the page, and see their old profile data. The problem vanishes if they refresh again 200ms later.",
+        "interviewerSetup": "The API gateway routes writes to the leader and reads to the read replica. Local replication to the replica is asynchronous. The client reads immediately after writing before the replica is updated."
       },
       "incident": {
         "nodeIds": [
-          "node-lb",
-          "node-replica"
+          "router-us",
+          "leader-us",
+          "replica-us"
         ],
         "edgeIds": [
-          "e3"
+          "e5",
+          "e7",
+          "e9"
         ],
-        "headline": "Random replica reads break read-your-writes after recent updates"
+        "headline": "Read requests hit a lagging replica immediately after a write."
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_consistency",
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 1,
+            "required": true,
+            "goal": "Provide read-your-writes consistency without forcing all reads to go to the leader.",
+            "opener": "Users in the US are complaining that when they update their bio and instantly reload, they see their old bio. Looking at the highlighted components, what's failing and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies async replication lag. Proposes read-after-write consistency by having the client pass a version token, or by routing reads from a user to the leader for a short window after they perform a write.",
+              "adequate": "Identifies the replication lag and suggests always reading from the leader or making replication synchronous, though these hurt global performance.",
+              "weak": "Suggests polling the replica until the data appears or assumes the database is entirely dropping writes."
+            },
+            "probes": [
+              "How would the gateway know if a specific user recently wrote data?"
+            ],
+            "hints": [
+              "Think about where the read request is going immediately after the write finishes.",
+              "How can the system ensure a specific user sees their own recent updates without slowing down reads for everyone else?"
+            ],
+            "referenceFix": "Implement session-based read-your-writes consistency. The gateway sets a cookie or token on write; subsequent reads with that token within a few seconds are routed to the leader.",
+            "misconceptions": [
+              {
+                "id": "replica.sync",
+                "pattern": "Make the local replication synchronous so the read replica is always up to date.",
+                "challenge": "If we force synchronous local replication, what happens to our write latency and availability if the read replica reboots?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "geo-replicated-database/lost-writes-on-failover",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Acknowledged Writes Lost After Crash",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.replication",
+      "scenario": {
+        "symptoms": "The US datacenter experiences a hard power failure. Geo-DNS fails traffic over to the EU. However, financial transactions that were confirmed as 'successful' to US users 2 seconds before the crash are entirely missing in the EU.",
+        "interviewerSetup": "Cross-region replication is asynchronous to keep latency low. The US leader acknowledges the write to the client before the event bus durably delivers it to the EU. When US dies, those in-flight writes are permanently lost."
+      },
+      "incident": {
+        "nodeIds": [
+          "geo-dns",
+          "leader-us",
+          "cross-region-bus"
+        ],
+        "edgeIds": [
+          "e1",
+          "e11"
+        ],
+        "headline": "Asynchronous cross-region replication loses in-flight writes during a regional crash."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 2,
+            "required": true,
+            "goal": "Explain the latency-durability trade-off and propose a way to achieve zero data loss if required, or accept the RPO.",
+            "opener": "We just had a hard crash in the US datacenter, and while Geo-DNS routed traffic to the EU, users are reporting transactions confirmed right before the crash have vanished. Looking at the highlighted components, what went wrong and how do we handle this?",
+            "evidence": {
+              "strong": "Identifies that the US leader ACKed the client before the payload reached the EU bus (async replication). Discusses the trade-off: moving to synchronous cross-region replication prevents data loss but adds 100ms+ to every write. Proposes quorum writes or accepting a small RPO for performance.",
+              "adequate": "Identifies the async replication gap and suggests making replication synchronous, without fully exploring the severe latency penalty on users.",
+              "weak": "Suggests the event bus is dropping messages or proposes adding a local queue without realizing the local datacenter completely burned down."
+            },
+            "probes": [
+              "If we make the cross-region replication synchronous, how does that impact the experience of a user in the US?",
+              "Is there a middle ground between async and full cross-region sync?"
+            ],
+            "hints": [
+              "When exactly does the US leader tell the client 'success'? Where is the data at that exact millisecond?",
+              "If we must guarantee that a confirmed write survives a datacenter fire, what must happen before we reply to the client?"
+            ],
+            "referenceFix": "Acknowledge the fundamental trade-off. If zero data loss is strictly required, switch to synchronous cross-region replication (wait for EU ACK before US replies). Otherwise, document a Recovery Point Objective (RPO) of ~2 seconds for disaster scenarios.",
+            "misconceptions": [
+              {
+                "id": "bus.retries",
+                "pattern": "Add retries to the cross-region bus so it keeps trying to send to the EU.",
+                "challenge": "If the US datacenter has completely lost power, where are those retries running?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "geo-replicated-database/concurrent-write-conflicts",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Data Loss on Concurrent Edits",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.conflict",
+      "scenario": {
+        "symptoms": "Customer support reports that when two administrators in different regions update a shared JSON configuration list at the exact same time, one of the region's updates completely disappears instead of merging.",
+        "interviewerSetup": "The multi-leader setup uses Last-Write-Wins (LWW) blindly. Concurrent updates to the same key overwrite each other without merging. By highlighting the routers and leaders, we focus on the entry points accepting the divergent state."
+      },
+      "incident": {
+        "nodeIds": [
+          "router-us",
+          "router-eu",
+          "leader-us",
+          "leader-eu"
+        ],
+        "edgeIds": [
+          "e5",
+          "e6"
+        ],
+        "headline": "Active-active replication drops concurrent updates due to naive Last-Write-Wins."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Implement a deterministic conflict resolution strategy that preserves user intent.",
+            "opener": "Support reports that when two admins in different regions update a shared list at the exact same time, one update completely disappears. Given the highlighted components, why is this happening and how can we fix it?",
+            "evidence": {
+              "strong": "Identifies Last-Write-Wins as the default multi-master behavior causing data loss. Recommends CRDTs for automatic merging of JSON lists, or retaining sibling versions for the client application to resolve on the next read.",
+              "adequate": "Identifies the overwrite conflict and suggests pessimistic locking or routing all writes for a specific record to a single designated region.",
+              "weak": "Suggests checking if the record has changed before writing, ignoring that race conditions will still occur over the WAN."
+            },
+            "probes": [
+              "What are the storage implications of keeping multiple versions or using CRDTs?",
+              "How would a client application handle receiving two conflicting versions of a document?"
+            ],
+            "hints": [
+              "Both leaders accept the write instantly, then send the new state to the other region. What happens when those payloads cross in transit?",
+              "If we want both additions to a list to survive, what data structure or merge logic do we need?"
+            ],
+            "referenceFix": "Replace Last-Write-Wins with Conflict-free Replicated Data Types (CRDTs) for shared lists, or store sibling versions on conflict and force the client application to resolve them upon reading.",
+            "misconceptions": [
+              {
+                "id": "lock.distributed",
+                "pattern": "Use a distributed lock over the cross-region bus so only one person can write at a time.",
+                "challenge": "If a user in the EU has to acquire a lock in the US before every write, haven't we just ruined the low latency of our multi-leader design?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "geo-replicated-database/clock-skew-reordering",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Audit Logs Reordered Globally",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.clocks",
+      "scenario": {
+        "symptoms": "The compliance team flagged an issue where global audit logs show an entity being 'deleted' in the EU milliseconds before it was 'created' in the US, even though the creation happened first in real-world time.",
+        "interviewerSetup": "Events are ordered by timestamps from local NTP clocks. The NTP clocks have drifted by a few milliseconds. An absolute timestamp sort reorders causally related events."
+      },
+      "incident": {
+        "nodeIds": [
+          "ntp-us",
+          "ntp-eu",
+          "leader-us",
+          "leader-eu"
+        ],
+        "edgeIds": [
+          "e15",
+          "e16"
+        ],
+        "headline": "Physical clock skew causes events to be sorted out of true causal order."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 3,
+            "required": true,
+            "goal": "Guarantee causal ordering across regions without relying strictly on synchronized physical time.",
+            "opener": "Our compliance team found logs showing records deleted in the EU milliseconds before they were created in the US, despite actually being created first. Looking at the highlighted clocks and leaders, why are events reordering, and how can we guarantee correct global ordering?",
+            "evidence": {
+              "strong": "Explains that NTP physical clocks drift and cannot guarantee causal ordering across distributed nodes. Proposes Hybrid Logical Clocks (HLCs), Vector Clocks, or a TrueTime API (with wait-bounds) to ensure causal relationships are preserved.",
+              "adequate": "Identifies physical clock drift. Suggests using a single global sequence generator, acknowledging the latency hit, or suggests using logical clocks but struggles to explain how they combine with physical time.",
+              "weak": "Suggests syncing NTP more frequently or running a script to fix the timestamps retroactively."
+            },
+            "probes": [
+              "If we use logical counters, how do we query the audit log for a specific real-world time range?",
+              "How does Spanner solve this problem using TrueTime and wait-bounds?"
+            ],
+            "hints": [
+              "Is it possible for the physical clock in the EU to be slightly 'behind' the physical clock in the US, even with NTP?",
+              "If we can't trust physical time to order events perfectly, what kind of 'clock' tracks causality (event A happened before event B)?"
+            ],
+            "referenceFix": "Implement Hybrid Logical Clocks (HLCs) which combine physical timestamps with logical counters, allowing the system to track true causal ordering while remaining close to physical time.",
+            "misconceptions": [
+              {
+                "id": "ntp.perfect",
+                "pattern": "Ensure NTP is polled every minute so the clocks stay perfectly synchronized to the millisecond.",
+                "challenge": "Network jitter and OS pauses mean NTP will always have some error bound. What happens if events occur 1ms apart but the clock error is 5ms?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "geo-replicated-database/split-brain-partition",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Divergent State After Network Partition",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.split_brain",
+      "scenario": {
+        "symptoms": "A fiber cut isolated the US and EU regions for 20 minutes. Both regions kept accepting writes. Now the link is back, but the system is halted attempting to resolve millions of conflicting updates, leaving data severely divergent.",
+        "interviewerSetup": "An active-active setup prioritized Availability (AP) during a partition. The cross-region bus failed, but clients kept writing. The system choked trying to merge divergent state upon recovery."
+      },
+      "incident": {
+        "nodeIds": [
+          "client-us",
+          "client-eu",
+          "cross-region-bus"
+        ],
+        "edgeIds": [
+          "e11",
+          "e12",
+          "e13",
+          "e14"
+        ],
+        "headline": "Network partition in an active-active system results in unmanageable split-brain divergence."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
             "stage": "incident",
             "dimension": "tradeoffs",
             "weight": 3,
             "required": true,
-            "goal": "Define what users see when they read data shortly after it was written.",
-            "opener": "What specific read consistency guarantees does your system offer to a client making repeated requests?",
+            "goal": "Define a clear CAP strategy: either restrict writes to one region during a partition (CP) or design a robust, asynchronous anti-entropy process (AP).",
+            "opener": "A network cut isolated the US and EU regions for 20 minutes, and now the system is stuck attempting to apply millions of conflicting updates from both sides. Looking at the highlighted clients and cross-region bus, what fundamental trade-off caused this, and how should we redesign for partitions?",
             "evidence": {
-              "strong": "Defines strict models like bounded staleness, read-your-writes, or monotonic reads and explains how the system enforces them.",
-              "adequate": "Discusses eventual consistency generally but lacks specific mechanisms for preventing regression.",
-              "weak": "Confuses read consistency with replication durability, failing to answer what the client actually sees."
+              "strong": "Frames the issue explicitly around the CAP theorem. Recognizes that accepting writes in both regions chose Availability over Consistency. Proposes either shifting to CP (one global leader, pausing writes in the disconnected region) or maintaining AP by using an asynchronous anti-entropy process (like Merkle trees) to reconcile state in the background without blocking.",
+              "adequate": "Identifies the split-brain scenario. Suggests picking one region to be the primary winner and discarding the other region's writes during the partition window to restore order.",
+              "weak": "Suggests manually reviewing the millions of conflicts or writing a script to guess which data is correct."
             },
-            "misconceptions": [],
             "probes": [
-              "How do you ensure a user who just wrote data can immediately read it back from a replica?",
-              "What happens if a client reads from a replica that is lagging behind the leader?"
+              "If we choose to reject writes in the EU during a partition to protect consistency, what is the business impact?",
+              "How can we efficiently detect which specific records diverged among billions of rows without sending the entire database over the wire?"
             ],
             "hints": [
-              "Could we track the latest write timestamp for a user session?",
-              "What if the read request is forced to wait until the replica catches up to a certain point?"
+              "When the network breaks, we can either stop taking writes or accept that data will diverge. Which did we do?",
+              "If we want to keep taking writes in both places, how do systems like Cassandra or Dynamo repair huge amounts of divergent data efficiently?"
             ],
-            "referenceFix": "The candidate detailed the read consistency models available to clients."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "geo-replicated-database/deep-replication",
-      "title": "Acknowledged Write Lost in Region Failure",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.replication",
-      "scenario": {
-        "symptoms": "Region outage loses 2 minutes of confirmed writes; customers report missing transactions after failover.",
-        "interviewerSetup": "Primary acknowledges writes before synchronous quorum replication to secondary region completes."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-primary",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "database",
-              "label": "Primary Region"
-            }
-          },
-          {
-            "id": "node-secondary",
-            "type": "systemNode",
-            "position": {
-              "x": 320,
-              "y": 150
-            },
-            "data": {
-              "kind": "database",
-              "label": "Secondary Region"
-            }
-          },
-          {
-            "id": "node-app",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 300
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Application"
-            }
-          },
-          {
-            "id": "node-wal",
-            "type": "systemNode",
-            "position": {
-              "x": 320,
-              "y": 300
-            },
-            "data": {
-              "kind": "t-s3",
-              "label": "Cross-Region WAL"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-app",
-            "target": "node-primary",
-            "label": "Write ACK early"
-          },
-          {
-            "id": "e2",
-            "source": "node-primary",
-            "target": "node-secondary",
-            "label": "Async replicate"
-          },
-          {
-            "id": "e3",
-            "source": "node-primary",
-            "target": "node-wal",
-            "label": "Delayed ship"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-primary",
-          "node-secondary"
-        ],
-        "edgeIds": [
-          "e2"
-        ],
-        "headline": "Premature write ACK loses data on regional failure"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_replication",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Ensure no acknowledged write is lost if the primary region suddenly vanishes.",
-            "opener": "How do we guarantee that a committed write survives a complete, permanent region outage?",
-            "evidence": {
-              "strong": "Discusses cross-region synchronous replication or quorum consensus, accurately noting the latency penalty on writes.",
-              "adequate": "Suggests asynchronous replication but corrects course to synchronous replication when reminded of the zero data loss rule.",
-              "weak": "Insists asynchronous replication prevents data loss or ignores the massive cross-region latency entirely."
-            },
+            "referenceFix": "Decide on a CAP theorem stance. If strict consistency is required, migrate to a single global leader (CP). If availability is paramount (AP), implement background anti-entropy using Merkle trees to resolve divergence without stalling the real-time event bus.",
             "misconceptions": [
               {
-                "id": "async-is-safe",
-                "pattern": "Believing asynchronous replication to another region prevents data loss on abrupt failure.",
-                "challenge": "If the region loses power a millisecond after acknowledging the write but before replicating it, what happens to that data?"
+                "id": "prevent.partition",
+                "pattern": "We should use a dedicated, redundant fiber line so the network never partitions.",
+                "challenge": "Networks will eventually fail regardless of redundancy. If the regions cannot communicate, do we reject user writes or accept them?"
               }
-            ],
-            "probes": [
-              "What exactly happens on the critical path of a write before we return success to the client?",
-              "What is the physical network round-trip time between these regions?"
-            ],
-            "hints": [
-              "If we return success immediately upon writing locally, where does that data live at that exact moment?",
-              "How many remote regions must possess the data before we can safely tell the user it succeeded?"
-            ],
-            "referenceFix": "The candidate designed a durable replication protocol to handle region failures."
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "geo-replicated-database/deep-failover",
-      "title": "Automated Failover Promotes Split-Brain Secondary",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.failover",
-      "scenario": {
-        "symptoms": "Network blip triggers dual primaries in US and EU; duplicate charge IDs appear for 8 minutes.",
-        "interviewerSetup": "Failover automation promotes secondary without fencing old primary or verifying quorum."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-us",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 120
-            },
-            "data": {
-              "kind": "database",
-              "label": "US Primary"
-            }
-          },
-          {
-            "id": "node-eu",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 260
-            },
-            "data": {
-              "kind": "database",
-              "label": "EU Secondary"
-            }
-          },
-          {
-            "id": "node-orch",
-            "type": "systemNode",
-            "position": {
-              "x": 320,
-              "y": 190
-            },
-            "data": {
-              "kind": "service-discovery",
-              "label": "Failover Controller"
-            }
-          },
-          {
-            "id": "node-app",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 190
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Payment API"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-orch",
-            "target": "node-eu",
-            "label": "Promote"
-          },
-          {
-            "id": "e2",
-            "source": "node-app",
-            "target": "node-us",
-            "label": "Still writing"
-          },
-          {
-            "id": "e3",
-            "source": "node-app",
-            "target": "node-eu",
-            "label": "Also writing"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-orch",
-          "node-us",
-          "node-eu"
-        ],
-        "edgeIds": [
-          "e1",
-          "e2"
-        ],
-        "headline": "Unfenced failover creates split-brain dual write primaries"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_failover",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Detect a region failure and safely resume serving traffic without human intervention.",
-            "opener": "Walk me through the automated recovery process from the exact second a region goes entirely offline.",
-            "evidence": {
-              "strong": "Describes heartbeats, leader election timeouts, and the redirection of client traffic, while acknowledging the delay before availability is restored.",
-              "adequate": "Mentions health checks and load balancer failover but glosses over the database's internal leader election mechanism.",
-              "weak": "Assumes the system instantaneously fails over with zero downtime or missing details on how failure is confirmed."
-            },
-            "misconceptions": [
-              {
-                "id": "instant-failover",
-                "pattern": "Believing failure detection and recovery happens in zero milliseconds.",
-                "challenge": "How long must a node miss heartbeats before we are certain it is dead rather than just slow?"
-              }
-            ],
-            "probes": [
-              "Who initiates the failover process?",
-              "How do you prevent a temporary network hiccup from triggering an unnecessary region failover?"
-            ],
-            "hints": [
-              "Think about timeouts and consensus among the remaining healthy nodes.",
-              "How does the global DNS or routing layer know the region is dead?"
-            ],
-            "referenceFix": "The candidate outlined the automated failover and health checking process."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

@@ -1,267 +1,634 @@
 {
+  "schemaVersion": 2,
   "promptId": "voice-ai-agent",
   "packVersion": "pack-45419408",
   "inputsFingerprint": "789623ba3dafc7005b8b36b136c5f0f3ba68379ae8c82b791ec0259963e2f414",
+  "design": {
+    "summary": "This architecture supports a real-time conversational voice agent. Phone calls stream through a telephony provider to a WebRTC media gateway, where an orchestrator coordinates streaming speech-to-text, an LLM for reasoning, and text-to-speech for replies. The orchestrator maintains conversational state in a session store and executes actions like booking appointments via a dedicated tool service.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-phone",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "mobile",
+            "label": "Caller"
+          }
+        },
+        {
+          "id": "t-twilio",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-twilio",
+            "label": "Telephony Provider"
+          }
+        },
+        {
+          "id": "n-webrtc",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-webrtc",
+            "label": "WebRTC Gateway"
+          }
+        },
+        {
+          "id": "n-orchestrator",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "orchestrator",
+            "label": "Agent Orchestrator"
+          }
+        },
+        {
+          "id": "n-stt",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "microservice",
+            "label": "STT Engine"
+          }
+        },
+        {
+          "id": "n-llm",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "llm",
+            "label": "LLM Service"
+          }
+        },
+        {
+          "id": "n-tts",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "microservice",
+            "label": "TTS Engine"
+          }
+        },
+        {
+          "id": "n-redis",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 430
+          },
+          "data": {
+            "kind": "kv-store",
+            "label": "Session Store"
+          }
+        },
+        {
+          "id": "n-tools",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "microservice",
+            "label": "Tool Service"
+          }
+        },
+        {
+          "id": "n-scheduler",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 40
+          },
+          "data": {
+            "kind": "external-api",
+            "label": "Scheduler API"
+          }
+        },
+        {
+          "id": "n-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 170
+          },
+          "data": {
+            "kind": "database",
+            "label": "Booking DB"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e-call",
+          "source": "c-phone",
+          "target": "t-twilio",
+          "label": "Voice"
+        },
+        {
+          "id": "e-sip",
+          "source": "t-twilio",
+          "target": "n-webrtc",
+          "label": "SIP / RTP"
+        },
+        {
+          "id": "e-audio-in",
+          "source": "n-webrtc",
+          "target": "n-orchestrator",
+          "label": "Audio Stream",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-stt-in",
+          "source": "n-orchestrator",
+          "target": "n-stt",
+          "label": "Audio Chunks",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-stt-out",
+          "source": "n-stt",
+          "target": "n-orchestrator",
+          "label": "Transcript",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-llm-in",
+          "source": "n-orchestrator",
+          "target": "n-llm",
+          "label": "Prompt Stream",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-llm-out",
+          "source": "n-llm",
+          "target": "n-orchestrator",
+          "label": "Token Stream",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-tts-in",
+          "source": "n-orchestrator",
+          "target": "n-tts",
+          "label": "Text Chunks",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-tts-out",
+          "source": "n-tts",
+          "target": "n-orchestrator",
+          "label": "Audio Stream",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-audio-out",
+          "source": "n-orchestrator",
+          "target": "n-webrtc",
+          "label": "Audio Out",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-state",
+          "source": "n-orchestrator",
+          "target": "n-redis",
+          "label": "Context"
+        },
+        {
+          "id": "e-tool",
+          "source": "n-orchestrator",
+          "target": "n-tools",
+          "label": "Action Request"
+        },
+        {
+          "id": "e-api",
+          "source": "n-tools",
+          "target": "n-scheduler",
+          "label": "API Call"
+        },
+        {
+          "id": "e-db",
+          "source": "n-scheduler",
+          "target": "n-db",
+          "label": "Commit"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "voice-ai-agent/end_to_end_latency_budget",
-      "title": "Turn Latency Exceeds 800ms Voice UX Threshold",
+      "id": "voice-ai-agent/session-abrupt-reset",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Agent Forgets Conversation Mid-Call",
+      "minutes": 2,
+      "scenario": {
+        "symptoms": "For any call lasting longer than 15 minutes, the agent abruptly loses context. Mid-conversation, it reverts to its greeting: \"Hi, who am I speaking with?\"",
+        "interviewerSetup": "The Redis session key is created with a strict 15-minute TTL at the start of the call and is never refreshed on subsequent turns."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-redis"
+        ],
+        "edgeIds": [
+          "e-state"
+        ],
+        "headline": "Call context drops after 15 minutes"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 1,
+            "required": true,
+            "goal": "Ensure session state outlives the duration of an active call.",
+            "opener": "Users report the agent abruptly forgets who they are after 15 minutes. Look at the highlighted session store. What broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that the Redis TTL is expiring before the call ends. Fixes it by setting a much longer initial TTL (e.g., 2 hours) or actively refreshing the TTL on every conversational turn.",
+              "adequate": "Identifies the TTL expiration and proposes increasing the TTL value globally.",
+              "weak": "Suggests increasing Redis memory limits or switching to a persistent database without addressing the expiry mechanism."
+            },
+            "probes": [
+              "If we update the TTL on every turn, what happens if the caller goes silent but doesn't hang up?"
+            ],
+            "hints": [
+              "What happens to a record in Redis if it was created exactly 15 minutes ago?",
+              "How is the lifecycle of the call context managed in the cache?"
+            ],
+            "referenceFix": "Implement a rolling TTL. On every read/write to the session store during a call, reset the key's TTL to 15 minutes. Alternatively, set a conservative max-call-length TTL (e.g., 2 hours) upon creation.",
+            "misconceptions": [
+              {
+                "id": "redis.eviction",
+                "pattern": "Assuming Redis is out of memory and randomly evicting keys.",
+                "challenge": "If it were memory eviction, why does it reliably happen at exactly 15 minutes into the call, regardless of overall traffic?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "voice-ai-agent/tool-dead-air",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Dead Air During Scheduler Spikes",
+      "minutes": 3,
+      "parentAgendaItemId": "hl.tools",
+      "scenario": {
+        "symptoms": "During peak hours, callers asking to book an appointment experience 30+ seconds of complete silence. The orchestrator's thread pool backs up. P99 latency between the Tool Service and Scheduler API reaches 35 seconds.",
+        "interviewerSetup": "The HTTP client inside the Tool Service lacks a timeout. When the external Scheduler API slows down, the Tool Service blocks, causing the orchestrator to hang and leaving the caller with dead air."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-tools",
+          "n-scheduler"
+        ],
+        "edgeIds": [
+          "e-api"
+        ],
+        "headline": "Tool service hangs callers during API slowdowns"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Fail fast and provide conversational filler instead of dead air.",
+            "opener": "Callers are experiencing 30 seconds of dead air when trying to book. Traces show P99 spikes to the Scheduler API. Look at the highlighted components. What failed and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies a missing timeout on the HTTP client. Fixes it by adding a strict timeout (e.g., 3 seconds) and having the agent speak conversational filler (\"Let me check that for you...\") or gracefully apologize if the timeout is hit.",
+              "adequate": "Identifies the missing timeout and adds it to prevent the orchestrator from blocking.",
+              "weak": "Suggests scaling up the Tool Service or adding a cache, which doesn't solve the blocking external API call."
+            },
+            "probes": [
+              "What should the agent say to the user if the timeout is triggered?"
+            ],
+            "hints": [
+              "Why would a slow external API cause the orchestrator to freeze indefinitely?",
+              "How do we prevent a network call from waiting forever?"
+            ],
+            "referenceFix": "Add a strict 3-second timeout to the Scheduler API HTTP client. If it times out, catch the error in the Orchestrator and prompt the LLM to say, \"The system is a bit slow, give me one moment,\" while retrying, or fail gracefully.",
+            "misconceptions": [
+              {
+                "id": "tools.async",
+                "pattern": "Making the API call async without handling the user experience.",
+                "challenge": "If we make it a background job, how does the agent know when to tell the user their booking is confirmed?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "voice-ai-agent/streaming-pipeline-latency",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Time-to-First-Audio Misses Target",
       "minutes": 4,
       "parentAgendaItemId": "deep.latency",
       "scenario": {
-        "symptoms": "Users interrupt the assistant mid-sentence; session abandon rate rises 22%. Traces show 1.4s from end-of-speech to first audio byte due to serial STT, LLM, TTS pipeline.",
-        "interviewerSetup": "Pipeline waits for full STT transcript before LLM call; TTS starts only after complete LLM response text."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-user", "type": "systemNode", "position": { "x": 40, "y": 150 }, "data": { "kind": "user", "label": "Caller" } },
-          { "id": "node-stt", "type": "systemNode", "position": { "x": 180, "y": 150 }, "data": { "kind": "speech", "label": "STT (full utterance)" } },
-          { "id": "node-llm", "type": "systemNode", "position": { "x": 340, "y": 150 }, "data": { "kind": "llm", "label": "LLM" } },
-          { "id": "node-tts", "type": "systemNode", "position": { "x": 500, "y": 150 }, "data": { "kind": "speech", "label": "TTS (batch)" } }
-        ],
-        "edges": [
-          { "id": "e-u-stt", "source": "node-user", "target": "node-stt", "label": "Audio" },
-          { "id": "e-stt-llm", "source": "node-stt", "target": "node-llm", "label": "Wait for final" },
-          { "id": "e-llm-tts", "source": "node-llm", "target": "node-tts", "label": "Wait for full text" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "Time-to-first-audio (from user stopping speech to agent starting speech) averages 1.8 seconds. Traces show the orchestrator waiting for the LLM to complete its entire paragraph before sending text to the TTS engine.",
+        "interviewerSetup": "The pipeline is sequential. The Orchestrator aggregates the full LLM response before passing it to TTS, wasting the opportunity to stream."
       },
       "incident": {
-        "nodeIds": ["node-stt", "node-llm", "node-tts"],
-        "edgeIds": ["e-stt-llm", "e-llm-tts"],
-        "headline": "Serial batch speech pipeline breaks interactive voice latency budget"
+        "nodeIds": [
+          "n-orchestrator",
+          "n-llm",
+          "n-tts"
+        ],
+        "edgeIds": [
+          "e-llm-out",
+          "e-tts-in"
+        ],
+        "headline": "1.8s delay before agent speaks"
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_voice_latency",
-          "stage": "incident",
-          "dimension": "scalability",
-          "weight": 3,
-          "required": true,
-          "goal": "Hit sub-800ms turn latency with streaming STT, speculative LLM, and streaming TTS overlap.",
-          "opener": "Users say the assistant feels sluggish on the phone. Walk through timing from when they stop talking to when they hear a reply.",
-          "evidence": {
-            "strong": "Streaming STT partials, endpointing, LLM on partial with correction, streaming TTS on first tokens, colocate services, measure per-stage budget.",
-            "adequate": "Faster model only without pipeline overlap.",
-            "weak": "Record entire utterance then batch process."
-          },
-          "misconceptions": [{ "id": "lat.model", "pattern": "Assumes only model size determines voice latency.", "challenge": "How much time is waiting for full transcript vs inference?" }],
-          "probes": ["When can TTS start?", "What is your end-of-speech detector?"],
-          "hints": ["Stream tokens to TTS early.", "Parallelize stages."],
-          "referenceFix": "Streaming STT/LLM/TTS with overlapping pipeline and tight per-stage timeouts."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Overlap LLM generation with TTS processing by streaming text in chunks.",
+            "opener": "Our time-to-first-audio is stuck at 1.8 seconds. Traces show the Orchestrator holds text until the LLM finishes. Look at the highlighted pipeline. What's wrong and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies sequential processing. Fixes it by streaming LLM output tokens and chunking them by phrase or sentence boundaries before sending them to the TTS engine. Discusses the trade-off: chunking too small hurts TTS intonation, chunking too large hurts latency.",
+              "adequate": "Proposes streaming the LLM output directly into the TTS engine to start audio generation earlier.",
+              "weak": "Suggests finding a faster LLM or upgrading the TTS hardware instead of fixing the pipeline architecture."
+            },
+            "probes": [
+              "How do we decide exactly when to flush an accumulated text buffer to the TTS engine?"
+            ],
+            "hints": [
+              "Does the TTS engine need the last sentence of a paragraph to start speaking the first sentence?",
+              "How can we overlap the LLM's thinking time with the TTS's speaking time?"
+            ],
+            "referenceFix": "Implement a streaming cascade. Buffer the LLM token stream in the Orchestrator until a natural boundary is reached (e.g., a comma, period, or end of a clause), then flush that chunk to the TTS engine. This drastically reduces time-to-first-audio while preserving speech prosody.",
+            "misconceptions": [
+              {
+                "id": "tts.word_by_word",
+                "pattern": "Sending each word to the TTS engine as it arrives.",
+                "challenge": "If we send one word at a time to the TTS engine, how will it know the correct tone or inflection for the sentence?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "voice-ai-agent/barge_in_talk_over",
-      "title": "Assistant Talks Over User During Barge-In",
-      "minutes": 3,
+      "id": "voice-ai-agent/barge-in-ignored",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Agent Talks Over Users During Interruptions",
+      "minutes": 4,
       "parentAgendaItemId": "deep.turns",
       "scenario": {
-        "symptoms": "Customers yell 'stop' repeatedly while TTS continues for 3 seconds. Turn-taking state machine ignores VAD during playback.",
-        "interviewerSetup": "Half-duplex mode: mic muted while assistant speaks; barge-in events not wired to cancel TTS stream."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-user", "type": "systemNode", "position": { "x": 60, "y": 150 }, "data": { "kind": "user", "label": "User Speech" } },
-          { "id": "node-vad", "type": "systemNode", "position": { "x": 260, "y": 300 }, "data": { "kind": "speech", "label": "VAD (disabled on play)" } },
-          { "id": "node-tts", "type": "systemNode", "position": { "x": 460, "y": 150 }, "data": { "kind": "speech", "label": "TTS Playback" } },
-          { "id": "node-fsm", "type": "systemNode", "position": { "x": 260, "y": 150 }, "data": { "kind": "service", "label": "Turn FSM" } }
-        ],
-        "edges": [
-          { "id": "e-user-vad", "source": "node-user", "target": "node-vad", "label": "Ignored" },
-          { "id": "e-fsm-tts", "source": "node-fsm", "target": "node-tts", "label": "No cancel" },
-          { "id": "e-vad-fsm", "source": "node-vad", "target": "node-fsm", "label": "Not connected" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "Callers trying to interrupt the agent end up shouting 'stop' multiple times. The VAD detects speech, but the agent finishes its 4-second sentence anyway.",
+        "interviewerSetup": "The agent operates in half-duplex during playback. The orchestrator does not send a flush/cancel signal to the WebRTC buffer or TTS generation when user speech is detected."
       },
       "incident": {
-        "nodeIds": ["node-fsm", "node-vad"],
-        "edgeIds": ["e-vad-fsm"],
-        "headline": "Turn manager lacks barge-in handling to stop playback and capture user speech"
+        "nodeIds": [
+          "n-webrtc",
+          "n-orchestrator",
+          "n-tts"
+        ],
+        "edgeIds": [
+          "e-audio-in",
+          "e-tts-out"
+        ],
+        "headline": "Interruptions ignored until agent finishes speaking"
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_turn_taking",
-          "stage": "incident",
-          "dimension": "requirements",
-          "weight": 3,
-          "required": true,
-          "goal": "Implement full-duplex or fast barge-in with VAD, TTS cancel, and clear speaking/listening states.",
-          "opener": "Users can't interrupt the bot while it's talking. How does turn-taking work in your voice agent?",
-          "evidence": {
-            "strong": "Full-duplex VAD during TTS, immediate playback cancel, truncate LLM generation, echo cancellation, explicit FSM states, test barge-in latency.",
-            "adequate": "Push-to-talk only.",
-            "weak": "Assistant monologue until TTS ends."
-          },
-          "misconceptions": [{ "id": "turn.ptt", "pattern": "Treats push-to-talk as sufficient for natural conversation.", "challenge": "Do real phone support calls allow interruption?" }],
-          "probes": ["How fast must TTS stop after user speaks?", "How handle echo from speaker?"],
-          "hints": ["Cancel audio and LLM together.", "Keep mic open with AEC."],
-          "referenceFix": "Barge-in path cancels TTS within 200ms and pivots to listening state."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "requirements",
+            "weight": 2,
+            "required": true,
+            "goal": "Support instant barge-in by cancelling active playback and generation.",
+            "opener": "Callers are complaining that the agent ignores them when they interrupt. VAD logs show speech is detected, but playback continues. Look at the highlighted components. What is failing and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies the lack of a cancellation path. Fixes it by having the Orchestrator send a flush command to the WebRTC audio buffer immediately upon VAD trigger, cancelling ongoing TTS generation, and truncating the LLM message history to only what the agent actually managed to say. Notes the trade-off around background noise causing false cancellations.",
+              "adequate": "Proposes sending a stop signal to the TTS engine and WebRTC gateway when the user speaks.",
+              "weak": "Suggests making the agent's sentences shorter so it finishes faster."
+            },
+            "probes": [
+              "If we stop playback instantly, what do we append to the LLM's conversation history so it knows it was cut off?"
+            ],
+            "hints": [
+              "What happens to the audio packets already queued up in the WebRTC gateway when the user starts speaking?",
+              "If the user interrupts halfway through a sentence, how do we stop the remaining audio from playing?"
+            ],
+            "referenceFix": "Wire the VAD signal from the incoming audio stream to an interruption handler in the Orchestrator. On trigger, instantly drop the WebRTC outbound audio buffer, cancel the active TTS HTTP stream, and update the LLM context to reflect that the agent was interrupted mid-sentence.",
+            "misconceptions": [
+              {
+                "id": "bargein.mute",
+                "pattern": "Muting the user's microphone while the agent is speaking.",
+                "challenge": "If we mute the user's microphone, how will the VAD ever detect that they are trying to interrupt?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "voice-ai-agent/tool_hallucination_transfer",
-      "title": "Agent Promises Transfer Without Calling Telephony API",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.safety",
-      "scenario": {
-        "symptoms": "Callers stay on hold indefinitely after assistant says 'connecting you to a specialist'. Logs show no TransferCall tool invocation.",
-        "interviewerSetup": "LLM instructed to be helpful can verbalize transfer without forced tool call; no guardrail validates action completion."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-llm", "type": "systemNode", "position": { "x": 260, "y": 150 }, "data": { "kind": "llm", "label": "Voice Agent" } },
-          { "id": "node-tts", "type": "systemNode", "position": { "x": 460, "y": 150 }, "data": { "kind": "speech", "label": "TTS" } },
-          { "id": "node-tools", "type": "systemNode", "position": { "x": 260, "y": 300 }, "data": { "kind": "telephony", "label": "Transfer API" } },
-          { "id": "node-user", "type": "systemNode", "position": { "x": 60, "y": 150 }, "data": { "kind": "user", "label": "Caller" } }
-        ],
-        "edges": [
-          { "id": "e-llm-tts", "source": "node-llm", "target": "node-tts", "label": "Says transferring" },
-          { "id": "e-llm-tools", "source": "node-llm", "target": "node-tools", "label": "Skipped" },
-          { "id": "e-tts-user", "source": "node-tts", "target": "node-user", "label": "False assurance" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
-      },
-      "incident": {
-        "nodeIds": ["node-llm", "node-tools"],
-        "edgeIds": ["e-llm-tools"],
-        "headline": "Voice agent verbalizes actions without executing required tool calls"
-      },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_voice_safety",
-          "stage": "incident",
-          "dimension": "reliability",
-          "weight": 3,
-          "required": true,
-          "goal": "Ground responses in tool results; block claims of actions until tools succeed; safety prompts and classifiers.",
-          "opener": "The bot told callers they were transferred but nothing happened. How do you prevent harmful or false voice agent behavior?",
-          "evidence": {
-            "strong": "Tool-first patterns for actions, response validation layer, prohibited claim templates, escalation on low confidence, log tool-result pairing.",
-            "adequate": "Prompt says don't lie without enforcement.",
-            "weak": "Pure LLM monologue for actions."
-          },
-          "misconceptions": [{ "id": "safe.prompt", "pattern": "Relies on system prompt alone for action honesty.", "challenge": "Can the model still say 'transferring' without calling Transfer?" }],
-          "probes": ["How verify transfer actually started?", "What happens on tool failure?"],
-          "hints": ["Never speak action until tool OK.", "Validate transcript against tool log."],
-          "referenceFix": "Orchestrator speaks only after TransferCall success; retry or apologize on failure."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "voice-ai-agent/concurrent_call_capacity",
-      "title": "Marketing Spike Exhausts Real-Time Voice Session Pool",
-      "minutes": 3,
+      "id": "voice-ai-agent/webrtc-capacity-exhaustion",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Calls Drop During Campaign Spike",
+      "minutes": 5,
       "parentAgendaItemId": "deep.capacity",
       "scenario": {
-        "symptoms": "New callers hear busy tone during campaign while CPU is only 60%. Session manager limit of 2k concurrent WebRTC legs hit before autoscaler adds nodes.",
-        "interviewerSetup": "Hard cap on concurrent sessions per control plane with slow scale-out; no queue with estimated wait callback."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-callers", "type": "systemNode", "position": { "x": 60, "y": 150 }, "data": { "kind": "user", "label": "Inbound Calls" } },
-          { "id": "node-sfu", "type": "systemNode", "position": { "x": 260, "y": 150 }, "data": { "kind": "telephony", "label": "Media Session Pool" } },
-          { "id": "node-cap", "type": "systemNode", "position": { "x": 260, "y": 300 }, "data": { "kind": "metrics", "label": "2k Session Cap" } },
-          { "id": "node-scale", "type": "systemNode", "position": { "x": 460, "y": 150 }, "data": { "kind": "kubernetes", "label": "Autoscaler (lag)" } }
-        ],
-        "edges": [
-          { "id": "e-call-sfu", "source": "node-callers", "target": "node-sfu", "label": "Rejected at cap" },
-          { "id": "e-cap-sfu", "source": "node-cap", "target": "node-sfu", "label": "Hard limit" },
-          { "id": "e-scale-sfu", "source": "node-scale", "target": "node-sfu", "label": "Slow add" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "Marketing launches a new campaign. 15% of inbound calls drop instantly with a 503 error from the telephony provider. Overall CPU on the WebRTC Gateway cluster is only 40%, but node-level logs show active UDP sessions maxed out at 2,000 per node.",
+        "interviewerSetup": "WebRTC nodes hold stateful media sessions and hit port/connection exhaustion before CPU peaks. The autoscaler uses CPU metrics, so it scales too slowly to absorb the spike."
       },
       "incident": {
-        "nodeIds": ["node-cap", "node-sfu"],
-        "edgeIds": ["e-cap-sfu"],
-        "headline": "Session limits and slow scale-out reject calls despite available cluster headroom"
+        "nodeIds": [
+          "t-twilio",
+          "n-webrtc"
+        ],
+        "edgeIds": [
+          "e-sip"
+        ],
+        "headline": "Inbound calls failing due to session limits"
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_voice_capacity",
-          "stage": "incident",
-          "dimension": "scalability",
-          "weight": 3,
-          "required": true,
-          "goal": "Scale real-time voice horizontally with pre-warm capacity, queue/callback, and per-region pools.",
-          "opener": "Campaign drove busy signals while servers looked half idle. How many concurrent voice sessions can you handle and how do you scale?",
-          "evidence": {
-            "strong": "Horizontal media servers, pre-warm before campaigns, queue with callback offer, regional sharding, limit admission with message not busy tone.",
-            "adequate": "Raise static cap manually.",
-            "weak": "Single media server."
-          },
-          "misconceptions": [{ "id": "cap.cpu", "pattern": "Uses CPU only to decide capacity.", "challenge": "What limits concurrent WebRTC sessions besides CPU?" }],
-          "probes": ["What do callers hear at capacity?", "How pre-scale before known spike?"],
-          "hints": ["Session counts matter as much as CPU.", "Offer callback instead of drop."],
-          "referenceFix": "Pre-warmed pool, fast horizontal scale, queued callback UX."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 3,
+            "required": true,
+            "goal": "Scale stateful media gateways safely using connection metrics and pre-warming.",
+            "opener": "We pushed a marketing campaign and 15% of new calls are dropping with 503s. WebRTC CPU is at 40%, but active sessions per node are maxed out. What broke and how do we fix it safely?",
+            "evidence": {
+              "strong": "Diagnoses stateful connection exhaustion. Replaces CPU-based scaling with custom metrics (active session count). Adds pre-warming of the WebRTC pool ahead of known spikes. Recommends graceful rejection (queued callback UX) at the telephony layer when the cluster is full.",
+              "adequate": "Identifies that connection limits are hit before CPU limits and changes the autoscaling metric to concurrent connections.",
+              "weak": "Suggests putting a load balancer in front of WebRTC without addressing that WebRTC sessions are stateful and long-lived."
+            },
+            "probes": [
+              "How do we scale down this cluster after the spike without dropping active phone calls?",
+              "If a new node takes 2 minutes to boot, how do we handle calls arriving right now?"
+            ],
+            "hints": [
+              "If each node is hard-capped at 2,000 media ports, will a CPU-based autoscaler know when to add more nodes?",
+              "How can we prepare the cluster capacity before a scheduled marketing push?"
+            ],
+            "referenceFix": "Change the autoscaling policy to track 'Concurrent Sessions per Node'. Scale up when nodes hit 70% of their connection limit. Pre-warm instances before scheduled campaigns. During scale-down, put nodes in a 'draining' state so no new calls are routed to them, terminating only when active sessions reach zero.",
+            "misconceptions": [
+              {
+                "id": "scale.rebalance",
+                "pattern": "Aggressively terminating and rebalancing nodes to distribute connections.",
+                "challenge": "WebRTC sessions are stateful. If you drain a node violently to rebalance, what happens to the users currently talking?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "voice-ai-agent/wer_regression_deploy",
-      "title": "STT Model Upgrade Hurts Intent Detection in Noise",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.eval",
+      "id": "voice-ai-agent/idempotency-double-booking",
+      "level": 6,
+      "difficulty": "hard",
+      "title": "Double-Booked Appointments Spike",
+      "minutes": 5,
+      "parentAgendaItemId": "hl.tools",
       "scenario": {
-        "symptoms": "After STT v3 deploy, misrouted intents rise 18% on car Bluetooth calls. Offline WER improved on clean LibriSpeech but not on telephony noise set.",
-        "interviewerSetup": "Release gated on clean speech benchmark only; no eval on production noisy sample or downstream intent accuracy."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-stt", "type": "systemNode", "position": { "x": 260, "y": 150 }, "data": { "kind": "speech", "label": "STT v3" } },
-          { "id": "node-eval", "type": "systemNode", "position": { "x": 80, "y": 150 }, "data": { "kind": "evaluation", "label": "Clean WER Eval" } },
-          { "id": "node-intent", "type": "systemNode", "position": { "x": 460, "y": 150 }, "data": { "kind": "llm", "label": "Intent Router" } },
-          { "id": "node-noisy", "type": "systemNode", "position": { "x": 80, "y": 300 }, "data": { "kind": "metrics", "label": "Noisy Calls (not tested)" } }
-        ],
-        "edges": [
-          { "id": "e-eval-stt", "source": "node-eval", "target": "node-stt", "label": "Ship" },
-          { "id": "e-stt-intent", "source": "node-stt", "target": "node-intent", "label": "Bad transcript" },
-          { "id": "e-noisy-skip", "source": "node-noisy", "target": "node-eval", "label": "Excluded" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "Support tickets surge for users getting double-booked. Orchestrator logs show occasional 500ms timeouts when calling the Tool Service, immediately followed by successful retries.",
+        "interviewerSetup": "A brief network blip causes the Tool Service ACK to time out. The Orchestrator retries the request. Because the Booking DB insertion is not idempotent, two appointments are created."
       },
       "incident": {
-        "nodeIds": ["node-eval", "node-noisy"],
-        "edgeIds": ["e-eval-stt"],
-        "headline": "STT evaluation on clean speech fails to predict real-world voice agent quality regression"
+        "nodeIds": [
+          "n-orchestrator",
+          "n-tools",
+          "n-scheduler"
+        ],
+        "edgeIds": [
+          "e-tool",
+          "e-api"
+        ],
+        "headline": "Agent retries cause double-booked appointments"
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_voice_eval",
-          "stage": "incident",
-          "dimension": "tradeoffs",
-          "weight": 3,
-          "required": true,
-          "goal": "Evaluate voice stack on noisy telephony samples and end-to-end task success not WER alone.",
-          "opener": "WER looked better but callers get misrouted more on car speakers. How do you evaluate speech and agent changes?",
-          "evidence": {
-            "strong": "Telephony noise test set, intent accuracy E2E, shadow traffic canary, human review sample, slice by device and accent.",
-            "adequate": "WER on internal clean set only.",
-            "weak": "No STT eval before deploy."
-          },
-          "misconceptions": [{ "id": "eval.wer", "pattern": "Uses academic WER as sole release gate.", "challenge": "Does lower WER on clean audio imply better intent routing in cars?" }],
-          "probes": ["What dataset matches your users?", "Which metric reflects caller outcome?"],
-          "hints": ["Evaluate downstream task success.", "Sample real call audio."],
-          "referenceFix": "Gate STT releases on noisy set WER and intent accuracy canary."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "tradeoffs",
+            "weight": 3,
+            "required": true,
+            "goal": "Ensure tool executions are idempotent under network retries.",
+            "opener": "Users are complaining they are getting double-booked. We see network timeouts between the Orchestrator and the Tool Service, followed by retries. Look at the highlighted flow. What failed and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that retries on non-idempotent operations cause duplicates. Fixes it by having the Orchestrator generate a unique Idempotency-Key per intended tool action, passing it to the Tool Service and Scheduler API, which validates it against the DB to ensure exactly-once booking semantics.",
+              "adequate": "Recognizes the lack of idempotency and suggests passing a unique ID from the Orchestrator to prevent duplicate rows in the database.",
+              "weak": "Suggests disabling retries entirely, which would lead to the agent constantly failing and telling the user 'I couldn't book that'."
+            },
+            "probes": [
+              "Where exactly should the idempotency key be generated, and what data should it be based on?",
+              "If the first request succeeded but timed out returning to the Orchestrator, what should the Tool Service return on the retry?"
+            ],
+            "hints": [
+              "If a tool call times out, how does the Orchestrator know if the database commit actually happened?",
+              "How do payment APIs safely handle duplicate charge requests?"
+            ],
+            "referenceFix": "Implement idempotency. The Orchestrator must generate a deterministic Idempotency-Key for a specific user intent (e.g., `hash(call_id, action, time_slot)`). The Scheduler API stores this key atomically with the booking in the DB. On retry, the API detects the existing key and returns success without creating a duplicate.",
+            "misconceptions": [
+              {
+                "id": "tools.check_first",
+                "pattern": "Having the Orchestrator check if the slot is booked before retrying.",
+                "challenge": "If two concurrent calls are booking the same slot, or if the first request is still processing, how does a 'read-before-write' prevent a race condition?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

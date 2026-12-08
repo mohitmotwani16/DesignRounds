@@ -1,267 +1,586 @@
 {
+  "schemaVersion": 2,
   "promptId": "search-ranking",
   "packVersion": "pack-b3c4624a",
   "inputsFingerprint": "fadc8cc61ac76830322686138c5c4c5922945218523768083793f38a2b625654",
+  "design": {
+    "summary": "This architecture powers an e-commerce search engine. A Search API orchestrates the flow: it first parses the query and checks a cache, then uses a scatter-gather retriever to fetch candidates from lexical shards and a vector database. Finally, a learning-to-rank model scores the candidates using real-time features, while offline pipelines process clickstream data to train the model and evaluate performance.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "n-client",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "mobile",
+            "label": "Mobile/Web App"
+          }
+        },
+        {
+          "id": "n-gateway",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "n-search-api",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "search-service",
+            "label": "Search API"
+          }
+        },
+        {
+          "id": "n-query-understanding",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "service",
+            "label": "Query Understanding"
+          }
+        },
+        {
+          "id": "n-query-cache",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "cache",
+            "label": "Query Cache"
+          }
+        },
+        {
+          "id": "n-retriever",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "aggregator",
+            "label": "Scatter-Gather"
+          }
+        },
+        {
+          "id": "n-lexical-index",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "search-index",
+            "label": "Lexical Shards"
+          }
+        },
+        {
+          "id": "n-vector-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "vector-db",
+            "label": "Vector DB"
+          }
+        },
+        {
+          "id": "n-ranker",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 430
+          },
+          "data": {
+            "kind": "model-serving",
+            "label": "LTR Ranker"
+          }
+        },
+        {
+          "id": "n-feature-store",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 430
+          },
+          "data": {
+            "kind": "feature-store",
+            "label": "Feature Store"
+          }
+        },
+        {
+          "id": "n-clickstream",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 560
+          },
+          "data": {
+            "kind": "clickstream",
+            "label": "Clickstream"
+          }
+        },
+        {
+          "id": "n-training",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 560
+          },
+          "data": {
+            "kind": "training",
+            "label": "Model Training"
+          }
+        },
+        {
+          "id": "n-eval",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 560
+          },
+          "data": {
+            "kind": "evaluation",
+            "label": "Offline Eval"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "n-client",
+          "target": "n-gateway",
+          "label": "search request"
+        },
+        {
+          "id": "e2",
+          "source": "n-gateway",
+          "target": "n-search-api"
+        },
+        {
+          "id": "e3",
+          "source": "n-search-api",
+          "target": "n-query-understanding",
+          "label": "parse"
+        },
+        {
+          "id": "e4",
+          "source": "n-query-understanding",
+          "target": "n-query-cache",
+          "label": "read/write"
+        },
+        {
+          "id": "e5",
+          "source": "n-search-api",
+          "target": "n-retriever",
+          "label": "fetch candidates"
+        },
+        {
+          "id": "e6",
+          "source": "n-retriever",
+          "target": "n-lexical-index",
+          "label": "BM25"
+        },
+        {
+          "id": "e7",
+          "source": "n-retriever",
+          "target": "n-vector-db",
+          "label": "ANN"
+        },
+        {
+          "id": "e8",
+          "source": "n-search-api",
+          "target": "n-ranker",
+          "label": "score"
+        },
+        {
+          "id": "e9",
+          "source": "n-ranker",
+          "target": "n-feature-store",
+          "label": "features"
+        },
+        {
+          "id": "e10",
+          "source": "n-client",
+          "target": "n-clickstream",
+          "label": "logs",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e11",
+          "source": "n-clickstream",
+          "target": "n-training",
+          "label": "events",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e12",
+          "source": "n-training",
+          "target": "n-ranker",
+          "label": "model weights",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e13",
+          "source": "n-training",
+          "target": "n-eval",
+          "label": "metrics",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e14",
+          "source": "n-clickstream",
+          "target": "n-feature-store",
+          "label": "updates",
+          "data": {
+            "style": "async"
+          }
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "search-ranking/position_bias_ranker_regression",
-      "title": "Raw Click Labels Teach Ranker to Love Top Slots",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.labels",
-      "scenario": {
-        "symptoms": "After retraining the search ranker on six months of click logs, NDCG on human-rated sets drops 8%. Merchandising reports that highly relevant products in positions 6–10 get almost no clicks despite strong rater grades.",
-        "interviewerSetup": "The new model was trained with binary click labels on impression logs without position features or debiasing. Offline training loss improved, but the model heavily weights historical slot position."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-logs", "type": "systemNode", "position": { "x": 80, "y": 200 }, "data": { "kind": "clickstream", "label": "Search Impression Logs" } },
-          { "id": "node-trainer", "type": "systemNode", "position": { "x": 320, "y": 200 }, "data": { "kind": "ml-training", "label": "Ranker Trainer" } },
-          { "id": "node-raters", "type": "systemNode", "position": { "x": 320, "y": 40 }, "data": { "kind": "labeling", "label": "Human Rater Grades" } },
-          { "id": "node-serving", "type": "systemNode", "position": { "x": 560, "y": 200 }, "data": { "kind": "search-service", "label": "Search Serving" } }
-        ],
-        "edges": [
-          { "id": "e-logs-train", "source": "node-logs", "target": "node-trainer", "label": "Raw click labels" },
-          { "id": "e-raters-eval", "source": "node-raters", "target": "node-trainer", "label": "Unused in training" },
-          { "id": "e-train-serve", "source": "node-trainer", "target": "node-serving", "label": "Deploy model" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
-      },
-      "incident": {
-        "nodeIds": ["node-trainer", "node-logs"],
-        "edgeIds": ["e-logs-train"],
-        "headline": "Training on uncorrected click labels encodes position bias into the production ranker"
-      },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_label_bias",
-          "stage": "incident",
-          "dimension": "data",
-          "weight": 3,
-          "required": true,
-          "goal": "Create trustworthy ranking labels from raters and behaviour.",
-          "opener": "Our freshly trained ranker looks great on click AUC but human eval says relevance got worse. Where do your training labels come from, and how do you trust them?",
-          "evidence": {
-            "strong": "Human graded labels for evaluation and some training, graded implicit labels (shown, click, cart, purchase) at scale, corrected for position bias with position features, propensity weighting or randomised swaps, and rater guidelines with agreement checks.",
-            "adequate": "Uses clicks as labels but ignores position bias.",
-            "weak": "No labels plan."
-          },
-          "misconceptions": [{ "id": "lab.raw_clicks", "pattern": "Believes clicks directly measure relevance.", "challenge": "Results at the top always get more clicks. What does a model trained on raw clicks learn?" }],
-          "probes": ["How do you separate relevance from position in click data?", "What do raters do that clicks can't?"],
-          "hints": ["The top slot gets clicks regardless.", "Graded labels can mix several behaviours."],
-          "referenceFix": "Rater grades for evaluation, graded implicit labels at scale, and position-bias correction."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "search-ranking/query_understanding_cache_poison",
+      "id": "search-ranking/stale-query-cache",
+      "level": 1,
+      "difficulty": "easy",
       "title": "Stale Query Interpretation Cache Drives Zero-Result Spike",
-      "minutes": 4,
+      "minutes": 3,
       "parentAgendaItemId": "deep.query",
       "scenario": {
         "symptoms": "Zero-result rate jumps from 2% to 11% after a catalog taxonomy migration. Queries like 'running shoes' return empty lists even though inventory exists under the new category IDs.",
-        "interviewerSetup": "Head-query interpretation results are cached in Redis for 24 hours. The cache still maps queries to old category filter IDs that no longer match indexed products."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-user", "type": "systemNode", "position": { "x": 60, "y": 150 }, "data": { "kind": "user", "label": "Shopper" } },
-          { "id": "node-qu", "type": "systemNode", "position": { "x": 260, "y": 150 }, "data": { "kind": "search-service", "label": "Query Understanding" } },
-          { "id": "node-cache", "type": "systemNode", "position": { "x": 260, "y": 300 }, "data": { "kind": "cache", "label": "Interpretation Cache" } },
-          { "id": "node-index", "type": "systemNode", "position": { "x": 480, "y": 150 }, "data": { "kind": "shard", "label": "Product Index Shards" } }
-        ],
-        "edges": [
-          { "id": "e-user-qu", "source": "node-user", "target": "node-qu", "label": "Search query" },
-          { "id": "e-qu-cache", "source": "node-qu", "target": "node-cache", "label": "Read cached filters" },
-          { "id": "e-qu-index", "source": "node-qu", "target": "node-index", "label": "Filter by category_id" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "interviewerSetup": "The query cache stores the parsed query mapping to category IDs indefinitely or with a very long TTL. After a taxonomy change, the cached IDs no longer exist in the index."
       },
       "incident": {
-        "nodeIds": ["node-cache", "node-qu"],
-        "edgeIds": ["e-qu-cache", "e-qu-index"],
-        "headline": "Long-lived cached query interpretations reference obsolete category filters after taxonomy cutover"
+        "nodeIds": [
+          "n-query-understanding",
+          "n-query-cache"
+        ],
+        "edgeIds": [
+          "e4"
+        ],
+        "headline": "Spike in zero-result searches"
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_query_cache",
-          "stage": "incident",
-          "dimension": "requirements",
-          "weight": 3,
-          "required": true,
-          "goal": "Understand queries well enough to retrieve and filter correctly.",
-          "opener": "Shoppers suddenly see empty search pages for common queries after our category migration. What does your system do with the query string, and what could be stale?",
-          "evidence": {
-            "strong": "Normalises and spell-corrects, classifies category, extracts brand, colour and size as filters or features, expands synonyms, caches interpretations of head queries, and relaxes terms when there are no results.",
-            "adequate": "Spell correction or synonyms but no attribute extraction.",
-            "weak": "Passes the raw string to the index."
-          },
-          "misconceptions": [{ "id": "q.raw", "pattern": "Assumes the index will handle typos and attributes.", "challenge": "How does a keyword index match 'runing' to products titled 'running'?" }],
-          "probes": ["What happens when a query has zero results?", "Which parts of the query should become filters?"],
-          "hints": ["Structure hides inside free text.", "Removing a term can rescue an empty result."],
-          "referenceFix": "Normalisation, spell correction, category classification, attribute extraction, synonyms, cached head-query interpretations and query relaxation."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Keep query interpretations fresh and degrade gracefully if caching causes misses.",
+            "opener": "We are seeing a massive spike in zero results for common queries, pointing to the Query Understanding and its Cache. What broke here, and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that the cache has stale category IDs. Fixes by adding a short TTL, building a mechanism to invalidate cache on taxonomy updates, and adding query relaxation so if a filtered search returns zero results, it drops the filter and retries.",
+              "adequate": "Adds a TTL or cache invalidation to prevent stale data.",
+              "weak": "Suggests retraining the model or manually clearing the cache without an automated fix."
+            },
+            "probes": [
+              "How do we ensure a search is not completely empty even if the category mapping fails?"
+            ],
+            "hints": [
+              "The catalog categories were just updated, but the query understanding service is not querying the new ones.",
+              "If 'running shoes' is cached with CategoryID=10 but the new ID is 55, what happens to the cached entry?"
+            ],
+            "referenceFix": "Add a short TTL to the query cache, trigger invalidation events during taxonomy migrations, and implement query relaxation to drop strict category filters when zero results are found.",
+            "misconceptions": [
+              {
+                "id": "cache.ignore",
+                "pattern": "Just turn off the cache if it is causing issues.",
+                "challenge": "If we bypass the cache, how will the query understanding service handle the peak latency and CPU load?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "search-ranking/slow_shard_p99_breach",
-      "title": "One Index Shard Blows p99 Latency During Flash Sale",
+      "id": "search-ranking/cold-start-penalty",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Brand-New Listings Never Surface in Search Results",
       "minutes": 4,
+      "parentAgendaItemId": "deep.coldstart",
+      "scenario": {
+        "symptoms": "Sellers complain new SKUs are invisible in search for 72+ hours despite matching titles exactly. Only products with historical click and purchase features rank on page one.",
+        "interviewerSetup": "The LTR ranker relies heavily on behavior features fetched from the Feature Store. New items have zero behavior data, so they score lower than older items with any click history, burying them in the results."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-ranker",
+          "n-feature-store"
+        ],
+        "edgeIds": [
+          "e9"
+        ],
+        "headline": "New items buried in search results"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "tradeoffs",
+            "weight": 2,
+            "required": true,
+            "goal": "Surface new products while maintaining overall relevance.",
+            "opener": "New listings are not showing up on page one, and sellers are unhappy. Looking at the Ranker and Feature Store, what is keeping fresh inventory down and how do we fix it?",
+            "evidence": {
+              "strong": "Recognizes the cold start problem where new items lack behavior features. Solves it by using content/image embeddings, category priors, smoothing behavior features, and injecting a small exploration boost for new items to gather click data.",
+              "adequate": "Suggests boosting new items artificially or using text-only features to rank them until they get clicks.",
+              "weak": "Waits for the items to naturally get clicks or suggests manually curating search results."
+            },
+            "probes": [
+              "How do we gather the initial click data for a new item if it never makes it to page one?"
+            ],
+            "hints": [
+              "New items have missing values for features like past 30-day clicks.",
+              "How does the model score an item if all its behavior features are zero?"
+            ],
+            "referenceFix": "Incorporate content-based embeddings and category priors into the Ranker, use smoothed behavior features, and add an exploration boost for new items to generate initial impressions.",
+            "misconceptions": [
+              {
+                "id": "rank.only_clicks",
+                "pattern": "Just train the model to ignore clicks for the first 3 days.",
+                "challenge": "If we ignore clicks for new items, how do we compare them fairly against popular items that do have clicks?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "search-ranking/position-bias-loop",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Raw Click Labels Teach Ranker to Love Top Slots",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.labels",
+      "scenario": {
+        "symptoms": "After retraining the ranker on six months of click logs, NDCG on human-rated datasets drops 8%. Merchandising reports that highly relevant products manually pinned to positions 6-10 get almost no clicks.",
+        "interviewerSetup": "The model was trained on raw click logs without accounting for position bias. It learned that items in top slots get clicks, so it boosts items that were historically ranked high, regardless of relevance."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-clickstream",
+          "n-training",
+          "n-ranker"
+        ],
+        "edgeIds": [
+          "e11",
+          "e12"
+        ],
+        "headline": "Model performance drops after retraining"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Train the ranking model on true relevance rather than historical presentation order.",
+            "opener": "Our retrained model is performing worse on offline evaluations, and great products in lower slots are being ignored. Looking at our training pipeline, what went wrong and how do we correct it?",
+            "evidence": {
+              "strong": "Diagnoses position bias: the model over-indexes on historical slot position. Fixes it by logging presentation position, adding position as a feature during training (and dropping it at inference), using inverse propensity weighting, or running randomized interleaving to gather unbiased clicks.",
+              "adequate": "Identifies that top results get clicked more just because they are at the top, and suggests training on a randomized dataset or using human labels.",
+              "weak": "Suggests gathering more click data or switching to a larger deep learning model."
+            },
+            "probes": [
+              "How do we use the position information during training without having it available at serving time?"
+            ],
+            "hints": [
+              "Users often click the first result just because it is first, not because it is the best.",
+              "If the model learns from raw clicks, what feature is it secretly learning to predict?"
+            ],
+            "referenceFix": "Introduce position bias correction by logging the display position, training the model with position as a feature (which is set to a constant at inference time), or applying inverse propensity weighting to the click labels.",
+            "misconceptions": [
+              {
+                "id": "bias.ignore_top",
+                "pattern": "Filter out all clicks from positions 1-3 to remove the bias.",
+                "challenge": "If we throw away clicks from the top positions, are we not discarding data about our most relevant products?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "search-ranking/flash-sale-hot-shard",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "One Index Shard Blows p99 Latency During Flash Sale",
+      "minutes": 5,
       "parentAgendaItemId": "deep.serving",
       "scenario": {
         "symptoms": "During a flash sale, search p99 latency breaches 200 ms for 25 minutes while p50 stays near 45 ms. Error budgets burn on scatter-gather timeouts returning partial result sets.",
-        "interviewerSetup": "Shard 7 hosts a disproportionate share of best-selling SKUs. Scatter-gather waits for all shard top-k responses; shard 7 CPU pegs at 100% while other shards are idle."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-gw", "type": "systemNode", "position": { "x": 80, "y": 150 }, "data": { "kind": "search-service", "label": "Search Gateway" } },
-          { "id": "node-shard-a", "type": "systemNode", "position": { "x": 320, "y": 80 }, "data": { "kind": "shard", "label": "Index Shards 1-6" } },
-          { "id": "node-shard-hot", "type": "systemNode", "position": { "x": 320, "y": 220 }, "data": { "kind": "shard", "label": "Index Shard 7 (Hot)" } },
-          { "id": "node-cache", "type": "systemNode", "position": { "x": 80, "y": 300 }, "data": { "kind": "cache", "label": "Head Query Cache" } }
-        ],
-        "edges": [
-          { "id": "e-gw-a", "source": "node-gw", "target": "node-shard-a", "label": "Scatter top-k" },
-          { "id": "e-gw-hot", "source": "node-gw", "target": "node-shard-hot", "label": "Scatter top-k (slow)" },
-          { "id": "e-gw-cache", "source": "node-gw", "target": "node-cache", "label": "Optional cache miss" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "interviewerSetup": "The lexical index is sharded by category or brand. The flash sale targets a specific category, sending all traffic to one shard. The scatter-gather aggregator waits for this hot shard, causing tail latency to spike."
       },
       "incident": {
-        "nodeIds": ["node-shard-hot", "node-gw"],
-        "edgeIds": ["e-gw-hot"],
-        "headline": "Hot SKU skew on one index shard dominates scatter-gather tail latency at peak"
+        "nodeIds": [
+          "n-search-api",
+          "n-retriever",
+          "n-lexical-index"
+        ],
+        "edgeIds": [
+          "e5",
+          "e6"
+        ],
+        "headline": "Tail latency spikes during flash sale"
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_serving_latency",
-          "stage": "incident",
-          "dimension": "scalability",
-          "weight": 3,
-          "required": true,
-          "goal": "Serve searches at peak within the latency budget.",
-          "opener": "Flash sale traffic pushed search p99 past our 200 ms SLO while median latency looks fine. How does retrieval and ranking fit the latency budget at peak?",
-          "evidence": {
-            "strong": "Shards with replicas and scatter-gather with per-shard top-k and timeouts, caches head-query results briefly by query and locale, fetches features in bulk, budgets each stage, and degrades to retrieval order if ranking is slow.",
-            "adequate": "Caching or sharding without a latency budget.",
-            "weak": "Assumes one big server."
-          },
-          "misconceptions": [{ "id": "serve.cache_all", "pattern": "Thinks caching every query result solves latency.", "challenge": "Most distinct queries are rare. How often would a rare query hit the cache?" }],
-          "probes": ["What happens if one shard is slow?", "Which results can you cache, and for how long?"],
-          "hints": ["The slowest shard sets the response time.", "Popular queries repeat; rare ones don't."],
-          "referenceFix": "Replicated shards with scatter-gather and timeouts, head-query result caching, bulk features, per-stage budgets and a fallback order."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 3,
+            "required": true,
+            "goal": "Maintain search tail latency during traffic spikes to specific inventory segments.",
+            "opener": "Search p99 latency is blowing up during our flash sale, and we are timing out on partial results. Looking at the Scatter-Gather Retriever and Lexical Shards, what is causing this and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies a hot shard issue caused by sharding by category or brand. Fixes by sharding by document ID to evenly distribute load across all shards, adding read replicas, enforcing strict per-shard timeouts in the scatter-gather phase, and degrading gracefully to partial results.",
+              "adequate": "Identifies the hot shard and suggests adding more replicas or caching the flash sale queries.",
+              "weak": "Suggests increasing the timeout limit so the slow shard has time to respond."
+            },
+            "probes": [
+              "If we shard by document ID, how does the scatter-gather process change compared to sharding by category?"
+            ],
+            "hints": [
+              "The flash sale is for a specific brand of shoes. How is the index currently sharded?",
+              "If all queries hit Shard 7, what are the other shards doing?"
+            ],
+            "referenceFix": "Re-shard the lexical index by document ID to distribute query load evenly, scale out with read replicas, and enforce strict scatter-gather timeouts to return partial results rather than blocking.",
+            "misconceptions": [
+              {
+                "id": "shard.timeout",
+                "pattern": "Just increase the scatter-gather timeout to 500ms so we do not get partial results.",
+                "challenge": "If we increase the timeout, what happens to the upstream Search API threads and the user experience?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "search-ranking/ab_test_tail_reformulation",
+      "id": "search-ranking/tail-query-regression",
+      "level": 5,
+      "difficulty": "hard",
       "title": "Winning A/B Test Hides Tail Query Regressions",
-      "minutes": 3,
+      "minutes": 5,
       "parentAgendaItemId": "deep.eval",
       "scenario": {
-        "symptoms": "A new ranker wins the A/B test on overall conversion (+1.2%) but support tickets rise for long-tail queries. Reformulation rate on tail segments increases 35% while head queries improve.",
-        "interviewerSetup": "The experiment dashboard only tracks global conversion. Offline NDCG was averaged across all rated queries without head/torso/tail splits."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-exp", "type": "systemNode", "position": { "x": 100, "y": 150 }, "data": { "kind": "experiment", "label": "A/B Experiment" } },
-          { "id": "node-metrics", "type": "systemNode", "position": { "x": 320, "y": 150 }, "data": { "kind": "metrics", "label": "Metrics Dashboard" } },
-          { "id": "node-raters", "type": "systemNode", "position": { "x": 320, "y": 300 }, "data": { "kind": "evaluation", "label": "Offline Eval Pipeline" } },
-          { "id": "node-search", "type": "systemNode", "position": { "x": 100, "y": 300 }, "data": { "kind": "search-service", "label": "Search Serving" } }
-        ],
-        "edges": [
-          { "id": "e-search-exp", "source": "node-search", "target": "node-exp", "label": "Traffic split" },
-          { "id": "e-exp-metrics", "source": "node-exp", "target": "node-metrics", "label": "Aggregate KPIs" },
-          { "id": "e-raters-offline", "source": "node-raters", "target": "node-exp", "label": "Pre-ship NDCG (global avg)" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "A new ranker wins the A/B test on overall conversion (+1.2%), but support tickets rise for long-tail queries. The reformulation rate on tail segments increases 35% while head queries improve.",
+        "interviewerSetup": "The offline evaluation and online A/B test only look at global metrics. Head queries dominate the volume, so the model overfits to them and wins globally, masking severe regressions in the long tail."
       },
       "incident": {
-        "nodeIds": ["node-metrics", "node-raters"],
-        "edgeIds": ["e-exp-metrics"],
-        "headline": "Aggregate experiment metrics mask severe ranking regressions on rare queries"
+        "nodeIds": [
+          "n-training",
+          "n-eval",
+          "n-ranker"
+        ],
+        "edgeIds": [
+          "e13"
+        ],
+        "headline": "A/B test hides long-tail regressions"
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_eval_segments",
-          "stage": "incident",
-          "dimension": "tradeoffs",
-          "weight": 3,
-          "required": true,
-          "goal": "Measure ranking quality offline and online by query segment.",
-          "opener": "Leadership wants to ship the winning variant, but tail-query reformulations spiked. How would you decide a new ranker is better before rolling it out broadly?",
-          "evidence": {
-            "strong": "NDCG@10 on rated query sets split into head, torso and tail, recall for retrieval, interleaving for sensitive comparisons, then an A/B test on conversion and revenue per search with guardrails such as zero-result and reformulation rates.",
-            "adequate": "NDCG and an A/B test without segments.",
-            "weak": "Only clicks."
-          },
-          "misconceptions": [{ "id": "eval.average", "pattern": "Trusts one average metric over all queries.", "challenge": "A change helps popular queries and hurts rare ones. Does the average show it?" }],
-          "probes": ["Why might you use interleaving before an A/B test?", "Which metric shows people didn't find what they wanted?"],
-          "hints": ["Split queries by popularity.", "Rephrasing a query is a signal."],
-          "referenceFix": "Segmented NDCG on rated sets, interleaving, and A/B tests on conversion with zero-result and reformulation guardrails."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "tradeoffs",
+            "weight": 3,
+            "required": true,
+            "goal": "Ensure ranking improvements benefit all query segments without masking regressions.",
+            "opener": "Our new ranker won the global A/B test, but users are struggling with long-tail searches. Looking at our Training and Offline Eval setup, why did we miss this and how do we prevent it?",
+            "evidence": {
+              "strong": "Identifies that global metrics are dominated by head queries, masking tail regressions. Fixes by segmenting offline NDCG into head, torso, and tail; using stratified sampling for human ratings; and adding guardrail metrics like zero-result and reformulation rates to the A/B test.",
+              "adequate": "Suggests looking at metrics for tail queries separately and training a separate model for them.",
+              "weak": "Suggests rolling back the model and manually tuning weights for tail queries."
+            },
+            "probes": [
+              "How do we ensure our offline human-rated datasets have enough tail queries to be statistically significant?"
+            ],
+            "hints": [
+              "If 80 percent of our traffic comes from 20 percent of the queries, what does a global average metric actually measure?",
+              "How can we split our offline evaluation to see the full picture?"
+            ],
+            "referenceFix": "Segment offline evaluation metrics into head, torso, and tail query buckets. Implement guardrail metrics in A/B tests, such as reformulation and zero-result rates, to block launches that regress the tail.",
+            "misconceptions": [
+              {
+                "id": "eval.ignore_tail",
+                "pattern": "Tail queries do not drive much revenue, so we should just accept the regression.",
+                "challenge": "If users consistently fail to find niche items, how does that impact long-term retention and brand trust?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
       },
       "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "search-ranking/new_listing_cold_start",
-      "title": "Brand-New Listings Never Surface in Search Results",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.coldstart",
-      "scenario": {
-        "symptoms": "Sellers complain new SKUs are invisible in search for 72+ hours despite matching titles. Only products with historical click features rank on page one.",
-        "interviewerSetup": "The LTR model relies on behaviour features with zero defaults for new products. Retrieval returns them but the ranker scores them below everything with any click history."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-index", "type": "systemNode", "position": { "x": 80, "y": 150 }, "data": { "kind": "shard", "label": "Inverted Index" } },
-          { "id": "node-ranker", "type": "systemNode", "position": { "x": 300, "y": 150 }, "data": { "kind": "ml-serving", "label": "LTR Ranker" } },
-          { "id": "node-features", "type": "systemNode", "position": { "x": 300, "y": 300 }, "data": { "kind": "feature-store", "label": "Behaviour Features" } },
-          { "id": "node-content", "type": "systemNode", "position": { "x": 520, "y": 300 }, "data": { "kind": "embedding", "label": "Content Embeddings" } }
-        ],
-        "edges": [
-          { "id": "e-index-rank", "source": "node-index", "target": "node-ranker", "label": "Candidate set" },
-          { "id": "e-feat-rank", "source": "node-features", "target": "node-ranker", "label": "Click counts (zero for new)" },
-          { "id": "e-content-unused", "source": "node-content", "target": "node-ranker", "label": "Sparse use in model" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
-      },
-      "incident": {
-        "nodeIds": ["node-ranker", "node-features"],
-        "edgeIds": ["e-feat-rank"],
-        "headline": "Ranker overweights missing behaviour features, burying new listings with strong textual relevance"
-      },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_cold_start",
-          "stage": "incident",
-          "dimension": "data",
-          "weight": 3,
-          "required": true,
-          "goal": "Rank new products sensibly before they have behaviour data.",
-          "opener": "A seller listed a product an hour ago with a perfect title match, but it never appears on page one. How does it rank today?",
-          "evidence": {
-            "strong": "Uses text and image content features and embeddings, category and seller priors, and smoothed behaviour features so the product can rank on relevance, with a small exploration boost.",
-            "adequate": "Falls back to category averages only.",
-            "weak": "New products effectively never appear."
-          },
-          "misconceptions": [{ "id": "cold.behaviour", "pattern": "Depends entirely on behaviour features.", "challenge": "If ranking needs clicks and clicks need ranking, how does a new product start?" }],
-          "probes": ["What do you know about a product on day one?", "How do behaviour features handle small counts?"],
-          "hints": ["Titles and images describe a product.", "Priors smooth small numbers."],
-          "referenceFix": "Content embeddings, category and seller priors, smoothed behaviour features and a small exploration boost."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

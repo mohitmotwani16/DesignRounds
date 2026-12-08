@@ -1,104 +1,572 @@
 {
+  "schemaVersion": 2,
   "promptId": "data-alerting",
   "packVersion": "pack-17d85e55",
   "inputsFingerprint": "54c1ebb80f668af13b069415995684c39f5fa639b199b9f095672201a9e83ace",
+  "design": {
+    "summary": "This architecture supports both scheduled and event-driven data alerts. Users configure alerting rules via an API, which the Evaluator runs against a Data Warehouse. When a rule fails, the Evaluator updates an Alert State Store to prevent duplicates, then pushes the alert to a Router that looks up data lineage and routes notifications to PagerDuty or Slack.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-scheduler",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "scheduler",
+            "label": "Cron Scheduler"
+          }
+        },
+        {
+          "id": "c-pipelines",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "etl",
+            "label": "Data Pipelines"
+          }
+        },
+        {
+          "id": "c-admin",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {
+            "kind": "user",
+            "label": "Data Engineers"
+          }
+        },
+        {
+          "id": "api-gw",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 300
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "q-events",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "event-bus",
+            "label": "Pipeline Events"
+          }
+        },
+        {
+          "id": "s-evaluator",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "evaluation",
+            "label": "Rule Evaluator"
+          }
+        },
+        {
+          "id": "s-router",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "notification-service",
+            "label": "Alert Router"
+          }
+        },
+        {
+          "id": "s-rule-mgr",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "service",
+            "label": "Rule Manager"
+          }
+        },
+        {
+          "id": "db-state",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "kv-store",
+            "label": "Alert State Store"
+          }
+        },
+        {
+          "id": "q-alerts",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "queue",
+            "label": "Alert Queue"
+          }
+        },
+        {
+          "id": "db-rules",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "database",
+            "label": "Rule DB"
+          }
+        },
+        {
+          "id": "db-warehouse",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "warehouse",
+            "label": "Data Warehouse"
+          }
+        },
+        {
+          "id": "db-catalog",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "data-catalog",
+            "label": "Data Catalog"
+          }
+        },
+        {
+          "id": "ext-pagerduty",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-pagerduty",
+            "label": "PagerDuty"
+          }
+        },
+        {
+          "id": "ext-slack",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-slack",
+            "label": "Slack"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "c-admin",
+          "target": "api-gw",
+          "label": "manage rules"
+        },
+        {
+          "id": "e2",
+          "source": "api-gw",
+          "target": "s-rule-mgr",
+          "label": "CRUD rules"
+        },
+        {
+          "id": "e3",
+          "source": "s-rule-mgr",
+          "target": "db-rules",
+          "label": "store rules"
+        },
+        {
+          "id": "e4",
+          "source": "c-scheduler",
+          "target": "s-evaluator",
+          "label": "trigger cron"
+        },
+        {
+          "id": "e5",
+          "source": "c-pipelines",
+          "target": "q-events",
+          "label": "pipeline done",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e6",
+          "source": "q-events",
+          "target": "s-evaluator",
+          "label": "trigger event",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e7",
+          "source": "s-evaluator",
+          "target": "db-rules",
+          "label": "fetch rules"
+        },
+        {
+          "id": "e8",
+          "source": "s-evaluator",
+          "target": "db-warehouse",
+          "label": "query metrics"
+        },
+        {
+          "id": "e9",
+          "source": "s-evaluator",
+          "target": "db-state",
+          "label": "check state"
+        },
+        {
+          "id": "e10",
+          "source": "s-evaluator",
+          "target": "q-alerts",
+          "label": "fire alert",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e11",
+          "source": "q-alerts",
+          "target": "s-router",
+          "label": "process alert",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e12",
+          "source": "s-router",
+          "target": "db-catalog",
+          "label": "fetch lineage"
+        },
+        {
+          "id": "e13",
+          "source": "s-router",
+          "target": "ext-pagerduty",
+          "label": "page owner"
+        },
+        {
+          "id": "e14",
+          "source": "s-router",
+          "target": "ext-slack",
+          "label": "notify channel"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "data-alerting/evaluator-storm-drops-alerts",
-      "title": "Metric flap triggers evaluator storm and dropped pages",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.evaluator",
+      "id": "data-alerting/state-store-oom",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "State store out of memory",
+      "minutes": 2,
+      "parentAgendaItemId": "deep.state_dedupe",
       "scenario": {
-        "symptoms": "During a deploy, CPU metric flapped every 30 s causing 12,000 alert evaluations per minute. PagerDuty throttled and real outages went unpageable.",
-        "interviewerSetup": "Evaluator reruns on every raw sample with no hysteresis or grouping window; state store writes synchronously on each flap."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-ts",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "metrics",
-              "label": "Time series DB"
-            }
-          },
-          {
-            "id": "n-eval",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Rule evaluator"
-            }
-          },
-          {
-            "id": "n-state",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 280
-            },
-            "data": {
-              "kind": "database",
-              "label": "Alert state"
-            }
-          },
-          {
-            "id": "n-page",
-            "type": "systemNode",
-            "position": {
-              "x": 500,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Pager"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-ts",
-            "target": "n-eval",
-            "label": "Raw samples"
-          },
-          {
-            "id": "e2",
-            "source": "n-eval",
-            "target": "n-state",
-            "label": "Flip each flap"
-          },
-          {
-            "id": "e3",
-            "source": "n-eval",
-            "target": "n-page",
-            "label": "Flood pages"
-          }
-        ]
+        "symptoms": "The alert state store's memory usage hit 100% and started evicting keys. Active alerts lost their state, causing duplicate notifications.",
+        "interviewerSetup": "Redis is storing the state of every evaluated alert, but keys don't have a TTL. Stale or resolved alerts accumulate forever."
       },
       "incident": {
         "nodeIds": [
-          "n-eval",
-          "n-state"
+          "db-state"
         ],
         "edgeIds": [
-          "e1",
-          "e2"
+          "e9"
         ],
-        "headline": "No hysteresis causes alert state thrashing"
+        "headline": "State store runs out of memory"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Evict stale alert state automatically.",
+            "opener": "The state store is out of memory and evicting keys. Look at the highlighted components—what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies the lack of TTLs on state keys. Proposes adding a TTL that extends on each evaluation, ensuring stale or deleted rules don't consume memory forever.",
+              "adequate": "Suggests adding a TTL or periodically deleting resolved alerts.",
+              "weak": "Recommends scaling up Redis without addressing the unbounded growth."
+            },
+            "probes": [
+              "What should the TTL value be relative to the evaluation interval?"
+            ],
+            "hints": [
+              "If an alert rule is deleted, what happens to its state in Redis?",
+              "How can Redis automatically clean up old data?"
+            ],
+            "referenceFix": "Add a TTL to all state keys in Redis, set to slightly longer than the maximum evaluation interval (e.g., 24 hours), refreshing it on each evaluation.",
+            "misconceptions": [
+              {
+                "id": "redis.scale",
+                "pattern": "Increase Redis memory.",
+                "challenge": "Will that solve the problem permanently, or just delay the next OOM?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "data-alerting/missing-rule-validation",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Bad rule crashes evaluator",
+      "minutes": 3,
+      "parentAgendaItemId": "deep.testing",
+      "scenario": {
+        "symptoms": "A user created a rule with an invalid SQL query. When the evaluator tried to run it, it threw unhandled exceptions and crashed the worker, stalling all other alerts.",
+        "interviewerSetup": "The Rule Manager saves user-provided SQL directly to the DB without validation. The evaluator crashes when the warehouse rejects the bad query."
+      },
+      "incident": {
+        "nodeIds": [
+          "s-rule-mgr",
+          "db-rules",
+          "s-evaluator"
+        ],
+        "edgeIds": [
+          "e3",
+          "e8"
+        ],
+        "headline": "Bad rule crashes evaluator worker"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Validate rules before saving them.",
+            "opener": "A bad SQL rule just crashed an evaluator worker. Looking at the highlighted path, why did this happen and how do we prevent it?",
+            "evidence": {
+              "strong": "Adds a validation step in the Rule Manager that performs a dry-run or EXPLAIN query against the warehouse before allowing the rule to be saved. Also catches exceptions in the evaluator so one bad rule doesn't crash the worker.",
+              "adequate": "Suggests catching exceptions in the evaluator or testing the query before saving.",
+              "weak": "Suggests manually reviewing all rules before they are enabled."
+            },
+            "probes": [
+              "How do we give immediate feedback to the user creating the rule?"
+            ],
+            "hints": [
+              "When is the best time to find out a query is invalid?",
+              "Can we test the query without actually running a full scan?"
+            ],
+            "referenceFix": "Implement a dry-run validation in the Rule Manager using EXPLAIN against the warehouse. Wrap the evaluator's execution in a try-catch block to isolate rule failures.",
+            "misconceptions": [
+              {
+                "id": "eval.catch",
+                "pattern": "Just catch the error in the evaluator.",
+                "challenge": "That prevents the crash, but how does the user know their rule is broken?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "data-alerting/alert-deduplication",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "On-call receives duplicate pages",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.state_dedupe",
+      "scenario": {
+        "symptoms": "During a 15-minute pipeline outage, the evaluator ran 30 times and sent 30 identical PagerDuty incidents for the same issue, driving on-call crazy.",
+        "interviewerSetup": "The evaluator is stateless and emits an alert payload to the queue every time the condition is true, without checking if it's already firing."
+      },
+      "incident": {
+        "nodeIds": [
+          "s-evaluator",
+          "db-state",
+          "q-alerts"
+        ],
+        "edgeIds": [
+          "e9",
+          "e10"
+        ],
+        "headline": "Duplicate alerts flood PagerDuty"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Implement a state machine to only notify on state transitions.",
+            "opener": "We sent 30 identical pages for one 15-minute outage. Looking at the evaluator and state store, what's missing and how do we fix it?",
+            "evidence": {
+              "strong": "Introduces an alert state machine (OK -> Firing -> Resolved). The evaluator checks the state store using an alert fingerprint. It only pushes to the alert queue if the state transitions from OK to Firing, or if a re-notification interval has passed.",
+              "adequate": "Suggests checking Redis to see if we already sent the alert recently.",
+              "weak": "Suggests rate-limiting PagerDuty."
+            },
+            "probes": [
+              "What constitutes a unique alert? How do we construct the cache key?",
+              "What happens if the alert resolves? Do we need to send a resolution notification?"
+            ],
+            "hints": [
+              "If the rule condition is true, does it mean we should send a page?",
+              "How can the state store help us remember what we already did?"
+            ],
+            "referenceFix": "Compute a deterministic fingerprint for each alert. Check the state in Redis: only emit an event to the queue if transitioning from OK to Firing, and update the state to Firing.",
+            "misconceptions": [
+              {
+                "id": "rate.limit",
+                "pattern": "Rate limit the router.",
+                "challenge": "If we just rate limit, how do we handle alerts for different rules that happen to fire at the same time?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "data-alerting/lineage-grouping",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Alert storm from cascading failures",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.grouping",
+      "scenario": {
+        "symptoms": "An upstream table was delayed. Within minutes, 45 downstream data quality rules failed, triggering 45 separate Slack alerts and overwhelming the channel.",
+        "interviewerSetup": "The router processes each alert independently. There is no logic to correlate failures using the data catalog's lineage graph."
+      },
+      "incident": {
+        "nodeIds": [
+          "s-router",
+          "db-catalog",
+          "ext-slack"
+        ],
+        "edgeIds": [
+          "e12",
+          "e14"
+        ],
+        "headline": "Cascading failures trigger alert storm"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Group alerts by root cause using data lineage.",
+            "opener": "One delayed table just triggered 45 separate alerts in Slack. Looking at the router and catalog, how can we reduce this noise?",
+            "evidence": {
+              "strong": "Proposes querying the data catalog to find common upstream dependencies. The router buffers alerts briefly, identifies the root cause table via lineage, and groups the downstream alerts into a single Slack message detailing the blast radius.",
+              "adequate": "Suggests checking the data catalog for dependencies to suppress downstream alerts.",
+              "weak": "Suggests grouping by time only."
+            },
+            "probes": [
+              "How long should the router wait to collect downstream alerts before sending?",
+              "What if the upstream table's rule hasn't finished evaluating yet?"
+            ],
+            "hints": [
+              "How do we know that these 45 alerts are related to the same upstream table?",
+              "Can the router wait a few moments before sending the notification?"
+            ],
+            "referenceFix": "Implement a tumbling group-by window in the router. Use the data catalog's lineage API to link downstream alerts to the upstream failure, sending one grouped notification.",
+            "misconceptions": [
+              {
+                "id": "time.grouping",
+                "pattern": "Just group all alerts that happen in the same 5 minutes.",
+                "challenge": "What if there are two completely unrelated outages at the same time?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "data-alerting/top-of-hour-stampede",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Midnight thundering herd",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.evaluator",
+      "scenario": {
+        "symptoms": "At midnight, 5,000 daily rules trigger exactly at once. The evaluator nodes max out CPU, warehouse queries queue up and time out, and alerts are delayed by 40 minutes.",
+        "interviewerSetup": "The scheduler pushes all time-based rules directly to the evaluator at the exact cron time. The evaluator concurrently blasts the warehouse with 5,000 queries."
+      },
+      "incident": {
+        "nodeIds": [
+          "c-scheduler",
+          "s-evaluator",
+          "db-warehouse"
+        ],
+        "edgeIds": [
+          "e4",
+          "e8"
+        ],
+        "headline": "Thundering herd exhausts warehouse"
       },
       "miniPack": {
         "agenda": [
@@ -108,538 +576,59 @@
             "dimension": "scalability",
             "weight": 3,
             "required": true,
-            "goal": "Design an evaluation engine that supports both time-based and event-based triggers.",
-            "opener": "Alerts stopped firing when metrics flapped—the evaluator loop is highlighted. What failed?",
+            "goal": "Smooth the load and protect the warehouse from concurrent query exhaustion.",
+            "opener": "At midnight, the evaluator and warehouse buckle under a massive thundering herd of queries. How do we stabilize this?",
             "evidence": {
-              "strong": "Uses a hybrid approach: a scheduler for time-based rules and an event bus listening to pipeline completions for event-driven checks.",
-              "adequate": "Relies purely on a scheduler like Airflow or a cron service polling every few minutes.",
-              "weak": "Attempts to evaluate all rules sequentially in a single process."
+              "strong": "Identifies the lack of decoupling and concurrency control. Fixes include adding jitter to the cron schedules, introducing an Evaluation Queue between the scheduler and evaluator, and implementing a worker pool with a strict concurrency limit for warehouse queries.",
+              "adequate": "Suggests adding a queue between the scheduler and evaluator, and increasing warehouse capacity.",
+              "weak": "Suggests scaling up the evaluator nodes."
             },
+            "probes": [
+              "How do we prevent the scheduler from creating a traffic spike in the first place?",
+              "How should the evaluator handle warehouse timeouts?"
+            ],
+            "hints": [
+              "Does every 'midnight' rule need to run at exactly 00:00:00?",
+              "How can we control the maximum number of concurrent queries hitting the warehouse?"
+            ],
+            "referenceFix": "Decouple scheduling from execution with an evaluation queue. Add random jitter (+/- 5 mins) to daily schedules. Cap evaluator worker threads to enforce a strict concurrency limit on warehouse queries.",
             "misconceptions": [
               {
-                "id": "pure_polling",
-                "pattern": "Only uses cron to poll the warehouse constantly.",
-                "challenge": "If a pipeline finishes at 2:03 AM, how quickly does the cron job catch it without wasting warehouse compute by polling every minute?"
+                "id": "scale.evaluator",
+                "pattern": "Add more evaluator nodes.",
+                "challenge": "If you add more evaluator nodes, what happens to the warehouse at midnight?"
               }
-            ],
-            "probes": [
-              "How do we prevent overloading the data warehouse if thousands of rules run at exactly midnight?",
-              "Can we trigger a check immediately when an ETL job finishes?"
-            ],
-            "hints": [
-              "Think about how an orchestrator might notify our system.",
-              "Could we use an event queue to decouple the trigger from the execution worker?"
-            ],
-            "referenceFix": "For-duration conditions, grouping windows, alert suppression during known deploys, rate-limit pages, and async state updates with debouncing."
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "data-alerting/duplicate-pages-same-incident",
-      "title": "Same incident pages on-call twenty times",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.state_dedupe",
-      "scenario": {
-        "symptoms": "Database failover generated 22 identical PagerDuty incidents because each shard evaluator opened a new alert key instead of deduping on correlation id.",
-        "interviewerSetup": "Alert fingerprint excludes service and shard labels; dedupe TTL too short for long incidents."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-shards",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 120
-            },
-            "data": {
-              "kind": "database",
-              "label": "DB shards"
-            }
-          },
-          {
-            "id": "n-eval",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 120
-            },
-            "data": {
-              "kind": "service",
-              "label": "Evaluators"
-            }
-          },
-          {
-            "id": "n-dedupe",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 120
-            },
-            "data": {
-              "kind": "kv-store",
-              "label": "Dedupe store"
-            }
-          },
-          {
-            "id": "n-pd",
-            "type": "systemNode",
-            "position": {
-              "x": 680,
-              "y": 120
-            },
-            "data": {
-              "kind": "service",
-              "label": "Paging API"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-shards",
-            "target": "n-eval",
-            "label": "Errors"
-          },
-          {
-            "id": "e2",
-            "source": "n-eval",
-            "target": "n-dedupe",
-            "label": "New keys"
-          },
-          {
-            "id": "e3",
-            "source": "n-dedupe",
-            "target": "n-pd",
-            "label": "Duplicate incidents"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-dedupe"
-        ],
-        "edgeIds": [
-          "e2",
-          "e3"
-        ],
-        "headline": "Weak fingerprinting prevents incident deduplication"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Maintain an alert state machine to prevent noisy duplicate alerts for ongoing issues.",
-            "opener": "One DB incident woke everyone repeatedly—the dedupe path is highlighted. How do you correlate?",
-            "evidence": {
-              "strong": "Introduces a state store (like Redis or Postgres) to track alert status (OK, Firing, Resolved) and only notifies on state transitions or escalation intervals.",
-              "adequate": "Silences the specific rule ID for a hardcoded time window using a cache.",
-              "weak": "Relies entirely on the downstream tool (like PagerDuty) to handle deduplication."
-            },
-            "misconceptions": [
-              {
-                "id": "stateless_alerts",
-                "pattern": "Fires a notification every time the check returns false.",
-                "challenge": "Won't this create an alert storm and page the on-call engineer every 5 minutes for the same issue?"
-              }
-            ],
-            "probes": [
-              "Where exactly are you storing the fact that this alert is already active?",
-              "How does the system know when to send a 'Resolved' notification?"
-            ],
-            "hints": [
-              "We need to remember what happened in the previous run.",
-              "Think about using a key-value store to track the current state of each rule."
-            ],
-            "referenceFix": "Stable alert fingerprint on root cause labels, correlation ids from traces, merge windows, and inhibit rules linking shard alerts to parent."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "data-alerting/alert-fatigue-from-shard-sprawl",
-      "title": "On-call drowned in per-shard CPU alerts",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.grouping",
-      "scenario": {
-        "symptoms": "Night shift received 400 CPU alerts from individual Kafka brokers though cluster capacity was fine. Mean time to acknowledge rose above 30 minutes.",
-        "interviewerSetup": "Rules fire per broker without roll-up; no top-N or cluster-level aggregation."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-brokers",
-            "type": "systemNode",
-            "position": {
-              "x": 40,
-              "y": 140
-            },
-            "data": {
-              "kind": "cluster",
-              "label": "Kafka brokers"
-            }
-          },
-          {
-            "id": "n-rules",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Alert rules"
-            }
-          },
-          {
-            "id": "n-group",
-            "type": "systemNode",
-            "position": {
-              "x": 460,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Grouping layer"
-            }
-          },
-          {
-            "id": "n-oncall",
-            "type": "systemNode",
-            "position": {
-              "x": 660,
-              "y": 140
-            },
-            "data": {
-              "kind": "user",
-              "label": "On-call"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-brokers",
-            "target": "n-rules",
-            "label": "Per-host CPU"
-          },
-          {
-            "id": "e2",
-            "source": "n-rules",
-            "target": "n-group",
-            "label": "Bypassed"
-          },
-          {
-            "id": "e3",
-            "source": "n-rules",
-            "target": "n-oncall",
-            "label": "400 pages"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-rules"
-        ],
-        "edgeIds": [
-          "e2",
-          "e3"
-        ],
-        "headline": "Missing roll-up groups shard noise into fatigue"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Group related alerts by upstream root causes to prevent alert storms.",
-            "opener": "Brokers spammed pages but the cluster was healthy—the grouping path is highlighted. How do you roll up?",
-            "evidence": {
-              "strong": "Uses data lineage to identify the upstream root cause, suppresses downstream alerts, and sends one grouped notification detailing the blast radius.",
-              "adequate": "Batches alerts by team and time window, sending a single digest message.",
-              "weak": "Suggests aggressive global rate limiting, dropping notifications entirely."
-            },
-            "misconceptions": [
-              {
-                "id": "blind_rate_limit",
-                "pattern": "Just rate limit the team to 5 alerts per hour.",
-                "challenge": "If we drop alerts, how will the team know about the other 35 datasets that are currently broken once the first issue is fixed?"
-              }
-            ],
-            "probes": [
-              "How can the system programmatically know that these 40 tables depend on the same upstream table?",
-              "If we delay sending to group them, how long do we wait?"
-            ],
-            "hints": [
-              "Consider grouping alerts that happen in the same time window.",
-              "Does your metadata catalog track dependencies between tables?"
-            ],
-            "referenceFix": "Multi-level rules with cluster roll-up, inhibition when parent fires, dynamic top-N offenders, and on-call policies requiring grouped incidents."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "data-alerting/silent-rule-regression",
-      "title": "Deploy broke alert rule without anyone noticing",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.testing",
-      "scenario": {
-        "symptoms": "A typo in label matcher stopped all payment error alerts for six days until finance noticed reconciliation gaps. CI had no alert rule tests.",
-        "interviewerSetup": "Rules edited via UI without version control; staging environment lacks representative metrics for dry-run."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-op",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "admin",
-              "label": "Operator"
-            }
-          },
-          {
-            "id": "n-ui",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 140
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Rule editor"
-            }
-          },
-          {
-            "id": "n-prod",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "metrics",
-              "label": "Prod metrics"
-            }
-          },
-          {
-            "id": "n-test",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 280
-            },
-            "data": {
-              "kind": "service",
-              "label": "Rule tester"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-op",
-            "target": "n-ui",
-            "label": "Edit matcher"
-          },
-          {
-            "id": "e2",
-            "source": "n-ui",
-            "target": "n-prod",
-            "label": "Deploy rule"
-          },
-          {
-            "id": "e3",
-            "source": "n-ui",
-            "target": "n-test",
-            "label": "Skipped"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-ui",
-          "n-prod"
-        ],
-        "edgeIds": [
-          "e2"
-        ],
-        "headline": "Untested rule change silenced critical alerts"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "tradeoffs",
-            "weight": 3,
-            "required": true,
-            "goal": "Provide a safe mechanism for teams to test new rules without causing false alarms.",
-            "opener": "Payment alerts silently stopped—the rule testing path is highlighted. How do you catch regressions?",
-            "evidence": {
-              "strong": "Proposes a shadow mode or dry-run evaluation that logs rule outcomes without triggering the notification pipeline.",
-              "adequate": "Suggests running rules against a staging environment or routing to a private test channel.",
-              "weak": "Assumes users will just test SQL queries manually before deploying."
-            },
-            "misconceptions": [],
-            "probes": [
-              "Can we backtest a new rule against the last 7 days of data?"
-            ],
-            "hints": [
-              "What if the rule evaluates normally but skips the final sending step?",
-              "Could we add a 'status' field to the rule definition like 'testing' or 'active'?"
-            ],
-            "referenceFix": "Git-backed rules, unit tests with fixture time series, staging dry-run on replayed data, canary notifications, and synthetic alert probes."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "data-alerting/seasonality-blind-anomaly",
-      "title": "Friday traffic spike pages false anomaly",
-      "minutes": 3,
+      "id": "data-alerting/seasonal-anomaly-fatigue",
+      "level": 6,
+      "difficulty": "hard",
+      "title": "Seasonal patterns trigger false anomalies",
+      "minutes": 5,
       "parentAgendaItemId": "deep.anomaly",
       "scenario": {
-        "symptoms": "Every Friday evening on-call gets paged for 'anomaly' on signups though pattern is normal weekly seasonality. Trust in anomaly alerts eroded.",
-        "interviewerSetup": "Anomaly detector uses fixed z-score without day-of-week baseline; training window too short."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-events",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "stream",
-              "label": "Signup stream"
-            }
-          },
-          {
-            "id": "n-det",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Anomaly detector"
-            }
-          },
-          {
-            "id": "n-base",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 280
-            },
-            "data": {
-              "kind": "database",
-              "label": "Baseline store"
-            }
-          },
-          {
-            "id": "n-page",
-            "type": "systemNode",
-            "position": {
-              "x": 500,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Pager"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-events",
-            "target": "n-det",
-            "label": "Live counts"
-          },
-          {
-            "id": "e2",
-            "source": "n-det",
-            "target": "n-base",
-            "label": "Static mean"
-          },
-          {
-            "id": "e3",
-            "source": "n-det",
-            "target": "n-page",
-            "label": "False pages"
-          }
-        ]
+        "symptoms": "Every Sunday at 3 AM, routine maintenance spikes DB load, triggering 'anomaly' alerts. On-call has started ignoring these, which caused a real issue to be missed last week.",
+        "interviewerSetup": "The anomaly rules use a static lookback window (e.g., trailing 24 hours) to calculate standard deviations, failing to account for weekly seasonality."
       },
       "incident": {
         "nodeIds": [
-          "n-det",
-          "n-base"
+          "s-evaluator",
+          "db-warehouse"
         ],
         "edgeIds": [
-          "e2"
+          "e8"
         ],
-        "headline": "Baseline ignores weekly seasonality"
+        "headline": "False anomalies cause alert fatigue"
       },
       "miniPack": {
         "agenda": [
@@ -649,32 +638,38 @@
             "dimension": "data",
             "weight": 3,
             "required": true,
-            "goal": "Support dynamic baselines and seasonality for metric evaluation.",
-            "opener": "Predictable Friday spikes page people—the anomaly model path is highlighted. How do you fix signal?",
+            "goal": "Incorporate seasonality into anomaly detection baselines.",
+            "opener": "Routine weekly patterns are triggering anomaly alerts, causing alert fatigue. Looking at how we evaluate metrics, how do we fix these false positives?",
             "evidence": {
-              "strong": "Stores historical metric aggregates in a time-series DB and calculates z-scores or uses trailing windows with seasonality awareness to define the baseline.",
-              "adequate": "Compares the current value to a simple 7-day moving average.",
-              "weak": "Suggests adding 'weekend' hardcoded rules to every configuration."
+              "strong": "Replaces static trailing-window baselines with seasonal models (comparing the metric to the same hour last week). Introduces rule parameters in the Rule Manager to specify seasonality or maintenance suppression windows.",
+              "adequate": "Suggests comparing metrics to the same time last week.",
+              "weak": "Suggests disabling the alert on Sundays."
             },
-            "misconceptions": [],
             "probes": [
-              "Where are we storing the historical data needed to calculate this baseline?",
-              "How do we prevent a baseline from skewing if the data has been broken for 3 days?"
+              "How much historical data does the warehouse need to calculate a weekly baseline?",
+              "How do we handle a public holiday that breaks the usual weekly pattern?"
             ],
             "hints": [
-              "We need to compare today's value with previous days.",
-              "Think about storing historical check results in a fast timeseries database."
+              "Is comparing Sunday 3 AM to Saturday 3 AM useful?",
+              "How do time-series databases handle recurring weekly patterns?"
             ],
-            "referenceFix": "Seasonal baselines by hour and weekday, robust statistics, alert only on residual after deseasoning, and feedback loop to tune sensitivity."
+            "referenceFix": "Update the evaluation query to use a seasonal baseline (comparing current value to the average of the same day-of-week and hour over the last 4 weeks), calculating the z-score on the residual.",
+            "misconceptions": [
+              {
+                "id": "disable.alert",
+                "pattern": "Mute the alert on Sundays.",
+                "challenge": "What if a real, non-maintenance outage happens on a Sunday at 3 AM?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

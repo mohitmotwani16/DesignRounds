@@ -1,135 +1,467 @@
 {
+  "schemaVersion": 2,
   "promptId": "iot-telemetry",
   "packVersion": "pack-2146e970",
   "inputsFingerprint": "39fe216ce9290a6bf5623ed88ed10b46fc1db6e0d82e6c12632941a4b4442335",
+  "design": {
+    "summary": "This telemetry platform ingests readings from millions of IoT devices via a horizontally scaled MQTT gateway. Events are buffered in a durable telemetry log, then processed by stream jobs to update live views, compute time-series rollups, and evaluate streaming alerts.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "n-iot",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "iot",
+            "label": "IoT Devices"
+          }
+        },
+        {
+          "id": "n-web",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 430
+          },
+          "data": {
+            "kind": "dashboard",
+            "label": "Web Dashboards"
+          }
+        },
+        {
+          "id": "n-mqtt",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "MQTT Gateway"
+          }
+        },
+        {
+          "id": "n-log",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "stream",
+            "label": "Telemetry Log"
+          }
+        },
+        {
+          "id": "n-api",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 430
+          },
+          "data": {
+            "kind": "microservice",
+            "label": "Query API"
+          }
+        },
+        {
+          "id": "n-stream",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "stream-processor",
+            "label": "Stream Processor"
+          }
+        },
+        {
+          "id": "n-alert",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "alerting",
+            "label": "Alerting Engine"
+          }
+        },
+        {
+          "id": "n-latest",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "kv-store",
+            "label": "Latest Values"
+          }
+        },
+        {
+          "id": "n-tsdb",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "timeseries-db",
+            "label": "Time-Series DB"
+          }
+        },
+        {
+          "id": "n-cold",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "archive",
+            "label": "Cold Archive"
+          }
+        },
+        {
+          "id": "n-notify",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 430
+          },
+          "data": {
+            "kind": "notification-service",
+            "label": "Alert Notifier"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "n-iot",
+          "target": "n-mqtt",
+          "label": "MQTT telemetry"
+        },
+        {
+          "id": "e2",
+          "source": "n-mqtt",
+          "target": "n-log",
+          "label": "append points",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e3",
+          "source": "n-log",
+          "target": "n-stream",
+          "label": "consume batches",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e4",
+          "source": "n-log",
+          "target": "n-alert",
+          "label": "consume streams",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e5",
+          "source": "n-stream",
+          "target": "n-latest",
+          "label": "upsert live"
+        },
+        {
+          "id": "e6",
+          "source": "n-stream",
+          "target": "n-tsdb",
+          "label": "write rollups"
+        },
+        {
+          "id": "e7",
+          "source": "n-stream",
+          "target": "n-cold",
+          "label": "flush chunks",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e8",
+          "source": "n-web",
+          "target": "n-api",
+          "label": "fetch charts"
+        },
+        {
+          "id": "e9",
+          "source": "n-api",
+          "target": "n-tsdb",
+          "label": "query history"
+        },
+        {
+          "id": "e10",
+          "source": "n-api",
+          "target": "n-latest",
+          "label": "query live"
+        },
+        {
+          "id": "e11",
+          "source": "n-alert",
+          "target": "n-notify",
+          "label": "trigger alert"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "iot-telemetry/deep-late",
-      "title": "Late Bulk Upload Rewrites Historical Rollups Wrong",
+      "id": "iot-telemetry/live-view-eviction",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Live Views Randomly Show No Data",
+      "minutes": 3,
+      "parentAgendaItemId": "hl.storage",
+      "scenario": {
+        "symptoms": "The Latest Values KV store reaches 100% memory utilization. Active devices randomly show 'No Data' on the live dashboard. Eviction metrics show aggressive random key eviction.",
+        "interviewerSetup": "The KV store holds the latest reading per device. Defunct or replaced devices leave stale keys forever because there is no TTL, eventually filling memory and forcing random evictions of active keys."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-latest"
+        ],
+        "edgeIds": [],
+        "headline": "KV store memory exhausted due to stale device keys."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 1,
+            "required": true,
+            "goal": "Ensure memory usage is bounded to only active devices.",
+            "opener": "Our Latest Values store is hitting 100% memory and evicting keys, causing active devices to show 'No Data'. Looking at the KV store, what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies the lack of TTL on device keys. Recommends setting a TTL on every upsert (e.g., 7 days) so inactive device keys expire naturally, bounding memory usage.",
+              "adequate": "Suggests adding a TTL or running a scheduled job to clean up old keys.",
+              "weak": "Suggests scaling up the memory instance infinitely or manually deleting keys."
+            },
+            "probes": [
+              "What should the TTL duration be based on?",
+              "How does setting a TTL affect the upsert performance?"
+            ],
+            "hints": [
+              "Look at the lifecycle of a device that is permanently turned off and never reports again.",
+              "How do key-value stores automatically remove stale data?"
+            ],
+            "referenceFix": "Add an expiration (TTL) to the upsert command in the stream processor, matching the active window definition (e.g., 24 hours).",
+            "misconceptions": [
+              {
+                "id": "cache.scale_up",
+                "pattern": "Increase the memory of the KV store.",
+                "challenge": "If we just add memory, won't it eventually fill up again since we never delete devices that are permanently turned off?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "iot-telemetry/long-query-timeout",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "One-Year Chart Query Times Out",
+      "minutes": 3,
+      "parentAgendaItemId": "deep.rollups",
+      "scenario": {
+        "symptoms": "Users loading the 1-Year History view experience 60-second timeouts. The TSDB CPU spikes to 95% and disk read IOPS hit limits. 1-hour and 1-day views load in under 200ms.",
+        "interviewerSetup": "The Query API routes long-range requests to the raw high-resolution data table instead of the pre-aggregated rollups, causing massive table scans."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-api",
+          "n-tsdb"
+        ],
+        "edgeIds": [
+          "e9"
+        ],
+        "headline": "Long-range queries time out scanning high-resolution data."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 1,
+            "required": true,
+            "goal": "Serve long-range queries quickly without exhausting database resources.",
+            "opener": "Dashboards requesting 1-year charts are timing out after 60 seconds, and the TSDB CPU is spiking. Looking at the query path, what is going wrong and how do we fix it?",
+            "evidence": {
+              "strong": "Recognizes that querying 1 year of raw data requires scanning billions of rows. Fixes the Query API routing to hit pre-aggregated rollup tables (e.g., daily or hourly aggregates) based on the requested time range.",
+              "adequate": "Suggests querying downsampled data or creating materialized views.",
+              "weak": "Suggests increasing the query timeout to 120 seconds or adding more TSDB read replicas."
+            },
+            "probes": [
+              "How would you structure the tables to support both 1-hour and 1-year views?"
+            ],
+            "hints": [
+              "Think about how many data points exist in a year if a device sends a reading every second.",
+              "What data can the Query API request to make a 1-year chart render fast?"
+            ],
+            "referenceFix": "Modify the Query API to route requests to pre-computed rollup tables (daily/weekly resolutions) when the requested time range exceeds 7 days.",
+            "misconceptions": [
+              {
+                "id": "db.timeout",
+                "pattern": "Increase the timeout to allow the query to finish.",
+                "challenge": "If we increase the timeout, what happens to the database CPU when 10 users open the dashboard at once?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "iot-telemetry/silent-device-missed",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Silent Devices Not Detected Within SLA",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.alerts",
+      "scenario": {
+        "symptoms": "A critical freezer sensor stops reporting. No alert is generated for 45 minutes, violating the 1-minute SLA. Alerts for 'Temperature > 0' fire perfectly within seconds.",
+        "interviewerSetup": "The alerting engine evaluates rules only on incoming events. When a device dies, no events arrive, so no rules are evaluated. The system lacks processing-time timers."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-log",
+          "n-alert"
+        ],
+        "edgeIds": [
+          "e4"
+        ],
+        "headline": "Alerting engine fails to detect silent devices."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 2,
+            "required": true,
+            "goal": "Detect missing telemetry within 1 minute of a device going silent.",
+            "opener": "A freezer sensor died, but we didn't alert for 45 minutes despite a 1-minute SLA. Threshold alerts work fine. Looking at the Alerting Engine, what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that stream processing is event-driven; no event means no execution. Implements keyed state per device with a processing-time timer (heartbeat) that fires if no reading is seen within 60 seconds.",
+              "adequate": "Suggests a cron job or a timeout mechanism outside the stream to check for missing data.",
+              "weak": "Suggests looking at the logs or adding a 'silence' threshold to the incoming data."
+            },
+            "probes": [
+              "How do you handle the memory overhead of keeping a timer for every single device?",
+              "What happens to the timers if the stream processor restarts?"
+            ],
+            "hints": [
+              "If a device stops sending data, what triggers the Alerting Engine to run code for that device?",
+              "How do stream processors natively handle timeouts or 'heartbeats'?"
+            ],
+            "referenceFix": "Use processing-time timers in the stream framework, maintaining keyed state per device. Reset the timer on each event; if the timer fires, emit a 'device offline' alert.",
+            "misconceptions": [
+              {
+                "id": "alert.cron",
+                "pattern": "Run a minute-by-minute database query to find silent devices.",
+                "challenge": "How well does a database query scale when checking millions of devices every single minute?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "iot-telemetry/late-data-spikes",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Late Bulk Uploads Corrupt Rollups",
       "minutes": 4,
       "parentAgendaItemId": "deep.late",
       "scenario": {
-        "symptoms": "Temperature charts show impossible spikes after devices reconnect; hourly rollups double-count late batches.",
-        "interviewerSetup": "Rollup jobs treat ingestion time as event time and append instead of upserting by device event timestamp."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-device",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "client",
-              "label": "IoT Devices"
-            }
-          },
-          {
-            "id": "node-ingest",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "ingestion",
-              "label": "Ingest Gateway"
-            }
-          },
-          {
-            "id": "node-stream",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "stream-processor",
-              "label": "Rollup Job"
-            }
-          },
-          {
-            "id": "node-ts",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 300
-            },
-            "data": {
-              "kind": "time-series-db",
-              "label": "Time Series DB"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-device",
-            "target": "node-ingest",
-            "label": "Bulk backlog"
-          },
-          {
-            "id": "e2",
-            "source": "node-ingest",
-            "target": "node-stream",
-            "label": "Process"
-          },
-          {
-            "id": "e3",
-            "source": "node-stream",
-            "target": "node-ts",
-            "label": "Append only"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "After an internet outage, devices upload their backlog. Hourly dashboards show impossible spikes, double-counting metrics. Some historical data points overwrite live data.",
+        "interviewerSetup": "The stream processor uses processing time instead of device event time, and appends to rollups rather than using idempotent upserts by event timestamp."
       },
       "incident": {
         "nodeIds": [
-          "node-stream",
-          "node-ts"
+          "n-stream",
+          "n-tsdb"
         ],
         "edgeIds": [
-          "e3"
+          "e6"
         ],
-        "headline": "Ingestion-time rollups corrupt charts when events arrive late"
+        "headline": "Historical rollups double-count data during backlog uploads."
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_late",
+            "id": "incident.fix",
             "stage": "incident",
             "dimension": "data",
-            "weight": 3,
+            "weight": 2,
             "required": true,
-            "goal": "Place late and out-of-order readings correctly and update derived data.",
-            "opener": "A device is offline for hours, then uploads everything at once. What happens to its charts and rollups?",
+            "goal": "Ensure delayed telemetry is placed in correct historical windows without double counting.",
+            "opener": "Devices uploaded their offline backlogs, and now our hourly rollups are showing huge, impossible spikes that double-count data. What's causing this and how do we fix it?",
             "evidence": {
-              "strong": "Keys readings by device time and sequence, writes raw points idempotently, recomputes only the affected rollup windows, keeps live views from going backwards, and bounds lateness so stragglers go through a batch correction.",
-              "adequate": "Stores late readings but never updates rollups, or reprocesses everything.",
-              "weak": "Stamps readings with arrival time, so a day of readings lands in one minute."
+              "strong": "Recognizes the confusion between event time and processing time. Fixes the pipeline to use event time for windowing, deduplicate by sequence number, and issue idempotent upserts to the TSDB rather than blind appends.",
+              "adequate": "Suggests using the device timestamp instead of the server timestamp and deduplicating the data.",
+              "weak": "Suggests discarding late data entirely to keep the charts clean."
             },
-            "misconceptions": [
-              {
-                "id": "late.arrival_time",
-                "pattern": "Thinks using the time a reading arrives is good enough.",
-                "challenge": "A day's buffered readings arrive in one burst. What does the device's chart look like?"
-              }
-            ],
             "probes": [
-              "How do you avoid storing the same reading twice if the upload is retried?",
-              "Which rollups need recomputing, and how do you find them?"
+              "How do you handle updating an hourly rollup that was already written to the database yesterday?",
+              "What is the cost difference between upserting and appending?"
             ],
             "hints": [
-              "The reading's own timestamp and sequence say where it belongs.",
-              "Only windows that received new points need recomputing."
+              "Look at which timestamp the processor uses to bucket the incoming readings.",
+              "If the same batch is retried by the device, what happens to the counts in the database?"
             ],
-            "referenceFix": "Event-time placement with sequence-number dedupe, idempotent raw writes and recomputation of only the affected rollup windows."
+            "referenceFix": "Switch windowing to event time. Deduplicate readings by device sequence number, and use idempotent upserts to re-compute and overwrite the specific historical rollup windows.",
+            "misconceptions": [
+              {
+                "id": "time.discard",
+                "pattern": "Drop any data that is older than 1 hour.",
+                "challenge": "If a truck is out of cellular range for 2 hours, is it acceptable to permanently lose its temperature history?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -138,552 +470,132 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "iot-telemetry/deep-rollups",
-      "title": "One-Year Chart Query Times Out",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.rollups",
-      "scenario": {
-        "symptoms": "Dashboard year-view queries exceed 60s timeout; raw 1-second samples scanned for single device chart.",
-        "interviewerSetup": "Long-range queries hit raw high-resolution table without downsampled tier or pre-aggregated rollups."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-ui",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Dashboard UI"
-            }
-          },
-          {
-            "id": "node-query",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Query API"
-            }
-          },
-          {
-            "id": "node-raw",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 80
-            },
-            "data": {
-              "kind": "time-series-db",
-              "label": "Raw Samples"
-            }
-          },
-          {
-            "id": "node-roll",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 220
-            },
-            "data": {
-              "kind": "time-series-db",
-              "label": "Downsampled Tier"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-ui",
-            "target": "node-query",
-            "label": "1yr range"
-          },
-          {
-            "id": "e2",
-            "source": "node-query",
-            "target": "node-raw",
-            "label": "Full scan"
-          },
-          {
-            "id": "e3",
-            "source": "node-roll",
-            "target": "node-query",
-            "label": "Unused tier"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-query",
-          "node-raw"
-        ],
-        "edgeIds": [
-          "e2"
-        ],
-        "headline": "Missing downsampling tier makes long-range charts non-viable"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_rollups",
-            "stage": "incident",
-            "dimension": "scalability",
-            "weight": 3,
-            "required": true,
-            "goal": "Serve long-range charts fast with downsampled data and keep storage proportional.",
-            "opener": "How do you serve a one-year chart for one device in under a second?",
-            "evidence": {
-              "strong": "Precomputes rollups (min, max, average, count per minute and per hour) as readings arrive, queries the coarsest resolution that fits the range, and uses columnar compression; raw data expires after its retention period.",
-              "adequate": "Mentions downsampling but computes it at query time or keeps only averages.",
-              "weak": "Reads every raw point for the year at query time."
-            },
-            "misconceptions": [
-              {
-                "id": "roll.avg_only",
-                "pattern": "Believes storing only averages is enough for rollups.",
-                "challenge": "A pressure spike lasts ten seconds. Does an hourly average show it?"
-              }
-            ],
-            "probes": [
-              "Which statistics would you keep per bucket?",
-              "How does the query choose a resolution?"
-            ],
-            "hints": [
-              "A chart only has so many pixels.",
-              "Keep more than the mean so spikes stay visible."
-            ],
-            "referenceFix": "Precomputed multi-resolution rollups with min, max, average and count, chosen by query range."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "iot-telemetry/deep-storm",
-      "title": "Regional Power Restore Triggers Ingestion Storm",
-      "minutes": 4,
+      "id": "iot-telemetry/ingestion-storm",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Power Restore Triggers Ingestion Storm",
+      "minutes": 5,
       "parentAgendaItemId": "deep.storm",
       "scenario": {
-        "symptoms": "After outage, 200k devices reconnect within 60s; ingest gateway returns 503 and drops telemetry batches.",
-        "interviewerSetup": "Devices upload full offline backlog immediately with no jitter; gateway has fixed connection limits."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-devices",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "client",
-              "label": "Device Fleet"
-            }
-          },
-          {
-            "id": "node-gw",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 150
-            },
-            "data": {
-              "kind": "load-balancer",
-              "label": "Ingest LB"
-            }
-          },
-          {
-            "id": "node-ingest",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 150
-            },
-            "data": {
-              "kind": "ingestion",
-              "label": "Ingest Workers"
-            }
-          },
-          {
-            "id": "node-kafka",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 300
-            },
-            "data": {
-              "kind": "t-kafka",
-              "label": "Telemetry Bus"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-devices",
-            "target": "node-gw",
-            "label": "Simultaneous reconnect"
-          },
-          {
-            "id": "e2",
-            "source": "node-gw",
-            "target": "node-ingest",
-            "label": "Overload"
-          },
-          {
-            "id": "e3",
-            "source": "node-ingest",
-            "target": "node-kafka",
-            "label": "Produce"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "A city's power is restored. 200,000 offline devices reconnect simultaneously. The MQTT Gateway CPU hits 100%, drops connections, and crashes repeatedly. The Telemetry Log remains mostly empty.",
+        "interviewerSetup": "Thundering herd. Devices retry instantly without jitter. The gateway lacks connection rate limits and tries to accept everything, leading to resource exhaustion."
       },
       "incident": {
         "nodeIds": [
-          "node-gw",
-          "node-ingest"
+          "n-iot",
+          "n-mqtt"
         ],
         "edgeIds": [
-          "e1",
-          "e2"
+          "e1"
         ],
-        "headline": "Mass reconnect without backoff overwhelms ingest tier"
+        "headline": "Gateway crashes under thundering herd of reconnecting devices."
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_storm",
+            "id": "incident.fix",
             "stage": "incident",
             "dimension": "reliability",
             "weight": 3,
             "required": true,
-            "goal": "Survive a mass reconnect after a regional outage.",
-            "opener": "A power cut ends and a huge number of devices reconnect within a minute, each uploading a backlog. What protects the pipeline?",
+            "goal": "Survive massive concurrent reconnects without cascading failure.",
+            "opener": "A power outage ended and 200,000 devices reconnected at the exact same second. Our MQTT Gateways are OOMing and crashing, dropping all traffic. How do we stabilize this and prevent it?",
             "evidence": {
-              "strong": "Devices reconnect with randomised exponential backoff; gateways admit connections at a controlled rate and push back; the log absorbs the burst, consumers catch up with autoscaling, and live data is prioritised over backlog.",
-              "adequate": "Scales the gateways but ignores client backoff or prioritisation.",
-              "weak": "Assumes autoscaling handles it instantly."
+              "strong": "Identifies the thundering herd. Proposes randomized exponential backoff on the devices. Adds connection rate-limiting and active load shedding at the MQTT gateway to protect it, allowing it to enqueue backlogs to the log smoothly.",
+              "adequate": "Suggests adding backoff to the devices and manually scaling up the gateways.",
+              "weak": "Suggests autoscaling the gateway faster or increasing the gateway memory."
             },
-            "misconceptions": [
-              {
-                "id": "storm.autoscale",
-                "pattern": "Thinks autoscaling alone absorbs a reconnect storm.",
-                "challenge": "New gateway instances take minutes to start. What happens to the devices connecting in the first minute?"
-              }
-            ],
             "probes": [
-              "Should backlog uploads compete with live readings?"
+              "How do we prevent the gateway from crashing before devices receive the updated firmware?",
+              "If the log fills up, how should the gateway respond to the devices?"
             ],
             "hints": [
-              "Clients can spread their own retries out.",
-              "A durable log lets you accept fast and process later."
+              "Why are all the devices trying to connect at the exact same millisecond?",
+              "What should the gateway do if it's already serving its maximum safe number of connections?"
             ],
-            "referenceFix": "Jittered backoff on devices, rate-limited admission at gateways, the log as a buffer, and live data before backlog."
+            "referenceFix": "Implement jittered exponential backoff on device firmware. Configure the MQTT Gateway with strict connection rate limits (token bucket) and load shedding to reject excess connections cleanly.",
+            "misconceptions": [
+              {
+                "id": "scale.reactive",
+                "pattern": "Set up auto-scaling so we instantly add more gateways when CPU spikes.",
+                "challenge": "Can new VMs boot up and register with load balancers faster than the 1 second it takes for 200,000 devices to crash the current ones?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "iot-telemetry/deep-clock",
-      "title": "Drifted Device Clocks Scatter Metrics on Timeline",
-      "minutes": 3,
+      "id": "iot-telemetry/clock-skew-partitions",
+      "level": 6,
+      "difficulty": "hard",
+      "title": "Drifted Clocks Scatter Metrics and Crash TSDB",
+      "minutes": 5,
       "parentAgendaItemId": "deep.clock",
       "scenario": {
-        "symptoms": "Fleet dashboard shows future-dated readings and negative durations; alerting misfires on clock-skewed devices.",
-        "interviewerSetup": "Server trusts device-reported timestamps without skew detection or server-side normalization."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-device",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "client",
-              "label": "Devices"
-            }
-          },
-          {
-            "id": "node-ingest",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "ingestion",
-              "label": "Ingest"
-            }
-          },
-          {
-            "id": "node-ts",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "time-series-db",
-              "label": "Metrics Store"
-            }
-          },
-          {
-            "id": "node-alert",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 300
-            },
-            "data": {
-              "kind": "alerting",
-              "label": "Alert Engine"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-device",
-            "target": "node-ingest",
-            "label": "Bad timestamps"
-          },
-          {
-            "id": "e2",
-            "source": "node-ingest",
-            "target": "node-ts",
-            "label": "Store as-is"
-          },
-          {
-            "id": "e3",
-            "source": "node-ts",
-            "target": "node-alert",
-            "label": "Evaluate rules"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "The TSDB throws 'Too many partitions' errors and OOMs. The fleet dashboard shows readings from the year 2035, and alerting rules misfire randomly. About 5% of devices are affected.",
+        "interviewerSetup": "Devices have cheap RTCs that drift. The processor trusts device timestamps blindly. The TSDB creates a new partition for every day/month; future/past timestamps explode the active partition count."
       },
       "incident": {
         "nodeIds": [
-          "node-ingest",
-          "node-ts"
+          "n-mqtt",
+          "n-stream",
+          "n-tsdb"
         ],
         "edgeIds": [
-          "e2"
+          "e6"
         ],
-        "headline": "Uncorrected device clock skew corrupts time-series ordering"
+        "headline": "TSDB partition explosion due to drifted device clocks."
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_clock",
+            "id": "incident.fix",
             "stage": "incident",
-            "dimension": "data",
+            "dimension": "architecture",
             "weight": 3,
             "required": true,
-            "goal": "Handle device clocks that are wrong.",
-            "opener": "A device's clock is well off. What does that do to your data, and how do you handle it?",
+            "goal": "Sanitize bad timestamps to protect database partitions and ensure accurate charts.",
+            "opener": "Our TSDB is crashing from 'Too many partitions', and dashboards are showing data in the year 2035. Alerts are also misfiring. Looking at the ingestion path, what's failing and how do we solve it?",
             "evidence": {
-              "strong": "Stores device time, server receive time and sequence; estimates skew per device from receive time on live readings, corrects or flags readings, rejects impossible timestamps, and keeps raw values for audit.",
-              "adequate": "Replaces device time with server time, losing correct offline timestamps.",
-              "weak": "Trusts device time blindly."
+              "strong": "Identifies device clock drift as the root cause. Proposes capturing gateway receive time, calculating a rolling skew estimate per device, rejecting physically impossible timestamps, and clamping accepted drift to protect TSDB partition limits.",
+              "adequate": "Suggests filtering out future timestamps or syncing device clocks with NTP.",
+              "weak": "Suggests increasing the max partition limit in the TSDB or manually deleting future data."
             },
-            "misconceptions": [
-              {
-                "id": "clock.server_time",
-                "pattern": "Believes overwriting device time with server receive time fixes skew.",
-                "challenge": "A device uploads yesterday's buffered readings now. What timestamps do they get?"
-              }
-            ],
             "probes": [
-              "How would you even detect that a clock is wrong?"
+              "If a device was offline for 3 days and its clock drifted, how do you fix the timestamps of the offline backlog?",
+              "How do you distinguish between a drifted clock and genuinely late data?"
             ],
             "hints": [
-              "Compare the device's time with when you received live readings.",
-              "Keep both timestamps rather than choosing one."
+              "Who is responsible for the timestamp assigned to the reading, and can we trust them?",
+              "Why would a database crash if it receives data for 10 years in the future and 10 years in the past simultaneously?"
             ],
-            "referenceFix": "Keep device time, receive time and sequence; estimate and correct skew per device and flag bad timestamps."
+            "referenceFix": "Record server receive time alongside device time. Estimate and apply a per-device skew offset. Drop or quarantine readings with uncorrectable timestamps to bound the active TSDB partitions.",
+            "misconceptions": [
+              {
+                "id": "clock.ntp",
+                "pattern": "Just force all devices to use NTP.",
+                "challenge": "What if the devices are on a restricted cellular network that blocks UDP port 123, or they are battery constrained?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "iot-telemetry/deep-alerts",
-      "title": "Silent Devices Not Detected Within SLA",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.alerts",
-      "scenario": {
-        "symptoms": "Critical freezer sensors stop reporting for 45 minutes before anyone notices; SLA requires 1-minute detection.",
-        "interviewerSetup": "Alerting evaluates threshold rules only on incoming points with no heartbeat or absence detection."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-device",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "client",
-              "label": "Sensors"
-            }
-          },
-          {
-            "id": "node-ingest",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "ingestion",
-              "label": "Ingest"
-            }
-          },
-          {
-            "id": "node-stream",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "stream-processor",
-              "label": "Rule Engine"
-            }
-          },
-          {
-            "id": "node-alert",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 300
-            },
-            "data": {
-              "kind": "alerting",
-              "label": "PagerDuty Bridge"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-device",
-            "target": "node-ingest",
-            "label": "Telemetry"
-          },
-          {
-            "id": "e2",
-            "source": "node-ingest",
-            "target": "node-stream",
-            "label": "Evaluate"
-          },
-          {
-            "id": "e3",
-            "source": "node-stream",
-            "target": "node-alert",
-            "label": "Fire alerts"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-stream"
-        ],
-        "edgeIds": [
-          "e2"
-        ],
-        "headline": "Missing absence detection delays silent device alerts"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_alerts",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Evaluate threshold rules and detect silent devices within a minute.",
-            "opener": "How do you notice that a device has stopped reporting, and how do threshold alerts fire quickly?",
-            "evidence": {
-              "strong": "Evaluates rules in the stream per device with keyed state, deduplicates and debounces alerts, and detects silence with a per-device timer that fires when no reading arrives within the expected interval; sends to a notification service.",
-              "adequate": "Fires threshold alerts in the stream but detects silence with a periodic database scan.",
-              "weak": "Checks alerts by querying the database every few minutes for every device."
-            },
-            "misconceptions": [
-              {
-                "id": "alert.scan",
-                "pattern": "Thinks scanning all devices periodically is the way to find silent ones.",
-                "challenge": "Scanning millions of devices every minute: what does that cost, and how fast is it?"
-              }
-            ],
-            "probes": [
-              "How do you stop one flapping sensor from sending hundreds of alerts?"
-            ],
-            "hints": [
-              "Absence of data is an event you can schedule a timer for.",
-              "Debounce alerts that flip on and off."
-            ],
-            "referenceFix": "Stream-side rule evaluation with keyed state, per-device timers for silence, and debounced notifications."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

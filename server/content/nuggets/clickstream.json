@@ -1,135 +1,311 @@
 {
+  "schemaVersion": 2,
   "promptId": "clickstream",
   "packVersion": "pack-f73b96de",
   "inputsFingerprint": "c259e913e46ad87b0aab111887e55c12c81b81d305c83b03d9241cd080c27d67",
+  "design": {
+    "summary": "Clients send tracking events to a stateless Collector API via an API Gateway. The Collector validates event schemas against a central Registry, publishing valid events to a primary Kafka topic and routing invalid ones to a DLQ. A Stream Processor enriches the data, deduplicates it, and writes it to an S3 Data Lake, which is finally loaded into the Data Warehouse.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "client-web",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "web-server",
+            "label": "Web Client"
+          }
+        },
+        {
+          "id": "client-mobile",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "mobile",
+            "label": "Mobile App"
+          }
+        },
+        {
+          "id": "local-db",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {
+            "kind": "t-sqlite",
+            "label": "Local SQLite"
+          }
+        },
+        {
+          "id": "api-gw",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "collector",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "ingestion",
+            "label": "Collector API"
+          }
+        },
+        {
+          "id": "schema-reg",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "registry",
+            "label": "Schema Registry"
+          }
+        },
+        {
+          "id": "kafka-main",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-kafka",
+            "label": "Primary Event Bus"
+          }
+        },
+        {
+          "id": "kafka-dlq",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "dlq",
+            "label": "Quarantine DLQ"
+          }
+        },
+        {
+          "id": "stream-proc",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "stream-processor",
+            "label": "Enrich & Redact"
+          }
+        },
+        {
+          "id": "replay-job",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "batch-job",
+            "label": "DLQ Replay Job"
+          }
+        },
+        {
+          "id": "data-lake",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 40
+          },
+          "data": {
+            "kind": "data-lake",
+            "label": "S3 Event Lake"
+          }
+        },
+        {
+          "id": "warehouse",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 40
+          },
+          "data": {
+            "kind": "warehouse",
+            "label": "Analytics DW"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "client-mobile",
+          "target": "local-db",
+          "label": "buffer offline"
+        },
+        {
+          "id": "e2",
+          "source": "client-mobile",
+          "target": "api-gw",
+          "label": "https post"
+        },
+        {
+          "id": "e3",
+          "source": "client-web",
+          "target": "api-gw",
+          "label": "https post"
+        },
+        {
+          "id": "e4",
+          "source": "api-gw",
+          "target": "collector",
+          "label": "route"
+        },
+        {
+          "id": "e5",
+          "source": "collector",
+          "target": "schema-reg",
+          "label": "validate"
+        },
+        {
+          "id": "e6",
+          "source": "collector",
+          "target": "kafka-main",
+          "label": "produce valid",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e7",
+          "source": "collector",
+          "target": "kafka-dlq",
+          "label": "produce invalid",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e8",
+          "source": "kafka-main",
+          "target": "stream-proc",
+          "label": "consume",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e9",
+          "source": "stream-proc",
+          "target": "data-lake",
+          "label": "write parquet",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e10",
+          "source": "data-lake",
+          "target": "warehouse",
+          "label": "load",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e11",
+          "source": "kafka-dlq",
+          "target": "replay-job",
+          "label": "read",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e12",
+          "source": "replay-job",
+          "target": "kafka-main",
+          "label": "re-ingest",
+          "data": {
+            "style": "async"
+          }
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "clickstream/offline_sdk_oom",
-      "title": "Mobile SDK Disk & Memory Leak During Extended Offline Use",
-      "minutes": 3,
+      "id": "clickstream/mobile-offline-oom",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Mobile SDK Crashes on Launch",
+      "minutes": 2,
       "parentAgendaItemId": "deep.offline_sdk",
       "scenario": {
-        "symptoms": "Users on long flights or in remote areas report mobile app crashes on launch. Crashes spike specifically for users who haven't reconnected to the internet for over 24 hours.",
-        "interviewerSetup": "Our analytics SDK buffers clickstream events locally when device connectivity is lost. Crash reports show OutOfMemory errors and disk quota exhaustion on the local SQLite DB."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-mobile",
-            "type": "systemNode",
-            "position": {
-              "x": 100,
-              "y": 150
-            },
-            "data": {
-              "kind": "mobile",
-              "label": "Mobile App SDK"
-            }
-          },
-          {
-            "id": "node-sqlite",
-            "type": "systemNode",
-            "position": {
-              "x": 100,
-              "y": 300
-            },
-            "data": {
-              "kind": "t-sqlite",
-              "label": "Local Event Queue"
-            }
-          },
-          {
-            "id": "node-lb",
-            "type": "systemNode",
-            "position": {
-              "x": 350,
-              "y": 150
-            },
-            "data": {
-              "kind": "load-balancer",
-              "label": "Ingestion Gateway"
-            }
-          },
-          {
-            "id": "node-collector",
-            "type": "systemNode",
-            "position": {
-              "x": 600,
-              "y": 150
-            },
-            "data": {
-              "kind": "service",
-              "label": "Collector Service"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "edge-1",
-            "source": "node-mobile",
-            "target": "node-sqlite",
-            "label": "Buffer local events"
-          },
-          {
-            "id": "edge-2",
-            "source": "node-mobile",
-            "target": "node-lb",
-            "label": "Batch POST on reconnect"
-          },
-          {
-            "id": "edge-3",
-            "source": "node-lb",
-            "target": "node-collector",
-            "label": "Route batch"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "App crash rates spike 5x for mobile users who have been disconnected from the internet for more than 24 hours. Crash logs show OutOfMemory errors and disk quota exhaustion originating from the analytics tracking thread.",
+        "interviewerSetup": "The mobile SDK buffers clickstream events locally in SQLite when offline, but lacks a maximum size limit. It grows indefinitely until the OS kills the app."
       },
       "incident": {
         "nodeIds": [
-          "node-mobile",
-          "node-sqlite"
+          "client-mobile",
+          "local-db"
         ],
         "edgeIds": [
-          "edge-1"
+          "e1"
         ],
-        "headline": "Unbounded local SDK buffering causes client crash and disk exhaustion when users remain offline"
+        "headline": "Offline buffering causes OutOfMemory crashes"
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_offline_sdk",
+            "id": "incident.fix",
             "stage": "incident",
             "dimension": "reliability",
-            "weight": 3,
-            "goal": "Ensure the SDK durably buffers events when offline, caps local storage size safely, and efficiently batches backlogged events on reconnection.",
-            "opener": "How should the mobile SDK manage events when a user stays offline for two days, and how do we safely transmit them upon reconnect?",
+            "weight": 1,
+            "required": true,
+            "goal": "Cap the local storage size to prevent resource exhaustion.",
+            "opener": "We're seeing a spike in mobile crashes for users who've been offline. The Mobile App and Local SQLite components are highlighted. What's failing, and how do we stop the crashes?",
             "evidence": {
-              "strong": "Proposes a persistent bounded local queue with TTL/max-size eviction, preserves original client timestamps, and sends events in metered batches with exponential backoff on reconnection.",
-              "adequate": "Suggests persistent local storage like SQLite with capped batch size during sync, but omits eviction policy for extreme offline periods.",
-              "weak": "Suggests keeping events in an in-memory array or dumping all queued events in a single massive HTTP POST upon reconnect."
+              "strong": "Identifies that the local SQLite database grows unbounded when the device is offline. Proposes setting a hard max limit (e.g., 50MB or 10,000 rows) and implementing a FIFO retention policy to silently drop the oldest events when the cap is reached.",
+              "adequate": "Notices the disk full errors and suggests adding a limit to the database size.",
+              "weak": "Suggests compressing the database or trying to upload events via SMS."
             },
-            "misconceptions": [
-              {
-                "id": "server_timestamps",
-                "pattern": "We can rely on the server's arrival time for offline event sequencing",
-                "challenge": "If offline events arrive 48 hours late, server arrival timestamps will completely break user session order."
-              }
-            ],
             "probes": [
-              "What happens to local storage if a user stays offline for a full month?",
-              "When the device reconnects, how do you prevent the sync batch from saturating cellular network bandwidth?"
+              "If we drop events to save memory, which events should we drop first and why?"
             ],
             "hints": [
-              "In-memory storage is lost on app restart, so events must be written to local storage.",
-              "Consider what happens if local disk storage exceeds a maximum threshold like 50MB."
+              "What happens to the local database if a user leaves their phone in airplane mode for a week while continuing to use the app?",
+              "If the queue grows endlessly, how can we bound it?"
             ],
-            "referenceFix": "Implement a disk-backed queue (e.g., SQLite/LevelDB) bounded by max size (e.g., 50MB or 10,000 events) and FIFO retention. Store client creation timestamps. On network reconnect, flush events in controlled batch windows (e.g., 100 events per request) using exponential backoff and jitter.",
-            "required": true
+            "referenceFix": "Set a maximum row count or byte size on the local SQLite queue, discarding the oldest events (FIFO) once the limit is reached.",
+            "misconceptions": [
+              {
+                "id": "sqlite.unlimited",
+                "pattern": "Assume SQLite handles unlimited data seamlessly.",
+                "challenge": "Even if the database engine can store gigabytes, what happens to the mobile device's disk quota or the app's memory footprint?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -141,150 +317,182 @@
       "source": "generated"
     },
     {
-      "id": "clickstream/schema_quarantine_spike",
-      "title": "Unvalidated App Release Breaks Analytics Ingestion Pipeline",
+      "id": "clickstream/pii-leak-lake",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Unredacted PII in Data Lake",
       "minutes": 3,
+      "parentAgendaItemId": "deep.pii",
+      "scenario": {
+        "symptoms": "A routine compliance audit flags raw user email addresses appearing in S3 Data Lake parquet files. This is isolated to a newly shipped 'newsletter_signup' event type.",
+        "interviewerSetup": "The Stream Processor redacts PII based on a hardcoded list of field names. The new event introduced a field named 'contact_email', which was not on the redaction blocklist."
+      },
+      "incident": {
+        "nodeIds": [
+          "stream-proc",
+          "data-lake"
+        ],
+        "edgeIds": [
+          "e9"
+        ],
+        "headline": "Raw email addresses bypass redaction and land in S3"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 1,
+            "required": true,
+            "goal": "Update the redaction configuration to catch the new PII field.",
+            "opener": "Security just flagged raw email addresses appearing in the S3 Event Lake from a new sign-up event. The Stream Processor and Lake are highlighted. What broke, and how do we patch it?",
+            "evidence": {
+              "strong": "Understands the Stream Processor missed the new field because it wasn't instructed to redact it. Proposes updating the PII configuration blocklist to include the new field, and running a script to scrub the already written S3 files.",
+              "adequate": "Suggests fixing the code in the Stream Processor to mask the new email field.",
+              "weak": "Suggests stopping all event ingestion until the problem is fixed."
+            },
+            "probes": [
+              "How do we clean up the S3 files that already contain the leaked emails?"
+            ],
+            "hints": [
+              "Why would the Stream Processor redact older events successfully but fail on this brand-new event type?",
+              "How does the Stream Processor know which fields contain PII?"
+            ],
+            "referenceFix": "Add 'contact_email' to the Stream Processor's PII redaction config and trigger a backfill to rewrite the tainted S3 partitions.",
+            "misconceptions": [
+              {
+                "id": "pii.client_side",
+                "pattern": "Suggest redacting the email directly in the web client before sending.",
+                "challenge": "If we redact it on the client, how will our actual backend systems process the user's newsletter signup?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "clickstream/retry-duplicates",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Duplicated Events Distort Funnel Metrics",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.dedupe",
+      "scenario": {
+        "symptoms": "Marketing reports click-through conversion rates exceeding 200%. Raw tables in the data warehouse show identical event payloads landing 200ms apart from the same user sessions.",
+        "interviewerSetup": "Cellular network latency causes the API Gateway to take too long to acknowledge the request. The client times out and retries the exact same event. The collector ingests both. The stream processor has no unique ID to deduplicate them."
+      },
+      "incident": {
+        "nodeIds": [
+          "client-mobile",
+          "api-gw",
+          "stream-proc"
+        ],
+        "edgeIds": [
+          "e2",
+          "e8"
+        ],
+        "headline": "Client network retries cause identical duplicate events"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Implement deterministic client-side deduplication.",
+            "opener": "Marketing is complaining about duplicate clicks artificially boosting metrics by 200%. The Mobile App, API Gateway, and Stream Processor are highlighted. Where are the duplicates coming from, and how do we filter them?",
+            "evidence": {
+              "strong": "Explains that transient network errors lead to client-side retries, creating duplicates. Recommends generating a UUID locally on the client when the event occurs, and configuring the Stream Processor to deduplicate based on this UUID within a short sliding time window. Names the trade-off of memory used for the deduplication state vs. accuracy.",
+              "adequate": "Identifies client retries as the cause and suggests using a unique event ID to filter duplicates in the stream.",
+              "weak": "Suggests turning off retries entirely on the mobile client."
+            },
+            "probes": [
+              "If we deduplicate in the Stream Processor, how long should we keep a UUID in memory before discarding it?"
+            ],
+            "hints": [
+              "If the mobile network drops just as the API Gateway is sending the HTTP 200 OK, what does the mobile app do next?",
+              "How can the Stream Processor distinguish between a user double-clicking a button and an automatic network retry?"
+            ],
+            "referenceFix": "Generate a unique UUID for each event upon creation in the client SDK. Use this UUID as a deduplication key in the Stream Processor with a bounded state store (e.g., 24-hour TTL).",
+            "misconceptions": [
+              {
+                "id": "dedupe.server_time",
+                "pattern": "Suggest deduping based on the server timestamp.",
+                "challenge": "When the client retries, the server receives the two requests at different times. Will the server timestamp match?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "clickstream/schema-dlq-flood",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Mobile Update Triggers Ingestion Drop",
+      "minutes": 4,
       "parentAgendaItemId": "deep.schema",
       "scenario": {
-        "symptoms": "Data warehouse tables are missing 40% of clickstream events following the release of iOS App v4.2. Downstream analytics pipelines report schema mismatch exceptions.",
-        "interviewerSetup": "The iOS v4.2 update changed `user_id` from integer to string and added nested attributes. The ingest collector crashes when parsing the payload."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-client",
-            "type": "systemNode",
-            "position": {
-              "x": 100,
-              "y": 150
-            },
-            "data": {
-              "kind": "mobile",
-              "label": "iOS Client v4.2"
-            }
-          },
-          {
-            "id": "node-ingest",
-            "type": "systemNode",
-            "position": {
-              "x": 350,
-              "y": 150
-            },
-            "data": {
-              "kind": "ingestion",
-              "label": "Ingestion Collector"
-            }
-          },
-          {
-            "id": "node-registry",
-            "type": "systemNode",
-            "position": {
-              "x": 350,
-              "y": 300
-            },
-            "data": {
-              "kind": "registry",
-              "label": "Schema Registry"
-            }
-          },
-          {
-            "id": "node-dlq",
-            "type": "systemNode",
-            "position": {
-              "x": 600,
-              "y": 300
-            },
-            "data": {
-              "kind": "dlq",
-              "label": "Quarantine DLQ"
-            }
-          },
-          {
-            "id": "node-warehouse",
-            "type": "systemNode",
-            "position": {
-              "x": 600,
-              "y": 150
-            },
-            "data": {
-              "kind": "warehouse",
-              "label": "Data Warehouse"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "edge-client-ingest",
-            "source": "node-client",
-            "target": "node-ingest",
-            "label": "POST v2 events"
-          },
-          {
-            "id": "edge-ingest-registry",
-            "source": "node-ingest",
-            "target": "node-registry",
-            "label": "Validate schema"
-          },
-          {
-            "id": "edge-ingest-wh",
-            "source": "node-ingest",
-            "target": "node-warehouse",
-            "label": "Load valid events"
-          },
-          {
-            "id": "edge-ingest-dlq",
-            "source": "node-ingest",
-            "target": "node-dlq",
-            "label": "Route malformed"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "Following the release of iOS app v4.2, the volume of events entering the Data Lake drops by 30%. Concurrently, the Quarantine DLQ size skyrockets by 5 million messages an hour.",
+        "interviewerSetup": "The v4.2 update changed a 'user_age' field from integer to string. The Collector validates against the Schema Registry, which rejects the payload, routing it to the DLQ."
       },
       "incident": {
         "nodeIds": [
-          "node-ingest",
-          "node-registry"
+          "schema-reg",
+          "kafka-dlq",
+          "replay-job"
         ],
         "edgeIds": [
-          "edge-ingest-registry"
+          "e7",
+          "e11"
         ],
-        "headline": "Strict schema validation failure causes widespread ingestion drops after client update"
+        "headline": "Schema validation rejects new mobile payload version"
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_schema_evolution",
+            "id": "incident.fix",
             "stage": "incident",
-            "dimension": "requirements",
-            "weight": 3,
-            "goal": "Handle evolving event schemas without crashing collectors or dropping telemetry data permanently.",
-            "opener": "iOS v4.2 is sending breaking payload changes causing server errors. How do we prevent this schema drift from breaking ingestion while keeping data recoverable?",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Handle schema evolution safely and replay missing data without losing events.",
+            "opener": "We just released iOS app v4.2, and primary ingestion dropped 30%. The Quarantine DLQ is overflowing. The Schema Registry, DLQ, and Replay Job are highlighted. What's going on, and how do we fix the pipeline?",
             "evidence": {
-              "strong": "Proposes registering schemas in a central Schema Registry with backward-compatibility checks, validating schemas at ingestion, and routing non-conforming events to a quarantine stream for replay.",
-              "adequate": "Proposes sending malformed events to a dead-letter queue and updating the parser code.",
-              "weak": "Suggests silently dropping malformed fields or forcing all old app clients to update instantly."
+              "strong": "Diagnoses a breaking schema change in the new app version. Fixes the Registry to accept the new format (e.g., via a union type or relaxing the constraint). Uses the Replay Job to read the quarantined events from the DLQ, map them to the updated valid schema, and re-ingest them into the primary stream. Identifies the trade-off of strict upstream validation protecting downstream ",
+              "adequate": "Notices the schema change broke ingestion and suggests updating the schema registry so new events pass.",
+              "weak": "Suggests bypassing the Collector completely and letting the Data Warehouse handle the bad data."
             },
-            "misconceptions": [
-              {
-                "id": "drop_bad_events",
-                "pattern": "We should immediately drop invalid payloads to keep the server running",
-                "challenge": "If a bug in a popular app version triggers invalid payloads, how will analytics recover that lost data after a patch?"
-              }
-            ],
             "probes": [
-              "Where should payload validation occur in the pipeline?",
-              "How will you replay events out of quarantine once the schema is updated in the registry?"
+              "How exactly do we get the 5 million messages already in the DLQ back into the Data Lake without duplicates?"
             ],
             "hints": [
-              "Think about how to isolate corrupted records without dropping them on the floor.",
-              "How can a schema registry prevent clients from deploying incompatible changes?"
+              "If a developer accidentally changes an event field type, how does the Collector react?",
+              "Once the schema registry is updated, what happens to the events sitting in the DLQ?"
             ],
-            "referenceFix": "Use a Schema Registry for strict backward/forward compatibility rules enforced at CI/CD time. Collectors validate payload schemas against the registry; valid events flow to primary storage while failing events are routed to a Dead Letter Queue (DLQ) / quarantine storage for backfilling after schema resolution.",
-            "required": true
+            "referenceFix": "Update the Schema Registry to allow backward compatibility for the changed field type. Use the Replay Job to transform DLQ events into the new schema and route them back into the Primary Event Bus.",
+            "misconceptions": [
+              {
+                "id": "schema.drop_dlq",
+                "pattern": "Suggest just deleting the DLQ data and fixing the mobile app.",
+                "challenge": "Mobile releases take days to roll out via App Stores. Can we afford to lose 30% of our analytics data for days?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -296,137 +504,61 @@
       "source": "generated"
     },
     {
-      "id": "clickstream/burst_ingestion_backpressure",
-      "title": "Flash Campaign Causes 10x Spike and Ingestion Gateway Timeouts",
-      "minutes": 4,
+      "id": "clickstream/hot-partition-backpressure",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Viral Campaign Causes Gateway Timeouts",
+      "minutes": 5,
       "parentAgendaItemId": "deep.bursts",
       "scenario": {
-        "symptoms": "During a global push notification push, event ingestion latency increases from 40ms to over 15 seconds. HTTP 504 Gateway Timeouts peak at 65% for 10 minutes.",
-        "interviewerSetup": "The collector service synchronously parses and writes events directly into downstream relational tables. Under a 10x traffic spike, database connection pools are fully exhausted."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-clients",
-            "type": "systemNode",
-            "position": {
-              "x": 100,
-              "y": 150
-            },
-            "data": {
-              "kind": "client",
-              "label": "Client Apps"
-            }
-          },
-          {
-            "id": "node-lb",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "load-balancer",
-              "label": "Load Balancer"
-            }
-          },
-          {
-            "id": "node-collectors",
-            "type": "systemNode",
-            "position": {
-              "x": 500,
-              "y": 150
-            },
-            "data": {
-              "kind": "service",
-              "label": "Collector Nodes"
-            }
-          },
-          {
-            "id": "node-kafka",
-            "type": "systemNode",
-            "position": {
-              "x": 700,
-              "y": 150
-            },
-            "data": {
-              "kind": "t-kafka",
-              "label": "Kafka Event Bus"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "edge-c-lb",
-            "source": "node-clients",
-            "target": "node-lb",
-            "label": "10x HTTP requests"
-          },
-          {
-            "id": "edge-lb-col",
-            "source": "node-lb",
-            "target": "node-collectors",
-            "label": "Distribute traffic"
-          },
-          {
-            "id": "edge-col-kafka",
-            "source": "node-collectors",
-            "target": "node-kafka",
-            "label": "Produce events"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "During a viral flash sale, 60% of tracking requests return HTTP 504 Timeouts. The Collector APIs show low overall CPU, but maxed-out thread counts and memory. Kafka cluster CPU is entirely normal except for one node running at 95%.",
+        "interviewerSetup": "Events are partitioned by user_id. A bot or super-user generates massive traffic on one ID, creating a hot partition in Kafka. The Collector API blocks on `acks=all` for that partition, exhausting its thread pool and causing backpressure that fails healthy requests."
       },
       "incident": {
         "nodeIds": [
-          "node-collectors",
-          "node-lb"
+          "collector",
+          "kafka-main"
         ],
         "edgeIds": [
-          "edge-lb-col"
+          "e6"
         ],
-        "headline": "Stateless collectors choked by synchronous downstream writes during a 10x traffic spike"
+        "headline": "Hot partition exhausts collector threads and causes backpressure"
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_traffic_bursts",
+            "id": "incident.fix",
             "stage": "incident",
             "dimension": "scalability",
             "weight": 3,
-            "goal": "Decouple collector availability from downstream database ingestion speed using persistent queuing and fast asynchronous ACK response.",
-            "opener": "A push notification campaign triggered a 10x traffic surge that overwhelmed our collectors. How do we design the ingestion layer to tolerate sudden bursts without dropping events?",
+            "required": true,
+            "goal": "Resolve hot partition backpressure by rethinking the Kafka routing strategy.",
+            "opener": "During our global flash sale, 60% of tracking requests are timing out at the Collector API. Kafka cluster CPU is mostly fine, but the Collector's threads are maxed out. What's causing this bottleneck, and how do we resolve it?",
             "evidence": {
-              "strong": "Decouples collectors from synchronous downstream operations by writing directly to a partitioned buffer (e.g. Kafka/Kinesis), returning HTTP 202/200 instantly, and scaling stateless collector pods ahead of time or via aggressive target-tracking metrics.",
-              "adequate": "Proposes adding a queue between collectors and storage, but still does synchronous validation or database checks during the request lifecycle.",
-              "weak": "Suggests increasing database instance size or relying solely on default CPU autoscaling for collector pods."
+              "strong": "Identifies that a single hot partition in Kafka is causing write delays. Explains that the Collector threads are blocked waiting for network acks, leading to thread pool exhaustion and systemic 504s (backpressure). Fixes it by switching the Kafka partition key from `user_id` to a random UUID or round-robin for raw ingestion, perfectly distributing the load. States the trade-off",
+              "adequate": "Identifies the hot partition and suggests adding more Kafka partitions or scaling up the hot Kafka broker.",
+              "weak": "Suggests autoscaling the Collector API to 1000 instances to handle the threads."
             },
-            "misconceptions": [
-              {
-                "id": "autoscaling_is_instant",
-                "pattern": "Autoscaling instances will seamlessly absorb instant traffic spikes",
-                "challenge": "If pod/VM warm-up takes 2-3 minutes, what happens to incoming events during the first 120 seconds of a flash spike?"
-              }
-            ],
             "probes": [
-              "What is the bare minimum work the collector must perform before sending 200 OK to the SDK?",
-              "If the message queue becomes full, how should backpressure be communicated to the client?"
+              "If we switch to round-robin partitioning, how do we guarantee that a 'login' event is processed before an 'add_to_cart' event for the same user?"
             ],
             "hints": [
-              "The collector shouldn't wait for database writes to complete before acknowledging the request.",
-              "Consider persistent append-only logs for fast write latency."
+              "Why would only one Kafka node be maxed out while the rest are idle?",
+              "If the Collector uses synchronous waits for Kafka acknowledgments, what happens to its connection pool when one partition slows down?"
             ],
-            "referenceFix": "Make ingestion collectors completely stateless. Collectors perform lightweight syntax validation, write raw payloads directly to a distributed event log (e.g., Apache Kafka / AWS Kinesis), and return 202 Accepted within milliseconds. Scale streaming consumers independently to consume off the queue buffer.",
-            "required": true
+            "referenceFix": "Change the Collector's Kafka producer to use round-robin partitioning instead of `user_id`, decoupling raw ingestion throughput from strict ordering. Configure a strict timeout on the producer to drop events or fail fast rather than exhaust threads.",
+            "misconceptions": [
+              {
+                "id": "scale.collector_only",
+                "pattern": "Assume simply adding more Collector instances will fix the 504s.",
+                "challenge": "If the underlying Kafka partition can only accept 10,000 writes per second, what happens when 50 new Collectors try to write to it simultaneously?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",

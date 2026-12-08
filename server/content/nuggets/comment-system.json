@@ -1,0 +1,542 @@
+{
+  "schemaVersion": 2,
+  "promptId": "comment-system",
+  "inputsFingerprint": "86d835531220f4b958754595d74619cef9290aa05db1c7f3b8c0a7b5114c3295",
+  "design": {
+    "summary": "This architecture separates the comment read and write paths. Writes are queued and processed asynchronously to handle sudden traffic spikes, while reads are served from a fast cache, falling back to the main database when necessary.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "n-client-web",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "client",
+            "label": "Web App"
+          }
+        },
+        {
+          "id": "n-client-mob",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "mobile",
+            "label": "Mobile App"
+          }
+        },
+        {
+          "id": "n-gateway",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "n-read-svc",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "service",
+            "label": "Read Service"
+          }
+        },
+        {
+          "id": "n-write-svc",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "service",
+            "label": "Write Service"
+          }
+        },
+        {
+          "id": "n-cache",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "cache",
+            "label": "Comment Cache"
+          }
+        },
+        {
+          "id": "n-queue",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "queue",
+            "label": "Write Queue"
+          }
+        },
+        {
+          "id": "n-user-svc",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "service",
+            "label": "User Service"
+          }
+        },
+        {
+          "id": "n-worker",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "worker",
+            "label": "Comment Worker"
+          }
+        },
+        {
+          "id": "n-user-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 40
+          },
+          "data": {
+            "kind": "database",
+            "label": "User DB"
+          }
+        },
+        {
+          "id": "n-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "database",
+            "label": "Comment DB"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e-web-gw",
+          "source": "n-client-web",
+          "target": "n-gateway",
+          "label": "requests"
+        },
+        {
+          "id": "e-mob-gw",
+          "source": "n-client-mob",
+          "target": "n-gateway",
+          "label": "requests"
+        },
+        {
+          "id": "e-gw-read",
+          "source": "n-gateway",
+          "target": "n-read-svc",
+          "label": "reads"
+        },
+        {
+          "id": "e-gw-write",
+          "source": "n-gateway",
+          "target": "n-write-svc",
+          "label": "writes"
+        },
+        {
+          "id": "e-read-cache",
+          "source": "n-read-svc",
+          "target": "n-cache",
+          "label": "get"
+        },
+        {
+          "id": "e-read-db",
+          "source": "n-read-svc",
+          "target": "n-db",
+          "label": "query"
+        },
+        {
+          "id": "e-read-user",
+          "source": "n-read-svc",
+          "target": "n-user-svc",
+          "label": "enrich"
+        },
+        {
+          "id": "e-write-q",
+          "source": "n-write-svc",
+          "target": "n-queue",
+          "label": "events",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-q-worker",
+          "source": "n-queue",
+          "target": "n-worker",
+          "label": "poll",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-worker-db",
+          "source": "n-worker",
+          "target": "n-db",
+          "label": "insert"
+        },
+        {
+          "id": "e-worker-cache",
+          "source": "n-worker",
+          "target": "n-cache",
+          "label": "update"
+        },
+        {
+          "id": "e-user-db",
+          "source": "n-user-svc",
+          "target": "n-user-db",
+          "label": "query"
+        }
+      ]
+    }
+  },
+  "nuggets": [
+    {
+      "id": "comment-system/missing-pagination",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Read Service OOM",
+      "minutes": 2,
+      "scenario": {
+        "symptoms": "Read Service memory usage spikes and instances repeatedly crash with OOM errors. Comment DB network outbound traffic is saturated. This only happens when users open posts that have over 50,000 comments.",
+        "interviewerSetup": "The Read Service is fetching all comments for a post in a single database query. For viral posts, this loads tens of thousands of records into memory at once, crashing the service."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-read-svc",
+          "n-db"
+        ],
+        "edgeIds": [
+          "e-read-db"
+        ],
+        "headline": "Read Service crashes on viral posts"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 1,
+            "required": true,
+            "goal": "Limit the amount of data fetched and returned in a single request.",
+            "opener": "Read Service instances are crashing with OOMs, and the DB network is saturated when loading viral posts. What's breaking and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that fetching all comments at once causes the OOM. Proposes cursor-based pagination to fetch comments in small chunks (e.g., 50 at a time).",
+              "adequate": "Suggests offset-based pagination (LIMIT/OFFSET) to reduce the payload size.",
+              "weak": "Suggests increasing the memory of the Read Service or scaling up the database."
+            },
+            "probes": [
+              "How does offset-based pagination perform as the offset gets very large?",
+              "What happens to the UX if new comments are added while the user is paginating?"
+            ],
+            "hints": [
+              "Look at the symptom: it only happens on posts with >50k comments.",
+              "How much data is the Read Service pulling from the DB in a single network call?"
+            ],
+            "referenceFix": "Implement cursor-based pagination on the Read Service and Comment DB. The client requests a limited number of comments (e.g., 50) and receives a cursor to fetch the next page.",
+            "misconceptions": [
+              {
+                "id": "scale.memory",
+                "pattern": "Increase the RAM on the Read Service instances.",
+                "challenge": "If a post eventually gets 1 million comments, will increasing RAM permanently solve the issue?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "comment-system/cache-oom",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Cache Memory Full",
+      "minutes": 2,
+      "scenario": {
+        "symptoms": "Comment Cache memory utilization has reached 100%. The cache is rejecting new writes with OOM command errors. Read latency has increased because requests for new comments are falling back to the database.",
+        "interviewerSetup": "Comments are being cached indefinitely without a TTL or an eviction policy. The cache eventually fills up and stops accepting new data."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-cache"
+        ],
+        "edgeIds": [],
+        "headline": "Comment Cache is out of memory"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Ensure the cache can continue to store new, relevant data when full.",
+            "opener": "The Comment Cache is at 100% memory and rejecting new writes, causing a spike in DB reads. What went wrong and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies missing TTLs and eviction policies. Proposes setting a reasonable TTL for cached comments and configuring an LRU (Least Recently Used) eviction policy.",
+              "adequate": "Suggests adding an eviction policy like LRU so old data is automatically removed.",
+              "weak": "Suggests provisioning a larger cache cluster without changing how data is stored."
+            },
+            "probes": [
+              "Which eviction policy would work best for social media comments?",
+              "How long should we keep comments in the cache?"
+            ],
+            "hints": [
+              "Why is the cache keeping data forever?",
+              "What should the cache do when it runs out of memory but needs to store a new comment?"
+            ],
+            "referenceFix": "Configure the Comment Cache with an LRU eviction policy, and set a TTL on comment cache keys so stale data expires automatically.",
+            "misconceptions": [
+              {
+                "id": "cache.scale",
+                "pattern": "Scale up the cache cluster to have more memory.",
+                "challenge": "If we keep storing comments forever, won't we eventually fill up any size cluster?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "comment-system/cache-stampede",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Database CPU Spike",
+      "minutes": 4,
+      "scenario": {
+        "symptoms": "When a celebrity makes a new post, the Comment DB CPU instantly spikes to 100%. Read Service latency jumps to 5 seconds, and many requests time out. The cache hit rate drops momentarily.",
+        "interviewerSetup": "A cache stampede (thundering herd). The new post has no cached comments yet. Thousands of concurrent read requests miss the cache and hit the DB simultaneously for the same post."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-read-svc",
+          "n-cache",
+          "n-db"
+        ],
+        "edgeIds": [
+          "e-read-cache",
+          "e-read-db"
+        ],
+        "headline": "DB CPU spikes on celebrity posts"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 2,
+            "required": true,
+            "goal": "Prevent concurrent cache misses from overwhelming the database.",
+            "opener": "When a celebrity posts, the DB CPU spikes to 100% and reads time out. The cache hit rate drops right when the post goes live. What's happening and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies a cache stampede. Proposes request coalescing (singleflight) in the Read Service so only one request queries the DB while others wait, or probabilistic early expiration.",
+              "adequate": "Identifies the thundering herd and suggests pre-warming the cache when a celebrity posts.",
+              "weak": "Suggests adding more read replicas to the database."
+            },
+            "probes": [
+              "If we use request coalescing, what happens if the single DB query fails?",
+              "How does cache warming work if the celebrity posts unexpectedly?"
+            ],
+            "hints": [
+              "What happens when 10,000 users open a new post at the exact same time and the cache is empty?",
+              "How can the Read Service coordinate those 10,000 identical requests so the DB only sees one?"
+            ],
+            "referenceFix": "Implement request coalescing (singleflight) in the Read Service. When multiple requests ask for the same post's comments, only one queries the DB; the rest wait and share the result.",
+            "misconceptions": [
+              {
+                "id": "db.replicas",
+                "pattern": "Add more DB read replicas to handle the load.",
+                "challenge": "Thousands of requests are asking for the exact same data at the exact same millisecond. Is scaling the DB the most efficient way to handle identical queries?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "comment-system/queue-backlog",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Delayed Comments",
+      "minutes": 4,
+      "scenario": {
+        "symptoms": "During peak hours, users complain their comments take up to 5 minutes to appear. The Write Queue depth is over 500,000. Comment Worker CPU is only at 20%, but Comment DB write latency is 50ms per insert.",
+        "interviewerSetup": "Workers are processing messages one by one synchronously. The DB round-trip time limits throughput, causing a backlog despite low CPU utilization on the workers."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-queue",
+          "n-worker",
+          "n-db"
+        ],
+        "edgeIds": [
+          "e-q-worker",
+          "e-worker-db"
+        ],
+        "headline": "Comments take minutes to appear"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Increase worker throughput to drain the queue faster than the ingestion rate.",
+            "opener": "Comments are taking 5 minutes to appear. The queue is backed up, but worker CPU is low and DB inserts take 50ms each. What's the bottleneck and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that workers are I/O bound by the DB round-trip. Proposes batching inserts (e.g., 100 comments per DB query) or increasing worker concurrency (more threads/async I/O) to improve throughput.",
+              "adequate": "Suggests scaling out the workers by adding more instances.",
+              "weak": "Suggests upgrading the database to make the 50ms inserts faster."
+            },
+            "probes": [
+              "What is the trade-off of batching messages before writing to the DB?",
+              "If we increase worker threads drastically, what limit might we hit on the database side?"
+            ],
+            "hints": [
+              "If a worker waits 50ms for the DB, how many messages can one thread process in a second?",
+              "How can we send more data to the DB in a single network round-trip?"
+            ],
+            "referenceFix": "Update the Comment Worker to pull messages in batches and perform bulk inserts into the Comment DB, significantly increasing throughput and reducing the impact of network latency.",
+            "misconceptions": [
+              {
+                "id": "worker.scale",
+                "pattern": "Just add more worker instances.",
+                "challenge": "If CPU is only at 20%, are we fully utilizing the instances we already have? What's a more cost-effective way?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "comment-system/hot-partition",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Database Throttling on Viral Post",
+      "minutes": 5,
+      "scenario": {
+        "symptoms": "A viral video gets 10,000 comments per second. The Comment DB shows severe write throttling and high latency, but only for this specific video. Overall DB CPU and disk I/O are below 15%.",
+        "interviewerSetup": "The DB uses `post_id` as the partition key. All 10k writes/sec for the viral post hit a single DB partition/node, exceeding its physical limits."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-worker",
+          "n-db"
+        ],
+        "edgeIds": [
+          "e-worker-db"
+        ],
+        "headline": "Write throttling on a single viral post"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 3,
+            "required": true,
+            "goal": "Distribute the write load for a single post across multiple database nodes.",
+            "opener": "A viral video is causing severe write throttling on the Comment DB, even though overall DB utilization is under 15%. What's failing and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies a hot partition because all comments for one post share a partition key. Proposes write sharding by appending a random suffix (e.g., `post_id#1` to `post_id#N`) and explains the trade-off: reads must now scatter-gather across N partitions.",
+              "adequate": "Identifies the hot partition and suggests using a different partition key, like comment_id.",
+              "weak": "Suggests upgrading the database instance size or adding a write cache."
+            },
+            "probes": [
+              "If we append a random number to the post_id for writes, how does the Read Service fetch the comments?",
+              "How do we sort comments chronologically if they are split across multiple partitions?"
+            ],
+            "hints": [
+              "How does a distributed database decide where to store a row?",
+              "If all comments for a post go to the exact same node, what happens when that node reaches its hardware limit?"
+            ],
+            "referenceFix": "Implement write sharding by suffixing the partition key (`post_id#shardId`, 1 to N). The Read Service performs a scatter-gather query across all N shards and merges the results in memory to maintain order.",
+            "misconceptions": [
+              {
+                "id": "key.comment_id",
+                "pattern": "Change the partition key to comment_id so writes are distributed.",
+                "challenge": "If the partition key is comment_id, how do we efficiently query all comments for a specific post?"
+              },
+              {
+                "id": "db.scale_up",
+                "pattern": "Upgrade the DB to a larger instance.",
+                "challenge": "In a distributed database, a single partition lives on one node. Will a slightly larger node handle 10,000 writes/sec indefinitely?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    }
+  ]
+}

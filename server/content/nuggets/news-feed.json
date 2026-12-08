@@ -1,137 +1,564 @@
 {
+  "schemaVersion": 2,
   "promptId": "news-feed",
+  "packVersion": "pack-f66d1428",
+  "inputsFingerprint": "db997e554575f6eb1edbca00df56e5ee2ed80bdb16d713a9be74541aaf6ed604",
+  "design": {
+    "summary": "This architecture serves a high-scale real-time news feed. The write path accepts posts, saves them to a database, and uses workers to asynchronously fan out post IDs to followers' feed caches. The read path retrieves these candidate IDs, hydrates the full post content from a post cache, ranks them, and serves the final personalized feed to the client.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-mobile",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {
+            "kind": "client",
+            "label": "Mobile App"
+          }
+        },
+        {
+          "id": "gw-api",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 300
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "svc-post",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "service",
+            "label": "Post Service"
+          }
+        },
+        {
+          "id": "svc-feed",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 430
+          },
+          "data": {
+            "kind": "service",
+            "label": "Feed Service"
+          }
+        },
+        {
+          "id": "db-post",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "database",
+            "label": "Post DB"
+          }
+        },
+        {
+          "id": "q-fanout",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "queue",
+            "label": "Fan-out Queue"
+          }
+        },
+        {
+          "id": "c-post",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "distributed-cache",
+            "label": "Post Cache"
+          }
+        },
+        {
+          "id": "svc-ranking",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 430
+          },
+          "data": {
+            "kind": "service",
+            "label": "Ranking Service"
+          }
+        },
+        {
+          "id": "w-fanout",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "worker",
+            "label": "Fan-out Workers"
+          }
+        },
+        {
+          "id": "svc-graph",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 560
+          },
+          "data": {
+            "kind": "service",
+            "label": "Graph Service"
+          }
+        },
+        {
+          "id": "c-feed",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "distributed-cache",
+            "label": "Feed Cache"
+          }
+        },
+        {
+          "id": "db-graph",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 560
+          },
+          "data": {
+            "kind": "graph-db",
+            "label": "Graph DB"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "c-mobile",
+          "target": "gw-api",
+          "label": "HTTPS"
+        },
+        {
+          "id": "e2",
+          "source": "gw-api",
+          "target": "svc-post",
+          "label": "write post"
+        },
+        {
+          "id": "e3",
+          "source": "gw-api",
+          "target": "svc-feed",
+          "label": "read feed"
+        },
+        {
+          "id": "e4",
+          "source": "svc-post",
+          "target": "db-post",
+          "label": "save post"
+        },
+        {
+          "id": "e5",
+          "source": "svc-post",
+          "target": "c-post",
+          "label": "cache post"
+        },
+        {
+          "id": "e6",
+          "source": "svc-post",
+          "target": "q-fanout",
+          "label": "fanout event",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e7",
+          "source": "q-fanout",
+          "target": "w-fanout",
+          "label": "consume",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e8",
+          "source": "w-fanout",
+          "target": "svc-graph",
+          "label": "get followers"
+        },
+        {
+          "id": "e9",
+          "source": "svc-graph",
+          "target": "db-graph",
+          "label": "query"
+        },
+        {
+          "id": "e10",
+          "source": "w-fanout",
+          "target": "c-feed",
+          "label": "update feeds"
+        },
+        {
+          "id": "e11",
+          "source": "svc-feed",
+          "target": "c-feed",
+          "label": "get candidates"
+        },
+        {
+          "id": "e12",
+          "source": "svc-feed",
+          "target": "c-post",
+          "label": "hydrate posts"
+        },
+        {
+          "id": "e13",
+          "source": "svc-feed",
+          "target": "svc-ranking",
+          "label": "rank feed"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "news-feed/celebrity-fanout-storm",
-      "title": "Celebrity post stalls fan-out workers",
+      "id": "news-feed/offset-pagination-duplicates",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Feed scroll duplicates posts",
+      "minutes": 3,
+      "parentAgendaItemId": "deep.pagination",
+      "scenario": {
+        "symptoms": "Customer support reported a 30% increase in users complaining about seeing the same posts repeatedly while scrolling down their feed. Analytics confirm engagement drops significantly after page 2. P99 API latency is stable at 120ms.",
+        "interviewerSetup": "The Feed Service uses standard OFFSET/LIMIT pagination. Because new posts are constantly arriving and being inserted at the top of the feed, the underlying data shifts. An offset of 20 will resend items that were pushed down during the delay between page requests."
+      },
+      "incident": {
+        "nodeIds": [
+          "svc-feed"
+        ],
+        "edgeIds": [
+          "e3"
+        ],
+        "headline": "Offset pagination shifts as new posts arrive"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "requirements",
+            "weight": 1,
+            "required": true,
+            "goal": "Implement cursor-based pagination to prevent duplicate items when the dataset shifts.",
+            "opener": "We're getting a lot of tickets about duplicate posts showing up as users scroll. The feed service latency looks fine. Take a look at the highlighted parts—what's causing these duplicates and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies offset pagination as the root cause. Proposes using a cursor, such as the ID or timestamp of the last post fetched, so the database query can return items older than the cursor without shifting.",
+              "adequate": "Recognizes that new posts shift the pages and suggests a client-provided timestamp, though misses the robustness of an opaque cursor.",
+              "weak": "Blames the ranking service or caching layers without understanding offset shifts. Suggests client-side deduplication as the primary fix."
+            },
+            "probes": [
+              "What happens to the database query performance when a user scrolls deeply and the offset reaches 10,000?"
+            ],
+            "hints": [
+              "Think about how pagination works when new data is constantly added at the top of the timeline.",
+              "If we fetch page 1 (items 1-20), and 5 new posts arrive before we fetch page 2, what items will be returned at offset 20?"
+            ],
+            "referenceFix": "Replace OFFSET/LIMIT with cursor-based pagination, using the ID of the last fetched post to anchor the next query.",
+            "misconceptions": [
+              {
+                "id": "client.dedupe",
+                "pattern": "The client app should just track seen post IDs and filter out duplicates locally.",
+                "challenge": "That hides the symptom, but if the entire next page returned from the server consists of duplicates, the user just sees an empty screen. How do we prevent sending them in the first place?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "news-feed/feed-cache-oom",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Redis OOMs on rich media previews",
       "minutes": 4,
-      "parentAgendaItemId": "deep.fanout",
-      "scenario": {
-        "symptoms": "Posting for a user with 80M followers timed out after 30 s. Fan-out worker queue depth hit 2M jobs and normal users’ feeds lagged 45 minutes behind.",
-        "interviewerSetup": "The design fan-outs on write synchronously before acknowledging the post API. Celebrity accounts use the same push path as everyone else."
-      },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-api", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "api-gateway", "label": "Post API" } },
-          { "id": "n-fanout", "type": "systemNode", "position": { "x": 260, "y": 120 }, "data": { "kind": "worker", "label": "Fan-out workers" } },
-          { "id": "n-q", "type": "systemNode", "position": { "x": 480, "y": 120 }, "data": { "kind": "queue", "label": "Fan-out queue" } },
-          { "id": "n-cache", "type": "systemNode", "position": { "x": 700, "y": 120 }, "data": { "kind": "cache", "label": "Feed caches" } }
-        ],
-        "edges": [
-          { "id": "e1", "source": "n-api", "target": "n-fanout", "label": "Sync fan-out" },
-          { "id": "e2", "source": "n-fanout", "target": "n-q", "label": "80M jobs" },
-          { "id": "e3", "source": "n-fanout", "target": "n-cache", "label": "Write timelines" }
-        ]
-      },
-      "incident": { "nodeIds": ["n-fanout", "n-q"], "edgeIds": ["e1", "e2"], "headline": "Synchronous fan-out for a celebrity post floods the worker queue" },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "scalability", "weight": 3, "required": true,
-          "goal": "Distribute posts without blocking writers or starving normal users.",
-          "opener": "One celebrity post backed up feeds for everyone—what fan-out strategy would you use instead?",
-          "evidence": {
-            "strong": "Hybrid fan-out: push for normal accounts, pull/merge at read for celebrities, async queue with priority tiers.",
-            "adequate": "Async queue for all fan-out but still attempts full push for celebrities.",
-            "weak": "Synchronous push to all followers before POST returns 200."
-          },
-          "misconceptions": [{ "id": "fanout.sync_ok", "pattern": "Waiting to finish fan-out before responding to the poster.", "challenge": "At one millisecond per follower, how long is the HTTP request for 80M followers?" }],
-          "probes": ["How does a follower’s read path fetch a celebrity post that was not pushed?", "Where do you store the list of high-follower accounts?"],
-          "hints": ["Fan-out on write vs read is a classic tradeoff.", "Celebrities are a tiny fraction of users but most of the fan-out cost."],
-          "referenceFix": "Acknowledge posts immediately, async fan-out for normal users, treat mega-influencers as pull-at-read merged with cached timelines, and isolate celebrity jobs into a low-priority queue shard."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "news-feed/deleted-post-ghost",
-      "title": "Deleted posts still appear in feeds",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.deletion",
-      "scenario": {
-        "symptoms": "Moderation removed a harmful post, but millions of precomputed feeds still show it 12 hours later. Mobile pull-to-refresh intermittently surfaces the deleted content from edge cache.",
-        "interviewerSetup": "Feed caches store denormalized post bodies. Deletes update the post service DB but do not invalidate fan-out copies or CDN keys."
-      },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-mod", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "service", "label": "Moderation service" } },
-          { "id": "n-post", "type": "systemNode", "position": { "x": 260, "y": 120 }, "data": { "kind": "database", "label": "Post store" } },
-          { "id": "n-feed", "type": "systemNode", "position": { "x": 480, "y": 120 }, "data": { "kind": "cache", "label": "Materialized feeds" } },
-          { "id": "n-cdn", "type": "systemNode", "position": { "x": 700, "y": 120 }, "data": { "kind": "cdn", "label": "CDN edge" } }
-        ],
-        "edges": [
-          { "id": "e1", "source": "n-mod", "target": "n-post", "label": "Soft delete flag" },
-          { "id": "e2", "source": "n-post", "target": "n-feed", "label": "No invalidation" },
-          { "id": "e3", "source": "n-feed", "target": "n-cdn", "label": "Stale bodies" }
-        ]
-      },
-      "incident": { "nodeIds": ["n-feed", "n-cdn"], "edgeIds": ["e2", "e3"], "headline": "Tombstone delete never reaches precomputed feed caches" },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "data", "weight": 3, "required": true,
-          "goal": "Propagate deletes/takedowns to all feed materializations quickly.",
-          "opener": "Moderation deleted a post but feeds still show it—how do you fix deletion in this architecture?",
-          "evidence": {
-            "strong": "Store post IDs in feeds with hydration, broadcast delete events to trim IDs, purge CDN keys, and filter tombstones on read path.",
-            "adequate": "TTL-based expiry without targeted invalidation.",
-            "weak": "Only deletes row in post DB assuming feeds self-heal."
-          },
-          "misconceptions": [{ "id": "delete.db_only", "pattern": "Believing deleting the canonical row instantly hides content everywhere.", "challenge": "Where else was the full post body copied?" }],
-          "probes": ["How do you remove one post ID from millions of feed caches?", "What happens if invalidation events are delayed?"],
-          "hints": ["Reference feeds by ID to limit blast radius.", "Event bus fan-out can carry delete/tombstone messages."],
-          "referenceFix": "Emit delete events, strip post IDs from feed caches asynchronously, purge hydration/CDN entries, and enforce tombstone filtering on every read until propagation completes."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "news-feed/feed-cache-hydration-miss",
-      "title": "Feed cache stores full posts and OOMs",
-      "minutes": 3,
       "parentAgendaItemId": "deep.cache",
       "scenario": {
-        "symptoms": "Redis memory usage climbed 3x after enabling rich media previews in feeds. Editing one viral post required scanning millions of feed keys to patch embedded JSON blobs.",
-        "interviewerSetup": "Each follower feed cache entry stores the entire post object. Post edits fan out to every copy."
+        "symptoms": "Redis memory usage on the feed cache cluster spiked 300% following the launch of rich media previews. Editing a highly liked post now causes fan-out worker CPU to peg at 100% for up to 15 minutes.",
+        "interviewerSetup": "Fan-out workers are denormalizing the entire post JSON payload into every follower's feed cache list. The cache is bloated, and editing a post requires patching millions of feed copies."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-read", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "app-server", "label": "Feed read API" } },
-          { "id": "n-feed-cache", "type": "systemNode", "position": { "x": 280, "y": 120 }, "data": { "kind": "cache", "label": "Feed timeline cache" } },
-          { "id": "n-post-cache", "type": "systemNode", "position": { "x": 520, "y": 120 }, "data": { "kind": "cache", "label": "Post content cache" } },
-          { "id": "n-db", "type": "systemNode", "position": { "x": 760, "y": 120 }, "data": { "kind": "database", "label": "Post DB" } }
+      "incident": {
+        "nodeIds": [
+          "w-fanout",
+          "c-feed"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-read", "target": "n-feed-cache", "label": "Full JSON posts" },
-          { "id": "e2", "source": "n-read", "target": "n-post-cache", "label": "Unused" },
-          { "id": "e3", "source": "n-post-cache", "target": "n-db", "label": "Hydrate" }
-        ]
+        "edgeIds": [
+          "e10"
+        ],
+        "headline": "Denormalizing full post objects exhausts feed cache memory"
       },
-      "incident": { "nodeIds": ["n-feed-cache"], "edgeIds": ["e1"], "headline": "Denormalized post bodies in every feed explode memory and edit cost" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "data", "weight": 3, "required": true,
-          "goal": "Keep feed caches small and make post updates cheap.",
-          "opener": "Redis ran out of memory after rich media—what should each user’s feed cache actually store?",
-          "evidence": {
-            "strong": "Caches ordered post IDs only, hydrates from post cache/DB, handles missing posts gracefully, and localizes edits to post cache.",
-            "adequate": "Stores IDs but still embeds large media metadata in feed entries.",
-            "weak": "Stores full post JSON per follower feed."
-          },
-          "misconceptions": [{ "id": "cache.full_post", "pattern": "Duplicating full post bodies into every follower feed.", "challenge": "How do you update or delete one field on a post copied millions of times?" }],
-          "probes": ["Walk me through read path latency with ID-only feeds.", "How do you batch-hydrate 50 post IDs per request?"],
-          "hints": ["Separate timeline structure from content payload.", "MGET on a post cache is cheaper than giant feed values."],
-          "referenceFix": "Store post IDs (and rank metadata) in feed caches, hydrate via post cache with batch fetch, and invalidate only post cache keys on edit/delete."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Change the cache schema to store only post IDs and hydrate them on read.",
+            "opener": "We launched rich media previews and immediately hit critical memory alerts on our Feed Cache. Plus, workers are choking whenever someone edits a viral post. What's clogging up the system here?",
+            "evidence": {
+              "strong": "Explains that storing full post bodies in the feed cache is memory-intensive and scales poorly on updates. Proposes storing only post IDs in the feed cache, followed by a bulk hydration step from the post cache on the read path. Explicitly names the memory vs. latency trade-off.",
+              "adequate": "Realizes full posts are cached and suggests storing IDs instead, but misses the batch hydration step or does not articulate the latency impact.",
+              "weak": "Suggests increasing Redis memory limits or adding more shards without addressing the underlying data model."
+            },
+            "probes": [
+              "If we only store IDs in the feed cache, how does that impact the Feed Service read latency?"
+            ],
+            "hints": [
+              "Why would editing a single post affect millions of keys in the feed cache?",
+              "Do we actually need the full JSON payload stored in the feed cache, or is there a smaller reference we could store instead?"
+            ],
+            "referenceFix": "Store only post IDs in the Feed Cache. During read, the Feed Service should fetch the IDs and then perform a batch hydration from the Post Cache.",
+            "misconceptions": [
+              {
+                "id": "cache.scale_up",
+                "pattern": "We should increase Redis memory limits or horizontally scale the shards.",
+                "challenge": "That buys us a little time, but what happens to our bill when we add video content? And why does editing one post still require millions of worker updates?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
+    },
+    {
+      "id": "news-feed/deleted-posts-visible",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Deleted posts remain in feeds",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.deletion",
+      "scenario": {
+        "symptoms": "A critical moderation takedown removed a harmful post from the database, but our edge telemetry shows it was served to 2.4 million users over the next 6 hours.",
+        "interviewerSetup": "The post was deleted from the primary DB, but remains cached in the Post Cache. Even when purged from the Post Cache, its ID still exists in millions of user Feed Caches, causing the Feed Service to blindly serve it."
+      },
+      "incident": {
+        "nodeIds": [
+          "svc-post",
+          "c-post",
+          "svc-feed"
+        ],
+        "edgeIds": [
+          "e5",
+          "e12"
+        ],
+        "headline": "Missing cache invalidation leaves deleted content accessible"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 2,
+            "required": true,
+            "goal": "Invalidate the post cache on deletion and handle hydration failures on the read path.",
+            "opener": "Moderation deleted a severe policy-violating post from the primary DB, but it's still actively rendering in millions of user feeds. Why is this zombie post still visible, and how can we reliably bury it?",
+            "evidence": {
+              "strong": "States that the deletion must invalidate the Post Cache. Crucially, notes that we should not attempt to fan-out delete the ID from millions of Feed Caches. Instead, the Feed Service should silently filter out any post IDs that fail hydration, removing them from feeds instantly upon read.",
+              "adequate": "Suggests deleting it from the Post Cache to ensure it cannot be hydrated. Might unnecessarily propose a costly fan-out delete to all Feed Caches.",
+              "weak": "Suggests running a batch job to scrub the database, completely missing that the data is being served from cache."
+            },
+            "probes": [
+              "If the post ID remains in the feed cache indefinitely, how does the Feed Service handle the missing data?"
+            ],
+            "hints": [
+              "The database is updated, but where else is the post content stored?",
+              "If a post ID is in the feed cache, but the actual post is missing from the post cache during hydration, what should the feed service do?"
+            ],
+            "referenceFix": "Upon deletion, immediately purge the item from the Post Cache. Update the Feed Service read path to drop any post IDs that result in a cache miss during hydration.",
+            "misconceptions": [
+              {
+                "id": "cache.fanout_delete",
+                "pattern": "We should queue fan-out jobs to delete the post ID from every follower's feed cache.",
+                "challenge": "For an account with 50M followers, a fan-out delete will take a long time. How do we prevent those users from seeing the post while we wait for the queue to drain?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "news-feed/feed-ranking-timeout",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Feed Service OOMs during ranking",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.ranking",
+      "scenario": {
+        "symptoms": "During the evening peak, the Feed Service crashed repeatedly with OOMKill events. P99 feed response times degraded to 9 seconds. Network I/O between the Feed Service and Ranking Service saturated the gigabit link.",
+        "interviewerSetup": "The Feed Service is fetching a user's entire history of unread post IDs from the Feed Cache, hydrating all of them, and sending an unbounded list of posts to the Ranking Service for scoring."
+      },
+      "incident": {
+        "nodeIds": [
+          "svc-feed",
+          "svc-ranking"
+        ],
+        "edgeIds": [
+          "e13"
+        ],
+        "headline": "Unbounded candidate sets exhaust memory and network bandwidth"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "tradeoffs",
+            "weight": 2,
+            "required": true,
+            "goal": "Introduce a truncation boundary on the candidate list before ranking.",
+            "opener": "Our Feed Service is continually running out of memory during peak hours, and latency is terrible. The bottleneck points toward the ranking interaction. What's overwhelming the service, and how do we stabilize it?",
+            "evidence": {
+              "strong": "Identifies that fetching and ranking an unbounded list of candidates is unscalable. Proposes fetching a bounded candidate set (e.g., top 500 recent posts) from the Feed Cache, ranking only those, and returning the top page. Explicitly discusses the tradeoff between performance and missing older, potentially high-quality posts.",
+              "adequate": "Recognizes that too much data is sent to ranking and suggests limiting the payload size, but lacks a structured approach to generating and truncating candidates.",
+              "weak": "Suggests caching the ranking results indefinitely or bypassing the ranking service entirely."
+            },
+            "probes": [
+              "If we limit the candidates to the 500 most recent posts, what edge cases do we introduce for users who haven't logged in for a month?"
+            ],
+            "hints": [
+              "Does the ranking service need to evaluate every single post a user has ever missed?",
+              "What happens to memory usage if a user follows 5000 people who each post 10 times a day?"
+            ],
+            "referenceFix": "Implement a truncation limit (e.g., maximum 500 candidates) when fetching from the Feed Cache to bound memory and CPU usage during hydration and ranking.",
+            "misconceptions": [
+              {
+                "id": "ranking.cache",
+                "pattern": "We should cache the ranked results so we don't have to rank as often.",
+                "challenge": "Users expect real-time updates when new posts arrive. How does caching the ranking output help when the input candidate list changes every few seconds?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "news-feed/celebrity-fanout-stampede",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Celebrity post stalls fan-out workers",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.fanout",
+      "scenario": {
+        "symptoms": "An athlete with 80M followers posted a video update. Within seconds, the fan-out queue depth reached 3 million jobs. Regular users experienced a 45-minute delay before their new posts appeared in their followers' feeds.",
+        "interviewerSetup": "The system uses strict push-based fan-out. A post by an 80M follower account queues 80M individual cache writes, entirely saturating the workers, causing a hot partition, and blocking normal posts."
+      },
+      "incident": {
+        "nodeIds": [
+          "q-fanout",
+          "w-fanout",
+          "c-feed"
+        ],
+        "edgeIds": [
+          "e7",
+          "e10"
+        ],
+        "headline": "Synchronous push fan-out fails for high-follower accounts"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 3,
+            "required": true,
+            "goal": "Design a hybrid fan-out model that stops pushing for massive accounts.",
+            "opener": "A massive celebrity just posted, and it completely jammed our fan-out queue. Nobody else's posts are reaching feeds right now. Look at the fan-out pipeline—why did this happen and how do we re-architect it to handle massive accounts?",
+            "evidence": {
+              "strong": "Identifies the hot user stampede caused by pure push fan-out. Proposes a hybrid architecture: push posts to feed caches for normal users, but skip push for VIPs (>100k followers). On read, the Feed Service pulls recent VIP posts and merges them with the user's pushed feed cache. Weighs the trade-off of slightly increased read latency against queue stability.",
+              "adequate": "Understands the worker bottleneck. May suggest isolating celebrity posts into a separate low-priority queue to protect normal traffic, but misses the more efficient pull-based merge approach.",
+              "weak": "Suggests automatically scaling up the worker pool to handle the 80M jobs or preventing celebrities from posting frequently."
+            },
+            "probes": [
+              "If we switch to pulling celebrity posts at read time, how does the Feed Service efficiently merge them into the ranked timeline?",
+              "How do we define the threshold for an account to be treated as a 'celebrity'?"
+            ],
+            "hints": [
+              "Is it absolutely necessary to write a post to 80 million separate feed caches the very second it's published?",
+              "What if we didn't push celebrity posts at all, but let followers pull them dynamically when they open the app?"
+            ],
+            "referenceFix": "Implement a hybrid fan-out model: push for normal accounts, pull for celebrities. The Feed Service merges the feed cache with a real-time pull of recent posts from followed celebrities at read time.",
+            "misconceptions": [
+              {
+                "id": "worker.scale",
+                "pattern": "We should auto-scale the fan-out workers based on queue depth.",
+                "challenge": "Scaling nodes takes minutes, but the queue spiked in seconds. Even if we had 100x workers, wouldn't we just bottleneck on the Feed Cache's write capacity?"
+              },
+              {
+                "id": "queue.priority",
+                "pattern": "Put celebrity posts in a slower, low-priority queue.",
+                "challenge": "That stops normal feeds from lagging, which is great. But the celebrity's followers won't see the post for hours. Is that an acceptable user experience?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
     }
   ]
 }

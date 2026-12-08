@@ -1,135 +1,546 @@
 {
+  "schemaVersion": 2,
   "promptId": "scd2-warehouse",
+  "packVersion": "pack-d4fe5f66",
+  "inputsFingerprint": "6575d8468e4358d0bc5d7d56924946f63a07ac240040a473e6461948748ed7fd",
+  "design": {
+    "summary": "This architecture ingests raw customer data from CRM and Billing systems via Airbyte into an S3 Raw Lake. Airflow orchestrates dbt models that stage, deduplicate, and hash the data to detect changes. The final dbt merge model applies these changes to a Customer Dimension table configured for SCD Type 2, ensuring historical accuracy for downstream Metabase dashboards.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-crm",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "third-party-client",
+            "label": "CRM Source"
+          }
+        },
+        {
+          "id": "c-billing",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "third-party-client",
+            "label": "Billing Source"
+          }
+        },
+        {
+          "id": "n-airbyte",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-airbyte",
+            "label": "Airbyte Ingestion"
+          }
+        },
+        {
+          "id": "n-s3-raw",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-s3",
+            "label": "Raw Lake"
+          }
+        },
+        {
+          "id": "n-airflow",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-airflow",
+            "label": "Airflow"
+          }
+        },
+        {
+          "id": "n-dbt-staging",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-dbt",
+            "label": "dbt Staging"
+          }
+        },
+        {
+          "id": "n-dbt-hash",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-dbt",
+            "label": "dbt Hash Compare"
+          }
+        },
+        {
+          "id": "n-dbt-merge",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "t-dbt",
+            "label": "dbt Merge"
+          }
+        },
+        {
+          "id": "n-dim-customer",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "dimension-table",
+            "label": "Dim Customer SCD2"
+          }
+        },
+        {
+          "id": "n-fact-sales",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "fact-table",
+            "label": "Fact Sales"
+          }
+        },
+        {
+          "id": "n-metabase",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-metabase",
+            "label": "Metabase BI"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "c-crm",
+          "target": "n-airbyte",
+          "label": "Extract"
+        },
+        {
+          "id": "e2",
+          "source": "c-billing",
+          "target": "n-airbyte",
+          "label": "Extract"
+        },
+        {
+          "id": "e3",
+          "source": "n-airbyte",
+          "target": "n-s3-raw",
+          "label": "Raw JSON",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e4",
+          "source": "n-airflow",
+          "target": "n-airbyte",
+          "label": "Trigger",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e5",
+          "source": "n-airflow",
+          "target": "n-dbt-staging",
+          "label": "Trigger",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e6",
+          "source": "n-s3-raw",
+          "target": "n-dbt-staging",
+          "label": "Read Raw"
+        },
+        {
+          "id": "e7",
+          "source": "n-dbt-staging",
+          "target": "n-dbt-hash",
+          "label": "Cleaned Data"
+        },
+        {
+          "id": "e8",
+          "source": "n-dbt-hash",
+          "target": "n-dbt-merge",
+          "label": "Hashed Rows"
+        },
+        {
+          "id": "e9",
+          "source": "n-dbt-merge",
+          "target": "n-dim-customer",
+          "label": "MERGE SQL"
+        },
+        {
+          "id": "e10",
+          "source": "n-dim-customer",
+          "target": "n-metabase",
+          "label": "Query"
+        },
+        {
+          "id": "e11",
+          "source": "n-fact-sales",
+          "target": "n-metabase",
+          "label": "Query"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "scd2-warehouse/late-arrival-overlap",
-      "title": "Late CRM row creates overlapping SCD2 intervals",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.late_data",
-      "scenario": {
-        "symptoms": "Customer dimension queries for ‘as of March 15’ return two active addresses. A CRM correction effective February 10 arrived on March 20 and was inserted without closing the March 1 version.",
-        "interviewerSetup": "SCD2 loader appends new rows using load date instead of source effective date and skips interval repair for late records."
-      },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-crm", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "service", "label": "CRM extract" } },
-          { "id": "n-etl", "type": "systemNode", "position": { "x": 280, "y": 120 }, "data": { "kind": "worker", "label": "SCD2 loader" } },
-          { "id": "n-dim", "type": "systemNode", "position": { "x": 520, "y": 120 }, "data": { "kind": "warehouse", "label": "Customer dim" } },
-          { "id": "n-bi", "type": "systemNode", "position": { "x": 760, "y": 120 }, "data": { "kind": "dashboard", "label": "BI queries" } }
-        ],
-        "edges": [
-          { "id": "e1", "source": "n-crm", "target": "n-etl", "label": "Late correction" },
-          { "id": "e2", "source": "n-etl", "target": "n-dim", "label": "Insert w/o split" },
-          { "id": "e3", "source": "n-dim", "target": "n-bi", "label": "Overlapping rows" }
-        ]
-      },
-      "incident": { "nodeIds": ["n-etl", "n-dim"], "edgeIds": ["e2"], "headline": "Late-arriving change fails to split historical validity intervals" },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "data", "weight": 3, "required": true,
-          "goal": "Maintain non-overlapping SCD2 timelines when corrections arrive late.",
-          "opener": "Two active addresses exist for one point in time—how should the loader handle a late CRM correction?",
-          "evidence": {
-            "strong": "Use source effective timestamps, locate overlapping interval, close prior row valid_to, insert corrected row, ripple forward if needed.",
-            "adequate": "Insert new current row only, leaving history wrong.",
-            "weak": "Append row with load timestamp as valid_from."
-          },
-          "misconceptions": [{ "id": "late.load_time", "pattern": "Using pipeline run time as valid_from.", "challenge": "Change happened in February but loaded in March—what should valid_from be?" }],
-          "probes": ["How do you detect overlapping valid_from/valid_to?", "What happens to facts pointing at surrogate keys during splits?"],
-          "hints": ["SCD2 is interval arithmetic.", "Event time drives effective dates."],
-          "referenceFix": "Apply corrections by source effective date: close affected row at effective instant, insert new version, adjust subsequent intervals, and validate no overlaps via constraints."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "scd2-warehouse/spurious-versions",
+      "id": "scd2-warehouse/duplicate-scd2-versions",
+      "level": 1,
+      "difficulty": "easy",
       "title": "Daily load creates duplicate SCD2 versions",
       "minutes": 3,
       "parentAgendaItemId": "deep.change_detection",
       "scenario": {
-        "symptoms": "Customer dimension row count grew 40% month-over-month though business changes were flat. Nightly extracts re-insert identical rows because change detection compares all columns including volatile audit fields.",
-        "interviewerSetup": "Loader treats any column difference as a new version; source sends unchanged attributes plus updated_at metadata each day."
+        "symptoms": "Customer dimension row count grew 40% month-over-month though business changes were flat. Nightly extracts re-insert identical rows.",
+        "interviewerSetup": "The change detection logic in the hash component computes a hash over all columns, including volatile audit fields like the source system's updated_at timestamp. This makes every daily record look like a change."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-src", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "service", "label": "Source snapshot" } },
-          { "id": "n-etl", "type": "systemNode", "position": { "x": 280, "y": 120 }, "data": { "kind": "worker", "label": "SCD2 job" } },
-          { "id": "n-dim", "type": "systemNode", "position": { "x": 520, "y": 120 }, "data": { "kind": "warehouse", "label": "Customer dim" } }
+      "incident": {
+        "nodeIds": [
+          "n-dbt-hash",
+          "n-dim-customer"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-src", "target": "n-etl", "label": "Daily full file" },
-          { "id": "e2", "source": "n-etl", "target": "n-dim", "label": "New version daily" }
-        ]
+        "edgeIds": [
+          "e8"
+        ],
+        "headline": "Row count explosion from duplicate historical records"
       },
-      "incident": { "nodeIds": ["n-etl"], "edgeIds": ["e2"], "headline": "Noisy change detection generates spurious SCD2 history rows" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "data", "weight": 3, "required": true,
-          "goal": "Open a new SCD2 version only when tracked attributes truly change.",
-          "opener": "Dimension history exploded without real business changes—how do you detect genuine changes?",
-          "evidence": {
-            "strong": "Hash tracked business columns, ignore volatile metadata, compare hash to active version, skip insert when equal.",
-            "adequate": "Compare dozens of columns individually without hash.",
-            "weak": "Insert new row every load."
-          },
-          "misconceptions": [{ "id": "change.always_insert", "pattern": "Inserting on every extract schedule tick.", "challenge": "If address unchanged for 30 days, should you have 30 versions?" }],
-          "probes": ["Which columns belong in the hash?", "How does hash compare scale versus wide rows?"],
-          "hints": ["Exclude source updated_at from business hash.", "MD5/SHA of canonical column set."],
-          "referenceFix": "Compute row hash over tracked attributes only, compare to current active hash, and insert/close versions solely when hash differs."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 1,
+            "required": true,
+            "goal": "Exclude audit and metadata columns from the change-detection hash.",
+            "opener": "Our customer dimension row count grew 40% this month, and we're seeing identical records inserted nightly. Looking at the hash comparison and dimension table, what's causing these phantom changes and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that volatile audit fields are triggering false updates and proposes computing the row hash exclusively over tracked business attributes.",
+              "adequate": "Suggests removing the updated_at column from the comparison logic to stop duplicate inserts.",
+              "weak": "Recommends deleting the duplicate rows after they are inserted or stopping the nightly load."
+            },
+            "probes": [
+              "How do we implement this hash efficiently in a database?",
+              "What happens if a new column is added to the source schema?"
+            ],
+            "hints": [
+              "Look at what triggers a new version in the change detection layer.",
+              "If the business attributes haven't changed, what other columns might be changing every single day?"
+            ],
+            "referenceFix": "Update the dbt hash macro to compute the row hash over tracked business attributes only, explicitly excluding metadata columns like updated_at or extracted_at from the source systems.",
+            "misconceptions": [
+              {
+                "id": "hash.drop_columns",
+                "pattern": "Drop the updated_at column entirely from the warehouse.",
+                "challenge": "If we drop the audit columns entirely, how will we trace when the record was modified in the source system for debugging?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "scd2-warehouse/gdpr-history-mask",
-      "title": "GDPR delete leaves PII in history",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.gdpr",
+      "id": "scd2-warehouse/flip-flopping-attributes",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Flip-flopping attributes on multi-source load",
+      "minutes": 4,
+      "parentAgendaItemId": "data.survivorship",
       "scenario": {
-        "symptoms": "Privacy request verified removal from the active customer row, but analysts still queried historical SCD2 versions containing email and phone from prior years.",
-        "interviewerSetup": "Erasure job updates is_current flag and deletes active row attributes but historical versions remain untouched."
+        "symptoms": "Dashboards show customer phone numbers changing back and forth daily between two different values, creating a new SCD2 version each time.",
+        "interviewerSetup": "Identity resolution merges records from both CRM and Billing, but lacks explicit survivorship rules. Whichever source was extracted last indiscriminately overwrites the attribute."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-privacy", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "service", "label": "GDPR erasure API" } },
-          { "id": "n-dim", "type": "systemNode", "position": { "x": 280, "y": 120 }, "data": { "kind": "warehouse", "label": "Customer SCD2" } },
-          { "id": "n-facts", "type": "systemNode", "position": { "x": 520, "y": 120 }, "data": { "kind": "warehouse", "label": "Fact tables" } },
-          { "id": "n-analyst", "type": "systemNode", "position": { "x": 760, "y": 120 }, "data": { "kind": "user", "label": "Analyst" } }
+      "incident": {
+        "nodeIds": [
+          "c-crm",
+          "c-billing",
+          "n-dbt-staging"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-privacy", "target": "n-dim", "label": "Active row only" },
-          { "id": "e2", "source": "n-dim", "target": "n-analyst", "label": "Historical PII" },
-          { "id": "e3", "source": "n-facts", "target": "n-dim", "label": "Surrogate key link" }
-        ]
+        "edgeIds": [
+          "e1",
+          "e2",
+          "e7"
+        ],
+        "headline": "Rapid dimension updates caused by competing data sources"
       },
-      "incident": { "nodeIds": ["n-dim"], "edgeIds": ["e2"], "headline": "GDPR job masks current row but leaves PII in SCD2 history" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "requirements", "weight": 3, "required": true,
-          "goal": "Honor erasure across all historical dimension versions without breaking facts.",
-          "opener": "User was ‘deleted’ but old dimension rows still show email—how do you erase SCD2 history safely?",
-          "evidence": {
-            "strong": "Mask/hash PII on all versions, retain surrogate key for facts, optional cryptoshred, audit trail of erasure.",
-            "adequate": "Delete all history rows and orphan facts.",
-            "weak": "Clear current record only."
-          },
-          "misconceptions": [{ "id": "gdpr.delete_rows", "pattern": "Deleting all dimension rows outright.", "challenge": "What happens to sales facts referencing the surrogate key?" }],
-          "probes": ["Which fields can be nulled vs must remain for analytics?", "How do you prove erasure completeness?"],
-          "hints": ["Keep key, remove identifying attributes.", "Apply masking to every version row."],
-          "referenceFix": "Run erasure across all SCD2 versions for the business key: replace PII with irreversible tokens, keep surrogate key and non-PII attributes, log completion, and validate with automated scans."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Establish survivorship rules to deterministically pick the trusted source for each attribute.",
+            "opener": "Dashboards show customer phone numbers changing daily between two values, creating a new version each time. Looking at the CRM and Billing sources flowing into staging, what's causing this flap and how do we resolve it?",
+            "evidence": {
+              "strong": "Explains that the lack of survivorship rules causes race conditions between sources and proposes a definitive hierarchy of trust per attribute.",
+              "adequate": "Identifies that the systems are overwriting each other and suggests preferring one system over the other.",
+              "weak": "Suggests ignoring updates from the CRM entirely or turning off one of the Airbyte syncs."
+            },
+            "probes": [
+              "How would you implement this hierarchy in SQL?",
+              "What if we trust Billing for addresses but CRM for phone numbers?"
+            ],
+            "hints": [
+              "Consider what happens when both CRM and Billing systems send a phone number for the same customer.",
+              "If the systems disagree, how does the staging layer decide which value to use?"
+            ],
+            "referenceFix": "Implement explicit survivorship rules in the dbt staging layer, applying a hierarchy of trust such as prioritizing CRM for phone numbers and Billing for addresses, ensuring stable attribute values regardless of ingestion order.",
+            "misconceptions": [
+              {
+                "id": "survivorship.latest",
+                "pattern": "Just use the most recent updated_at across both systems to pick the value.",
+                "challenge": "If a billing clerk fixes a typo today, and a CRM sync runs tomorrow without the fix, wouldn't the latest rule overwrite the correction with bad CRM data?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
+    },
+    {
+      "id": "scd2-warehouse/gdpr-leaves-pii",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "GDPR delete leaves PII in history",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.gdpr",
+      "scenario": {
+        "symptoms": "A privacy audit found that after processing a user deletion request, analysts could still query the user's email and phone number from past SCD2 versions.",
+        "interviewerSetup": "The GDPR deletion job only updates or deletes the active row in the dimension table, leaving historical versions intact and non-compliant."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-dbt-merge",
+          "n-dim-customer"
+        ],
+        "edgeIds": [
+          "e9"
+        ],
+        "headline": "Historical versions retain redacted personally identifiable information"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Safely redact PII from all historical dimension rows while preserving structural integrity.",
+            "opener": "A privacy audit revealed that past SCD2 versions still contain PII after a deletion request. Pointing to our merge logic and dimension table, why are we failing this requirement and how do we safely redact the history?",
+            "evidence": {
+              "strong": "Points out that updates only target the active record and proposes cryptoshredding or nullifying PII across all historical versions while keeping surrogate keys.",
+              "adequate": "Suggests updating all rows for the customer ID to replace the email and phone number with NULLs.",
+              "weak": "Recommends deleting all historical rows for the customer entirely."
+            },
+            "probes": [
+              "How do we ensure analysts can still aggregate historical sales by region if we redact the user?",
+              "What is cryptoshredding and how might it help here?"
+            ],
+            "hints": [
+              "Think about the scope of the deletion job. Which rows is it currently targeting?",
+              "If we just delete the historical rows, what happens to the fact tables?"
+            ],
+            "referenceFix": "Modify the deletion process to run an update across all SCD2 versions for the business key. Replace PII attributes with irreversible tokens or NULLs while retaining the surrogate keys and non-identifying attributes.",
+            "misconceptions": [
+              {
+                "id": "gdpr.delete_rows",
+                "pattern": "Delete all historical rows for the customer.",
+                "challenge": "If we delete the historical rows entirely, what happens to the historical sales fact records that link to those past surrogate keys?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "scd2-warehouse/partial-failure-duplicates",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Partial failure causes duplicate active records",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.idempotency",
+      "scenario": {
+        "symptoms": "Following a transient database timeout and an Airflow retry, 500 customers have two records marked as active with overlapping effective dates.",
+        "interviewerSetup": "The SCD2 load uses separate UPDATE and INSERT statements without a single transaction block. The failure happened between them, so the retry inserted new active records without closing the old ones."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-airflow",
+          "n-dbt-merge",
+          "n-dim-customer"
+        ],
+        "edgeIds": [
+          "e5",
+          "e9"
+        ],
+        "headline": "Retries generate multiple active records per customer"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 2,
+            "required": true,
+            "goal": "Ensure the merge operation is atomic and idempotent.",
+            "opener": "After a database timeout triggered a retry, we ended up with duplicate active records for 500 customers. Looking at the orchestrator and the merge component, why did a retry cause duplicates and how do we make it idempotent?",
+            "evidence": {
+              "strong": "Identifies the lack of transactional boundaries between closing old records and inserting new ones, and proposes wrapping them in a single BEGIN/COMMIT block or using an atomic MERGE statement.",
+              "adequate": "Mentions that the retry ran the insert again and suggests using a MERGE statement to handle it.",
+              "weak": "Suggests configuring Airflow to never retry the task."
+            },
+            "probes": [
+              "What SQL command combines these operations atomically?",
+              "How does your data warehouse handle transactions by default?"
+            ],
+            "hints": [
+              "Think about what happens if the process fails halfway through closing the old record and inserting the new one.",
+              "How does the database treat separate UPDATE and INSERT statements?"
+            ],
+            "referenceFix": "Rewrite the multi-step UPDATE and INSERT process into a single atomic MERGE statement, or wrap both operations within an explicit BEGIN and COMMIT transaction block to guarantee idempotency on retries.",
+            "misconceptions": [
+              {
+                "id": "idempotency.delete_first",
+                "pattern": "Just add a step to delete the active record before inserting on a retry.",
+                "challenge": "If we delete and re-insert, what happens to queries running concurrently? Could they see missing data?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "scd2-warehouse/late-data-overlaps",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Late data creates overlapping SCD2 intervals",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.late_data",
+      "scenario": {
+        "symptoms": "Queries for a customer as of March 15 return two active addresses. A CRM correction effective Feb 10 arrived on Mar 20 and was processed, creating overlapping validity periods.",
+        "interviewerSetup": "The loader appends new rows using the system load date as the effective date instead of the source effective date, and lacks logic to split existing historical intervals when a backdated record arrives."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-s3-raw",
+          "n-dbt-merge",
+          "n-dim-customer"
+        ],
+        "edgeIds": [
+          "e6",
+          "e9"
+        ],
+        "headline": "Backdated corrections corrupt historical point-in-time accuracy"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 3,
+            "required": true,
+            "goal": "Correctly split historical intervals when late data arrives.",
+            "opener": "Queries for March 15 return two active addresses because a backdated correction from Feb 10 was processed without adjusting past intervals. Pointing to our raw lake and merge logic, how do we correctly design this to handle late-arriving data?",
+            "evidence": {
+              "strong": "Explains that the load date is being incorrectly used instead of the source effective date, and proposes logic to find the past interval, split it by updating end dates, and insert the correction to maintain a continuous timeline.",
+              "adequate": "Suggests using the source effective date and updating the old records so the dates don't overlap.",
+              "weak": "Recommends manually updating the table whenever a late record arrives."
+            },
+            "probes": [
+              "Walk me through the SQL logic to split an existing interval.",
+              "How do we ripple changes forward if the late data affects subsequent versions?"
+            ],
+            "hints": [
+              "Look at the dates being used to open and close the SCD2 intervals.",
+              "What needs to happen to the interval from Feb 10 to Mar 20 when a late record arrives?"
+            ],
+            "referenceFix": "Update the load process to use the source system effective date. When a late-arriving record is detected, query the dimension to find the historical interval it falls into. Split that interval by updating the end date of the preceding record and inserting the new record with correct boundaries.",
+            "misconceptions": [
+              {
+                "id": "late_data.overwrite",
+                "pattern": "Just update the active record with the late data.",
+                "challenge": "If we just update the active record, how do we query the exact state the customer was in on March 15?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
     }
   ]
 }

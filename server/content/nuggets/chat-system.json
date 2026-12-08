@@ -1,154 +1,285 @@
 {
+  "schemaVersion": 2,
   "promptId": "chat-system",
   "packVersion": "pack-f2f2f654",
   "inputsFingerprint": "def081a26a81eac7cacbcf95631a9cd0730e9f5d4e2ca43c450ada67d65f35b8",
+  "design": {
+    "summary": "A highly scalable chat architecture that maintains persistent WebSocket connections with active clients. Messages flow from clients through the gateways to backend services, which persist them in a wide-column Cassandra store and route them via Pub/Sub to the recipient's active gateway, or to a Push Service if the user is offline.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-mobile",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "mobile",
+            "label": "Mobile App"
+          }
+        },
+        {
+          "id": "lb",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "load-balancer",
+            "label": "Load Balancer"
+          }
+        },
+        {
+          "id": "ws-gateway",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "websocket",
+            "label": "WebSocket Gateway"
+          }
+        },
+        {
+          "id": "chat-svc",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "service",
+            "label": "Chat Service"
+          }
+        },
+        {
+          "id": "session-reg",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-redis",
+            "label": "Session Registry"
+          }
+        },
+        {
+          "id": "group-svc",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "service",
+            "label": "Group Chat Service"
+          }
+        },
+        {
+          "id": "pubsub",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-kafka",
+            "label": "Delivery Pub/Sub"
+          }
+        },
+        {
+          "id": "push-svc",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "notification-service",
+            "label": "Push Service"
+          }
+        },
+        {
+          "id": "chat-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-cassandra",
+            "label": "Chat History DB"
+          }
+        },
+        {
+          "id": "apns",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 300
+          },
+          "data": {
+            "kind": "third-party-client",
+            "label": "APNS / FCM"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "c-mobile",
+          "target": "lb",
+          "label": "wss://"
+        },
+        {
+          "id": "e2",
+          "source": "lb",
+          "target": "ws-gateway",
+          "label": "proxy"
+        },
+        {
+          "id": "e3",
+          "source": "ws-gateway",
+          "target": "chat-svc",
+          "label": "1:1 message"
+        },
+        {
+          "id": "e4",
+          "source": "ws-gateway",
+          "target": "group-svc",
+          "label": "group message"
+        },
+        {
+          "id": "e5",
+          "source": "ws-gateway",
+          "target": "session-reg",
+          "label": "heartbeat"
+        },
+        {
+          "id": "e6",
+          "source": "chat-svc",
+          "target": "session-reg",
+          "label": "lookup"
+        },
+        {
+          "id": "e7",
+          "source": "chat-svc",
+          "target": "chat-db",
+          "label": "save msg"
+        },
+        {
+          "id": "e8",
+          "source": "group-svc",
+          "target": "chat-db",
+          "label": "save group msg"
+        },
+        {
+          "id": "e9",
+          "source": "chat-svc",
+          "target": "pubsub",
+          "label": "route",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e10",
+          "source": "group-svc",
+          "target": "pubsub",
+          "label": "fanout",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e11",
+          "source": "pubsub",
+          "target": "ws-gateway",
+          "label": "deliver",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e12",
+          "source": "chat-svc",
+          "target": "push-svc",
+          "label": "offline push",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e13",
+          "source": "push-svc",
+          "target": "apns",
+          "label": "send push",
+          "data": {
+            "style": "async"
+          }
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "chat-system/chat-routing-blackhole",
-      "title": "Stale Session Registry Routing Blackhole",
-      "minutes": 4,
-      "parentAgendaItemId": "dd.delivery_flow",
+      "id": "chat-system/unbounded-push-queue",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Push Service OOM Crashes",
+      "minutes": 2,
       "scenario": {
-        "symptoms": "Users report sent messages show a single checkmark (sent) but are never received by online recipients until the recipient restarts their mobile app.",
-        "interviewerSetup": "Following a rolling restart of gateway nodes, WebSocket connections migrated across nodes. However, Redis Session Registry cache entries were not invalidated or updated, causing the Pub/Sub router to publish incoming messages to inactive gateway channels."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node_client",
-            "type": "systemNode",
-            "position": {
-              "x": 100,
-              "y": 150
-            },
-            "data": {
-              "kind": "mobile",
-              "label": "Sender Client"
-            }
-          },
-          {
-            "id": "node_gateway",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "api-gateway",
-              "label": "Chat Gateway Service"
-            }
-          },
-          {
-            "id": "node_registry",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "session-store",
-              "label": "Session Registry (Redis)"
-            }
-          },
-          {
-            "id": "node_pubsub",
-            "type": "systemNode",
-            "position": {
-              "x": 550,
-              "y": 150
-            },
-            "data": {
-              "kind": "t-pubsub",
-              "label": "Gateway Pub/Sub Broker"
-            }
-          },
-          {
-            "id": "node_target_gw",
-            "type": "systemNode",
-            "position": {
-              "x": 750,
-              "y": 150
-            },
-            "data": {
-              "kind": "websocket",
-              "label": "Stale Target Gateway Node"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "edge_send",
-            "source": "node_client",
-            "target": "node_gateway",
-            "label": "Send Message"
-          },
-          {
-            "id": "edge_lookup",
-            "source": "node_gateway",
-            "target": "node_registry",
-            "label": "Lookup Recipient Gateway ID"
-          },
-          {
-            "id": "edge_publish",
-            "source": "node_gateway",
-            "target": "node_pubsub",
-            "label": "Publish to Gateway Channel"
-          },
-          {
-            "id": "edge_forward",
-            "source": "node_pubsub",
-            "target": "node_target_gw",
-            "label": "Deliver Message to Socket"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "Push Service instances are crash-looping with Out of Memory (OOM) errors. Memory metrics show a sharp, linear climb before each crash. Incoming messages are failing to trigger offline notifications.",
+        "interviewerSetup": "The Push Service accepts offline push payload requests and buffers them into an internal in-memory queue to send to APNS/FCM. The queue is unbounded. When APNS slows down globally, the queue grows infinitely until the JVM/Node process runs out of memory and crashes."
       },
       "incident": {
         "nodeIds": [
-          "node_registry",
-          "node_pubsub"
+          "push-svc"
         ],
         "edgeIds": [
-          "edge_publish",
-          "edge_forward"
+          "e13"
         ],
-        "headline": "Stale session mapping causes message router to push notifications to dead gateway connections without delivery ACK or fallback."
+        "headline": "Push Service instances crash with OOM errors."
       },
       "miniPack": {
         "agenda": [
           {
             "id": "incident.fix",
             "stage": "incident",
-            "dimension": "architecture",
-            "weight": 3,
-            "goal": "Reconcile stale connection states in session registry using heartbeats, socket close hooks, and Pub/Sub delivery ACKs with offline queue fallback.",
-            "opener": "Messages are vanishing into dead gateway channels because the session store maps active users to old nodes. How do you fix the routing loop and prevent lost messages?",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Identify the unbounded memory buffer and implement a bounded queue policy.",
+            "opener": "Our Push Service keeps crashing with Out of Memory errors, especially when Apple or Google's push networks slow down. We've highlighted the failing part. What broke and how do we fix it?",
             "evidence": {
-              "strong": "Proposes setting socket heartbeat TTLs in Redis, attaching connection-close hooks to evict mappings, and requiring target gateway ACKs over Pub/Sub before marking messages delivered (falling back to offline push if unacknowledged).",
-              "adequate": "Suggests adding a timeout on Redis keys and sending a retry if the gateway fails to deliver the socket frame.",
-              "weak": "Recommends restarting the Redis cache or periodically clearing all session mappings."
+              "strong": "Identifies that the internal queue for outgoing pushes is unbounded. Proposes setting a max queue size (bounded queue) and configuring a drop policy or shedding load when the queue is full so the service stays alive.",
+              "adequate": "Suggests the queue is too large and proposes adding more memory or increasing timeouts, eventually arriving at bounding the queue.",
+              "weak": "Suggests fixing the memory leak by restarting nodes or scaling up horizontally without addressing the unbounded data structure."
             },
-            "misconceptions": [
-              {
-                "id": "pubsub_guarantee",
-                "pattern": "Pub/Sub automatically handles routing failures if a subscriber node crashes.",
-                "challenge": "Standard Pub/Sub patterns are fire-and-forget; if no active socket handler listens on that specific node topic, where does the message go?"
-              }
-            ],
             "probes": [
-              "What happens if a gateway node abruptly terminates without executing its socket disconnect handler?",
-              "How does the routing service determine that an in-flight message failed to deliver over an active socket?"
+              "If we limit the queue size, what should we do with new notifications when the queue is full?"
             ],
             "hints": [
-              "Think about how session state is invalidated when a server dies ungracefully.",
-              "Consider requiring a short application-level ACK from the gateway back to the routing broker."
+              "How is the Push Service storing notifications in memory before sending them to APNS?",
+              "If APNS answers slowly, what happens to that internal storage if there is no limit on its size?"
             ],
-            "referenceFix": "Implement heartbeat-backed TTLs (e.g. 30s) in the Redis Session Store refreshed by gateway nodes. When routing a message, if the target gateway node does not ACK the socket write back to the messaging broker within 500ms, fall back to enqueuing the message for offline push delivery and evicting the stale mapping.",
-            "required": true
+            "referenceFix": "Configure a bounded queue for the Push Service's internal buffer. When the queue hits its limit, apply backpressure or drop the oldest/lowest-priority push notifications to prevent OOM crashes.",
+            "misconceptions": [
+              {
+                "id": "push.scale_up",
+                "pattern": "Just add more RAM or more instances to the Push Service.",
+                "challenge": "If we add more memory, it delays the crash but doesn't prevent it. If APNS is down for an hour, memory will still fill up eventually. How do we protect the memory limits?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -160,138 +291,255 @@
       "source": "generated"
     },
     {
-      "id": "chat-system/push-notification-thundering-herd",
-      "title": "Offline Push Queue Thundering Herd",
+      "id": "chat-system/duplicate-retries",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Duplicate Messages on Slow Networks",
       "minutes": 3,
-      "parentAgendaItemId": "dd.offline_push",
+      "parentAgendaItemId": "dd.ordering_dedupe",
       "scenario": {
-        "symptoms": "Push notification queues are backing up with millions of delayed messages. Online users report getting duplicate push notifications for messages they already read on screen.",
-        "interviewerSetup": "A transient regional network disruption caused 500,000 mobile clients to repeatedly disconnect and reconnect within a 10-minute window. Every disconnection triggered an offline push notification request without checking if the client reconnected moments later."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node_gw",
-            "type": "systemNode",
-            "position": {
-              "x": 100,
-              "y": 150
-            },
-            "data": {
-              "kind": "websocket",
-              "label": "WebSocket Gateway Cluster"
-            }
-          },
-          {
-            "id": "node_push_svc",
-            "type": "systemNode",
-            "position": {
-              "x": 350,
-              "y": 150
-            },
-            "data": {
-              "kind": "notification-service",
-              "label": "Push Router Service"
-            }
-          },
-          {
-            "id": "node_queue",
-            "type": "systemNode",
-            "position": {
-              "x": 600,
-              "y": 150
-            },
-            "data": {
-              "kind": "queue",
-              "label": "Push Notification SQS Queue"
-            }
-          },
-          {
-            "id": "node_fcm",
-            "type": "systemNode",
-            "position": {
-              "x": 850,
-              "y": 150
-            },
-            "data": {
-              "kind": "t-firebase",
-              "label": "FCM / APNS External API"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "edge_trigger",
-            "source": "node_gw",
-            "target": "node_push_svc",
-            "label": "Trigger Offline Push"
-          },
-          {
-            "id": "edge_enqueue",
-            "source": "node_push_svc",
-            "target": "node_queue",
-            "label": "Enqueue Notification Jobs"
-          },
-          {
-            "id": "edge_dispatch",
-            "source": "node_queue",
-            "target": "node_fcm",
-            "label": "Batch Push Dispatch"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "Users on spotty 3G connections report that their sent messages often appear two or three times in the chat. Server logs show these clients experiencing frequent disconnects and reconnects.",
+        "interviewerSetup": "The client sends a message, the Chat Service saves it to Cassandra, but the network drops the ACK back to the client. The client times out and retries sending the exact same message. The server treats it as a new message."
       },
       "incident": {
         "nodeIds": [
-          "node_push_svc",
-          "node_queue"
+          "c-mobile",
+          "chat-svc"
         ],
         "edgeIds": [
-          "edge_enqueue",
-          "edge_dispatch"
+          "e1",
+          "e3"
         ],
-        "headline": "Rapid client socket reconnect cycles trigger high-volume duplicate push notification jobs that overwhelm external push worker queues."
+        "headline": "Clients on slow networks create duplicate messages."
       },
       "miniPack": {
         "agenda": [
           {
             "id": "incident.fix",
             "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "goal": "Introduce push notification debouncing, message state checks before dispatch, and deduplication keys in the notification pipeline.",
-            "opener": "Our push queues are overflowing with redundant push jobs due to reconnecting devices. How do you prevent duplicate notification spam and reduce queue lag?",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Implement client-side idempotency keys to deduplicate retries on the server.",
+            "opener": "Users on spotty 3G connections say their sent messages are appearing two or three times. We're seeing lots of quick reconnects in the logs. What broke and how do we fix it?",
             "evidence": {
-              "strong": "Suggests delayed push scheduling (debouncing for 5-10 seconds), checking active connection registry prior to FCM/APNS delivery, and deduplicating queue tasks by message ID and recipient ID.",
-              "adequate": "Recommends deduplicating push tasks by message ID and adding worker scaling.",
-              "weak": "Suggests increasing queue memory limit or turning off push notifications for all users."
+              "strong": "Explains that the client is retrying after missing an ACK. Proposes the client generate a unique UUID (idempotency key) per message. The Chat Service checks this key against a cache or the database to deduplicate before saving.",
+              "adequate": "Understands the retry issue and suggests deduplicating on the server, but relies on exact string matching or timestamps rather than a dedicated client-generated ID.",
+              "weak": "Suggests disabling client retries entirely or trying to fix the network connection."
             },
-            "misconceptions": [
-              {
-                "id": "immediate_push",
-                "pattern": "Push notifications must be enqueued immediately upon WebSocket drop.",
-                "challenge": "Given that short network flaps last 2-5 seconds, immediate push enqueuing guarantees massive redundant push loads during network drops."
-              }
-            ],
             "probes": [
-              "What check should the push worker perform immediately before calling the APNS/FCM external API?",
-              "How can client read-receipts cancel outstanding enqueued push notifications?"
+              "Where exactly should we store these idempotency keys, and for how long?",
+              "What is the performance trade-off of checking for duplicates on every single incoming message?"
             ],
             "hints": [
-              "Consider delaying push execution by a few seconds to verify if the user re-establishes a WebSocket connection.",
-              "Think about using message IDs as deduplication keys in your queue worker layer."
+              "If the client sends a message but loses connection before getting the success response, what does the client do?",
+              "How can the Chat Service distinguish between a user sending the word 'Hello' twice on purpose, versus an automatic network retry?"
             ],
-            "referenceFix": "Implement a 5-second push delivery grace period using delayed queue tasks or sliding window buffers. When the push worker processes a job, it queries the Session Registry; if an active socket connection or read receipt exists for that conversation, the push task is discarded.",
-            "required": true
+            "referenceFix": "Have the mobile client generate a unique Idempotency Key (UUID) for each message attempt. The Chat Service checks this key in Redis or Cassandra; if it already exists, it returns success without saving a duplicate.",
+            "misconceptions": [
+              {
+                "id": "dedupe.server_id",
+                "pattern": "The server should generate a unique ID for the message and check if it exists.",
+                "challenge": "If the server generates the ID when it receives the request, how does it know that a second request from the client is a retry of the first one?"
+              }
+            ]
           }
         ],
         "pacing": {
           "incident": 0.85,
           "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "chat-system/stale-session-registry",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Stale Routing Blackhole",
+      "minutes": 4,
+      "parentAgendaItemId": "hl.routing",
+      "scenario": {
+        "symptoms": "Following a rolling restart of the WebSocket Gateways, users report that sent messages show a single checkmark (sent) but are not delivered to online recipients until the recipient restarts their app.",
+        "interviewerSetup": "When gateways restarted, clients reconnected to new gateway nodes. However, the Redis Session Registry was not updated or invalidated. The Chat Service routes messages via Pub/Sub to the old, dead gateway channels, blackholing the messages."
+      },
+      "incident": {
+        "nodeIds": [
+          "ws-gateway",
+          "session-reg",
+          "pubsub"
+        ],
+        "edgeIds": [
+          "e5",
+          "e11"
+        ],
+        "headline": "Messages are routed to inactive gateway nodes after a restart."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Implement heartbeat TTLs in the registry and fallback routing on delivery failure.",
+            "opener": "After we did a rolling restart of the WebSocket Gateways, messages just show 'sent' but online recipients don't receive them until they restart their app. What broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that the Session Registry contains stale mappings pointing to dead gateways. Proposes adding a TTL to registry entries refreshed by gateway heartbeats, and adding a fallback where if a gateway receives a message for a disconnected user, it deletes the stale mapping and triggers an offline push.",
+              "adequate": "Identifies the stale cache issue and suggests clearing the registry on gateway shutdown, but misses how to handle abrupt crashes or the fallback mechanism.",
+              "weak": "Suggests the Pub/Sub system is dropping messages or that clients need to poll for messages instead."
+            },
+            "probes": [
+              "If we use heartbeats to keep the registry alive, what is the trade-off of a 1-second heartbeat versus a 60-second heartbeat?",
+              "What should the system do if a message arrives at a gateway but the user's socket just closed a millisecond ago?"
+            ],
+            "hints": [
+              "When the gateways restarted, the clients connected to new nodes. What happened to the old records in the Session Registry?",
+              "If a gateway crashes abruptly, how can the Session Registry automatically clean up the old connections?"
+            ],
+            "referenceFix": "Implement heartbeat-backed TTLs (e.g., 30s) in the Session Registry. If a gateway receives a Pub/Sub message for a socket that is no longer active, it drops the stale mapping from Redis and forwards the message to the Push Service.",
+            "misconceptions": [
+              {
+                "id": "registry.disconnect_hook",
+                "pattern": "Just have the gateway delete the Redis key when the client disconnects.",
+                "challenge": "If the gateway node loses power or crashes abruptly, it can't run the disconnect hook. How do we ensure the Redis keys still get cleaned up?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "chat-system/offline-push-herd",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Offline Push Thundering Herd",
+      "minutes": 5,
+      "parentAgendaItemId": "dd.offline_push",
+      "scenario": {
+        "symptoms": "The Push Service queue is backed up by 2 hours. Online users are complaining about receiving duplicate push notifications for messages they are actively reading on screen. This started after a brief 10-second network flap.",
+        "interviewerSetup": "A network flap disconnected millions of users. The Chat Service immediately queued offline pushes for any messages arriving during that window. Users reconnected seconds later, but the pushes were already queued. The system blindly sends pushes without checking if the user reconnected."
+      },
+      "incident": {
+        "nodeIds": [
+          "ws-gateway",
+          "push-svc",
+          "session-reg"
+        ],
+        "edgeIds": [
+          "e5",
+          "e12"
+        ],
+        "headline": "Massive disconnects trigger millions of redundant push notifications."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 3,
+            "required": true,
+            "goal": "Introduce a push delivery grace period and verify connection state at execution time.",
+            "opener": "We had a brief network flap that disconnected millions of users for a few seconds. Now the Push Service queue is backed up for hours, and users are getting push notifications for messages they're actively reading. What broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies the race condition between transient disconnects and push queuing. Proposes a 3-part fix: 1) Delay push execution by a grace period (e.g., 5 seconds). 2) At execution time, the Push worker queries the Session Registry. 3) If the user has an active WebSocket or the message is marked read, discard the push.",
+              "adequate": "Suggests checking if the user is online before sending the push, but misses the need for a deliberate delay/grace period to allow clients time to reconnect.",
+              "weak": "Suggests scaling up the Push Service to process the queue faster, ignoring that the pushes are redundant and annoying to users."
+            },
+            "probes": [
+              "How exactly do we delay the push notification without blocking the main Chat Service threads?",
+              "What happens if the Session Registry check fails or times out right before we send the push?",
+              "What is the UX trade-off of adding a 5-second delay to all offline push notifications?"
+            ],
+            "hints": [
+              "When the network flapped, the users were technically offline for a few seconds. What did the Chat Service do with incoming messages during those seconds?",
+              "If a user reconnects quickly, how can the Push Service know to cancel the notification it already queued?"
+            ],
+            "referenceFix": "Implement a 5-second push delivery grace period using a delayed queue. When the Push Service worker picks up the job, it queries the Session Registry. If an active socket connection exists, the push task is discarded.",
+            "misconceptions": [
+              {
+                "id": "push.process_faster",
+                "pattern": "We just need to scale up the Push Service so it drains the queue instantly.",
+                "challenge": "Even if we process the queue instantly, the user just reconnected and is looking at the app. Why are we sending a lock-screen push notification to someone actively using the app?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "chat-system/group-chat-hot-partition",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Massive Group Chat Latency Spikes",
+      "minutes": 5,
+      "parentAgendaItemId": "dd.group_chat_expansion",
+      "scenario": {
+        "symptoms": "Whenever a verified celebrity account sends a message to a 100,000-member fan group, the Chat DB write queue backs up and Group Chat Service P99 latency spikes to 5 seconds, affecting all users.",
+        "interviewerSetup": "The system uses write fan-out: saving a copy of the message to each user's individual inbox timeline in Cassandra. For a 100k group, one message triggers 100,000 synchronous database writes, causing massive write amplification and hot partitions."
+      },
+      "incident": {
+        "nodeIds": [
+          "group-svc",
+          "chat-db"
+        ],
+        "edgeIds": [
+          "e8"
+        ],
+        "headline": "Large group messages cause massive database write amplification."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 3,
+            "required": true,
+            "goal": "Migrate from write fan-out to read fan-out for large groups, storing the message once.",
+            "opener": "Whenever a celebrity group chat with 100,000 members gets a new message, our Chat DB write queue backs up and Group Chat Service latency spikes to 5 seconds. What broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies write fan-out as the root cause. Proposes a 3-part fix: 1) Switch to read fan-out for large groups by writing the message exactly once to a shared group table. 2) Fan-out delivery via Pub/Sub only to currently online members. 3) Clients fetch missed messages directly from the group table on reconnect.",
+              "adequate": "Identifies the 100,000 writes as the problem and suggests writing it once, but struggles to explain how offline users will discover the message later without an inbox entry.",
+              "weak": "Suggests adding more Cassandra nodes or increasing the database timeout settings."
+            },
+            "probes": [
+              "If we only write the message once to a group table, how does a user's app know there are new unread messages in that group when they open the app?",
+              "What is the trade-off between write fan-out and read fan-out when a user wants to view a unified inbox of all their recent chats?",
+              "How would you safely migrate existing groups to this new storage model without downtime?"
+            ],
+            "hints": [
+              "If a group has 100,000 members, how many database rows is the Group Service trying to insert for a single 'Hello' message?",
+              "Instead of copying the message into 100,000 individual inboxes, is there a way to store it just once?"
+            ],
+            "referenceFix": "Migrate large groups to a read fan-out model. Write the message once to a shared group conversation partition in Cassandra. Use Pub/Sub to push the message only to active WebSocket connections, and have clients pull from the group partition when loading history.",
+            "misconceptions": [
+              {
+                "id": "group.async_writes",
+                "pattern": "Just put the 100,000 database writes into a background queue so it doesn't block the sender.",
+                "challenge": "Moving it to a background queue fixes the sender's latency, but the database still has to process 100,000 writes for a single message. How does this impact database capacity and cost?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",

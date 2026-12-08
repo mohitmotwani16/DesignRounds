@@ -1,128 +1,476 @@
 {
+  "schemaVersion": 2,
   "promptId": "ad-click-prediction",
   "packVersion": "pack-2011f3e9",
   "inputsFingerprint": "48fc73eb759e6f2e992efe2f2985311d17a4ed3892891f4aca97f32a25749977",
+  "design": {
+    "summary": "This architecture predicts ad click-through rates (pCTR) in real time to rank ads in an auction. It joins impression and click streams to build training data, trains models offline, and serves them via a scoring service that fetches real-time features and calibrates probabilities.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-client",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "client",
+            "label": "User Device"
+          }
+        },
+        {
+          "id": "n-auction",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "service",
+            "label": "Auction Engine"
+          }
+        },
+        {
+          "id": "n-targeting",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "service",
+            "label": "Targeting Service"
+          }
+        },
+        {
+          "id": "n-scorer",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "model-serving",
+            "label": "Scoring Service"
+          }
+        },
+        {
+          "id": "n-impression-log",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "stream",
+            "label": "Impression Stream"
+          }
+        },
+        {
+          "id": "n-click-log",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 430
+          },
+          "data": {
+            "kind": "stream",
+            "label": "Click Stream"
+          }
+        },
+        {
+          "id": "n-feature-store",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "feature-store",
+            "label": "Feature Store"
+          }
+        },
+        {
+          "id": "n-calibration",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "service",
+            "label": "Calibration Layer"
+          }
+        },
+        {
+          "id": "n-joiner",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "stream-processor",
+            "label": "Log Joiner"
+          }
+        },
+        {
+          "id": "n-trainer",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "training",
+            "label": "Model Trainer"
+          }
+        },
+        {
+          "id": "n-training-data",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "data-lake",
+            "label": "Training Data"
+          }
+        },
+        {
+          "id": "n-model-registry",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "model-registry",
+            "label": "Model Registry"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "c-client",
+          "target": "n-auction",
+          "label": "ad request"
+        },
+        {
+          "id": "e2",
+          "source": "c-client",
+          "target": "n-click-log",
+          "label": "clicks",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e3",
+          "source": "n-auction",
+          "target": "n-targeting",
+          "label": "get candidates"
+        },
+        {
+          "id": "e4",
+          "source": "n-auction",
+          "target": "n-scorer",
+          "label": "score candidates"
+        },
+        {
+          "id": "e5",
+          "source": "n-auction",
+          "target": "n-impression-log",
+          "label": "impressions",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e6",
+          "source": "n-scorer",
+          "target": "n-feature-store",
+          "label": "fetch features"
+        },
+        {
+          "id": "e7",
+          "source": "n-scorer",
+          "target": "n-calibration",
+          "label": "calibrate pCTR"
+        },
+        {
+          "id": "e8",
+          "source": "n-impression-log",
+          "target": "n-joiner",
+          "label": "consume",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e9",
+          "source": "n-click-log",
+          "target": "n-joiner",
+          "label": "consume",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e10",
+          "source": "n-joiner",
+          "target": "n-training-data",
+          "label": "labeled examples",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e11",
+          "source": "n-joiner",
+          "target": "n-feature-store",
+          "label": "real-time stats",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e12",
+          "source": "n-training-data",
+          "target": "n-trainer",
+          "label": "read batches"
+        },
+        {
+          "id": "e13",
+          "source": "n-trainer",
+          "target": "n-model-registry",
+          "label": "push model"
+        },
+        {
+          "id": "e14",
+          "source": "n-model-registry",
+          "target": "n-scorer",
+          "label": "pull model",
+          "data": {
+            "style": "async"
+          }
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "ad-click-prediction/calibration-drift-after-downsample",
-      "title": "Advertiser spend diverges from realized CTR after training downsampling",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.calibration",
+      "id": "ad-click-prediction/sequential-feature-fetches",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Scoring timeout from feature store latency",
+      "minutes": 2,
+      "parentAgendaItemId": "deep.latency",
       "scenario": {
-        "symptoms": "Finance reports a 3× gap between predicted click volume and billed clicks for several large advertisers. Reliability charts show average pCTR at 0.9% while observed CTR is 0.28% on the same placements.",
-        "interviewerSetup": "Training keeps one-in-ten negatives for cost but serving exports raw logits without inverse sampling correction or a fresh isotonic layer. Auction uses uncorrected probabilities as true CTR."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-feed",
-            "type": "systemNode",
-            "position": {
-              "x": 40,
-              "y": 120
-            },
-            "data": {
-              "kind": "user",
-              "label": "Feed requests"
-            }
-          },
-          {
-            "id": "n-serve",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 120
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "CTR scorer"
-            }
-          },
-          {
-            "id": "n-cal",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 280
-            },
-            "data": {
-              "kind": "evaluation",
-              "label": "Calibration layer"
-            }
-          },
-          {
-            "id": "n-train",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 280
-            },
-            "data": {
-              "kind": "training",
-              "label": "Offline trainer"
-            }
-          },
-          {
-            "id": "n-log",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 120
-            },
-            "data": {
-              "kind": "stream",
-              "label": "Impression log"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-feed",
-            "target": "n-serve",
-            "label": "Score ads"
-          },
-          {
-            "id": "e2",
-            "source": "n-serve",
-            "target": "n-cal",
-            "label": "Raw logits"
-          },
-          {
-            "id": "e3",
-            "source": "n-cal",
-            "target": "n-feed",
-            "label": "pCTR to auction"
-          },
-          {
-            "id": "e4",
-            "source": "n-log",
-            "target": "n-train",
-            "label": "Sampled negatives"
-          },
-          {
-            "id": "e5",
-            "source": "n-train",
-            "target": "n-serve",
-            "label": "Deploy weights"
-          }
-        ]
+        "symptoms": "Ad request p99 latency exceeds 120 ms, breaching the hard 100 ms auction timeout. Distributed traces show the scoring service making dozens of serial RPCs to the feature store before inference even begins.",
+        "interviewerSetup": "The scorer is iterating over candidate ads and fetching features one by one in a loop, rather than executing a bulk fetch. Network round trips completely dominate the latency budget."
       },
       "incident": {
         "nodeIds": [
-          "n-serve",
-          "n-cal"
+          "n-scorer",
+          "n-feature-store"
         ],
         "edgeIds": [
-          "e2",
+          "e6"
+        ],
+        "headline": "Scoring timeout from feature store latency"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 1,
+            "required": true,
+            "goal": "Optimize feature fetching to consistently execute well within the strict latency budget.",
+            "opener": "We’re breaching our 100 ms auction timeout and dropping bids. Traces show we spend 80 ms between the Scoring Service and the Feature Store. What broke here and how do we fix it?",
+            "evidence": {
+              "strong": "Points out the serial fetches per candidate, proposes a single bulk fetch (mget) for all candidates at once, and suggests a lightweight local cache for highly reused features.",
+              "adequate": "Suggests grouping the feature requests into a single batch to reduce network round trips.",
+              "weak": "Suggests arbitrarily increasing the timeout, scaling up the feature store cluster, or running individual fetches concurrently without batching."
+            },
+            "probes": [
+              "What happens if the bulk fetch payload becomes too large for a single network packet?"
+            ],
+            "hints": [
+              "Look at how the scorer interacts with the feature store for a batch of candidates. If we have 100 candidate ads, how many network requests are we making?",
+              "Network round trips add up quickly. Is there a way to fetch all the features for all 100 candidates in a single network call?"
+            ],
+            "referenceFix": "Collapse feature reads into a single bulk request per batch of candidates, and cache hot features locally in the scorer.",
+            "misconceptions": [
+              {
+                "id": "feature_store.scale_up",
+                "pattern": "We just need more feature store nodes to handle the read load.",
+                "challenge": "If the network round-trip time is 2 ms, and we do 40 sequential fetches, we still take 80 ms even if the feature store is infinitely scaled. How do we reduce the number of round trips?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "ad-click-prediction/cold-start-starvation",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "New campaigns starve for impressions",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.coldstart",
+      "scenario": {
+        "symptoms": "Launch day reports show brand-new advertiser campaigns receive almost zero impressions, despite high bids. The auction simulator shows they rank dead last because their predicted CTR is locked near 0.001%.",
+        "interviewerSetup": "The model relies heavily on historical CTR counters. Brand-new ads have 0 clicks and 0 impressions, so their historical features are zeroed out, leading the scorer to aggressively penalize their pCTR."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-auction",
+          "n-targeting"
+        ],
+        "edgeIds": [
           "e3"
         ],
-        "headline": "Missing downsampling correction and stale calibration makes served probabilities systematically high"
+        "headline": "New campaigns starve for impressions"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Give new, unseen ads a fair chance to compete and gather engagement data.",
+            "opener": "Advertisers report their brand-new campaigns get almost zero impressions despite high budgets, and our Auction Engine is ranking them dead last. Looking at the auction and targeting layers, what is failing for new ads and how can we fix it?",
+            "evidence": {
+              "strong": "Identifies that new ads lack historical click data. Recommends defining hierarchical priors (e.g., category or advertiser averages), content-based embeddings, and allocating a controlled exploration budget to gather real data.",
+              "adequate": "Notes the lack of click history and suggests using a default category average or giving new ads a small artificial boost during scoring.",
+              "weak": "Suggests making advertisers bid higher, faking initial clicks, or randomly serving ads with no bounds."
+            },
+            "probes": [
+              "How do we ensure our exploration budget doesn't tank overall auction revenue?"
+            ],
+            "hints": [
+              "Think about what features the model heavily relies on. What do those features look like for an ad that was uploaded 5 minutes ago?",
+              "If an ad has strictly zero historical clicks, the model predicts a near-zero probability. How can we supply a reasonable baseline, and how do we safely gather real engagement metrics?"
+            ],
+            "referenceFix": "Inject hierarchical priors (advertiser or category averages) and content embeddings for cold ads, and carve out a small epsilon-greedy exploration budget in the auction.",
+            "misconceptions": [
+              {
+                "id": "cold_start.force_top",
+                "pattern": "We should just force top placement for new ads to get them impressions.",
+                "challenge": "That would severely degrade user experience and short-term revenue by showing potentially irrelevant ads. How can we estimate a sensible baseline CTR before they get real clicks?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "ad-click-prediction/stale-model-misses-trend",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Model misses sudden viral CTR shift",
+      "minutes": 3,
+      "parentAgendaItemId": "deep.freshness",
+      "scenario": {
+        "symptoms": "Revenue per mille (RPM) dropped 18% for 36 hours after a meme creative went viral. Live calibration error spiked drastically, while the offline weekly AUC metrics still look perfectly healthy.",
+        "interviewerSetup": "The model is retrained entirely from scratch once a week. It doesn't learn the new viral trend until the next batch run. Incremental or continuous training hasn't been implemented."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-trainer",
+          "n-model-registry"
+        ],
+        "edgeIds": [
+          "e13"
+        ],
+        "headline": "Model misses sudden viral CTR shift"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "tradeoffs",
+            "weight": 2,
+            "required": true,
+            "goal": "Ensure the model adapts quickly to sudden shifts in user behavior or ad trends without prohibitive compute costs.",
+            "opener": "We bled revenue for 36 hours when a meme ad went viral, but the active model completely missed the CTR spike. Looking at the Model Trainer and Registry, what's causing this blind spot and how do we adapt faster?",
+            "evidence": {
+              "strong": "Recognizes that a weekly batch retrain is too slow for viral trends. Proposes continuous/incremental warm-start training on recent data, combined with real-time smoothed CTR features injected at serving time.",
+              "adequate": "Suggests training the model more frequently, like daily or hourly, instead of weekly to catch trends faster.",
+              "weak": "Suggests manually overriding scores for specific viral ads or running the massive weekly pipeline every single hour."
+            },
+            "probes": [
+              "How do we validate an incremental model update before serving it to 100% of live traffic?"
+            ],
+            "hints": [
+              "The offline metrics look great because they evaluate the model on historical test sets. But the live traffic behavior changed suddenly. How often does the model's weights actually update?",
+              "If we only push a new model weekly, it remains blind to new trends for days. How can we update the model's knowledge more frequently without running a massive, expensive batch job?"
+            ],
+            "referenceFix": "Enable warm-start incremental training on recent time windows (e.g., hourly), canary the new snapshots, and supplement the model with real-time smoothed CTR counters.",
+            "misconceptions": [
+              {
+                "id": "training.hourly_batch",
+                "pattern": "Run the full batch training pipeline on all historical data every hour.",
+                "challenge": "Training on months of data takes a full day and costs thousands of dollars. How can we update the model quickly without discarding historical knowledge or burning cash?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "ad-click-prediction/uncorrected-downsampling-overpredicts",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Predicted click volume exceeds billed clicks 3x",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.calibration",
+      "scenario": {
+        "symptoms": "Finance reports a severe 3x gap between predicted click volume and actual billed clicks. Dashboards show the average predicted CTR sits around 0.9%, but the observed CTR on those exact placements is 0.28%.",
+        "interviewerSetup": "The training pipeline aggressively downsamples negative examples (non-clicks) to save compute. The serving pipeline fails to apply the inverse mathematical calibration correction to the output, causing massive overprediction."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-training-data",
+          "n-calibration"
+        ],
+        "edgeIds": [
+          "e10",
+          "e7"
+        ],
+        "headline": "Predicted click volume exceeds billed clicks 3x"
       },
       "miniPack": {
         "agenda": [
@@ -132,648 +480,100 @@
             "dimension": "data",
             "weight": 3,
             "required": true,
-            "goal": "Make predicted probabilities match observed click rates, including after negative downsampling.",
-            "opener": "Rankings look fine but finance says our probabilities are wrong and advertisers are overcharged. The scoring and evaluation path is highlighted—what broke and how do you fix it?",
+            "goal": "Correct predicted probabilities accurately when the training data distribution structurally differs from real-world traffic.",
+            "opener": "Finance reports a 3x gap between our predicted click volume and billed clicks, and dashboards show predictions are wildly inflated. Looking at how Training Data feeds into the Calibration Layer, what broke our probability math and how do we fix it?",
             "evidence": {
-              "strong": "Measures predicted versus observed CTR in buckets and by segment, corrects for negative downsampling with the sampling-rate formula, adds isotonic or Platt calibration on recent data, and monitors the calibration ratio per advertiser and placement.",
-              "adequate": "Knows calibration matters and suggests a calibration step but misses the downsampling correction or monitoring.",
-              "weak": "Relies on AUC alone."
+              "strong": "Diagnoses that negative examples are likely downsampled to reduce data volume during training, which artificially inflates the baseline positive rate. Recommends applying the inverse sampling correction formula to the model logits before pushing through an isotonic calibration layer.",
+              "adequate": "Identifies class imbalance or negative downsampling as the culprit and suggests running a calibration function to fix the raw output probabilities.",
+              "weak": "Suggests dividing all output scores by 3, altering advertiser bids to compensate, or permanently removing downsampling entirely."
             },
-            "misconceptions": [
-              {
-                "id": "cal.auc",
-                "pattern": "Believes a high AUC means probabilities are correct.",
-                "challenge": "Multiply every prediction by two. What happens to AUC, and what happens to advertiser prices?"
-              }
-            ],
             "probes": [
-              "You kept one in ten negatives. What does that do to the raw outputs?",
-              "Where would miscalibration show up first in the business?"
+              "What happens to our calibration accuracy if the downsampling rate changes dynamically between training windows?"
             ],
             "hints": [
-              "Compare average prediction with actual click rate in buckets.",
-              "Sampling changes the base rate the model learned."
+              "Think about how we physically store and generate the training data. Do we keep every single negative impression, or do we discard some to save disk and compute?",
+              "If we throw away 90% of the negative examples during training, the model natively learns an artificially high click rate. How do we correct for this mathematical distortion in the serving layer?"
             ],
-            "referenceFix": "Apply the negative downsampling correction to logits before calibration, refit isotonic or Platt on recent holdout by segment, monitor predicted-vs-observed ratio per placement, and block deploys when calibration error exceeds SLO."
+            "referenceFix": "Apply the negative downsampling correction formula to logits prior to calibration, refit isotonic calibration on a fresh holdout set, and actively monitor the predicted-vs-observed CTR ratio.",
+            "misconceptions": [
+              {
+                "id": "downsampling.turn_off",
+                "pattern": "Just turn off negative downsampling so the training data perfectly matches reality.",
+                "challenge": "We process billions of impressions a day. Training on 100% of negatives would increase our compute costs by 10x and slow down experimentation drastically. How can we fix the math in the serving layer instead?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "ad-click-prediction/embedding-hotshard-oom",
-      "title": "Scoring latency spikes when hot ad ids saturate one embedding shard",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.features",
+      "id": "ad-click-prediction/feature-leakage-in-joiner",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Model performs perfectly offline but degrades in production",
+      "minutes": 4,
+      "parentAgendaItemId": "hl.data",
       "scenario": {
-        "symptoms": "Ad request p99 jumped from 45 ms to 220 ms during a major campaign launch. One parameter-server shard pegged CPU at 100% while others sat idle; feature store timeouts rose 15×.",
-        "interviewerSetup": "Sparse ad and user ids hash to embedding shards without virtual nodes. A blockbuster campaign concentrated millions of impressions on a handful of ad ids mapped to shard 2."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-req",
-            "type": "systemNode",
-            "position": {
-              "x": 40,
-              "y": 140
-            },
-            "data": {
-              "kind": "api-gateway",
-              "label": "Ad request"
-            }
-          },
-          {
-            "id": "n-fs",
-            "type": "systemNode",
-            "position": {
-              "x": 240,
-              "y": 140
-            },
-            "data": {
-              "kind": "feature-store",
-              "label": "Feature service"
-            }
-          },
-          {
-            "id": "n-ps1",
-            "type": "systemNode",
-            "position": {
-              "x": 460,
-              "y": 60
-            },
-            "data": {
-              "kind": "database",
-              "label": "Embedding shard A"
-            }
-          },
-          {
-            "id": "n-ps2",
-            "type": "systemNode",
-            "position": {
-              "x": 460,
-              "y": 180
-            },
-            "data": {
-              "kind": "database",
-              "label": "Embedding shard B"
-            }
-          },
-          {
-            "id": "n-ctr",
-            "type": "systemNode",
-            "position": {
-              "x": 460,
-              "y": 300
-            },
-            "data": {
-              "kind": "stream",
-              "label": "CTR counters"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-req",
-            "target": "n-fs",
-            "label": "Bulk feature fetch"
-          },
-          {
-            "id": "e2",
-            "source": "n-fs",
-            "target": "n-ps1",
-            "label": "Embedding lookup"
-          },
-          {
-            "id": "e3",
-            "source": "n-fs",
-            "target": "n-ps2",
-            "label": "Hot ad ids"
-          },
-          {
-            "id": "e4",
-            "source": "n-fs",
-            "target": "n-ctr",
-            "label": "Smoothed CTR stats"
-          }
-        ]
+        "symptoms": "A newly deployed model boasts a phenomenal offline AUC of 0.94. However, an hour after deployment, live CTR drops by 35% and revenue plummets. Production calibration graphs show the model is wildly overconfident and frequently wrong.",
+        "interviewerSetup": "The stream processor doing the log join is pulling fresh user/ad features at the time the click arrives, rather than at the time of the impression. This leaks future engagement state into the training features. In production, those future features aren't available at scoring time."
       },
       "incident": {
         "nodeIds": [
-          "n-fs",
-          "n-ps2"
+          "n-joiner",
+          "n-impression-log",
+          "n-click-log"
         ],
         "edgeIds": [
-          "e3"
+          "e8",
+          "e9"
         ],
-        "headline": "Skewed id hashing creates a hot embedding shard under viral ads"
+        "headline": "Model performs perfectly offline but degrades in production"
       },
       "miniPack": {
         "agenda": [
           {
             "id": "incident.fix",
             "stage": "incident",
-            "dimension": "scalability",
+            "dimension": "data",
             "weight": 3,
             "required": true,
-            "goal": "Represent billions of sparse ids and fresh statistics as features that fit in memory and time.",
-            "opener": "Latency blew up during a big campaign launch—the feature lookup and embedding path is highlighted. What's happening and how would you fix it?",
+            "goal": "Build labeled training examples using strictly point-in-time features to absolutely guarantee zero data leakage.",
+            "opener": "A new model boasts a phenomenal offline AUC, but an hour after deployment, live CTR dropped by 35% because it's making wildly incorrect predictions. Looking at how the Log Joiner handles the Impression and Click streams, what's failing in our data generation and how do we fix it?",
             "evidence": {
-              "strong": "Uses hashing and learned embedding tables for sparse ids, sharded across parameter servers with hot ids cached, adds crosses or an interaction layer, and smoothed CTR counters per ad and advertiser over several windows from a stream, using priors so new ads aren't extreme.",
-              "adequate": "Mentions embeddings or one-hot but not memory size, sharding or smoothing.",
-              "weak": "One-hot encodes every id or uses raw unsmoothed CTRs."
+              "strong": "Identifies temporal feature leakage. Explains that fetching features at join time allows future state (post-click data) to leak into training. Recommends point-in-time logging where features are logged directly at serving time and passed through the impression stream, joining only the label later.",
+              "adequate": "Realizes the model is somehow learning from future data or cheating, and suggests fixing the timestamp logic in the joiner to use older features.",
+              "weak": "Suggests rolling back the model to tune hyperparameters, increasing regularization, or blames the feature store for being too slow to update."
             },
-            "misconceptions": [
-              {
-                "id": "feat.raw_ctr",
-                "pattern": "Uses raw clicks divided by impressions as a feature for every ad.",
-                "challenge": "A new ad has one click from two impressions. What CTR feature does it get?"
-              }
-            ],
             "probes": [
-              "How big are the embedding tables, and where do they live?",
-              "How fresh do the counter features need to be?"
+              "How do we mathematically guarantee the features used in training exactly match what the scorer saw at auction time?"
             ],
             "hints": [
-              "Learned vectors per id handle large vocabularies.",
-              "Add a prior to counts that are still small."
+              "The offline evaluation says the model is practically clairvoyant. But live, it's terrible. What 'future' information could the training data have that the live scorer doesn't?",
+              "If we join impression logs and click logs in the stream processor, and pull the user's features from a database *at the time of the join*, what happens if the user just clicked?"
             ],
-            "referenceFix": "Re-shard with consistent hashing and many virtual nodes, replicate mega-hot embeddings locally in the scorer, add smoothed CTR priors from the stream, and cache top-N ad vectors with proactive refresh."
+            "referenceFix": "Implement point-in-time logging by serializing the exact features used at serving time into the impression log, and join those directly with clicks strictly by request ID.",
+            "misconceptions": [
+              {
+                "id": "leakage.tune_hyperparameters",
+                "pattern": "The model just overfit the training data. We need to add more regularization or dropout.",
+                "challenge": "Regularization prevents overfitting to noise, but this is a massive drop in predictive power strictly in production. What if the training data itself contains information the live scorer doesn't have?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "ad-click-prediction/stale-model-after-trend",
-      "title": "Model misses sudden CTR shift after viral creative",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.freshness",
-      "scenario": {
-        "symptoms": "Revenue per mille dropped 18% for 36 hours after a meme creative went viral. Offline AUC still looks healthy but live calibration error doubled and under-delivery alerts fired for new creatives.",
-        "interviewerSetup": "Production serves a daily snapshot while training retrains weekly with cold start. Incremental updates were disabled after a bad deploy last quarter."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-log",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 120
-            },
-            "data": {
-              "kind": "stream",
-              "label": "Click stream"
-            }
-          },
-          {
-            "id": "n-train",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 120
-            },
-            "data": {
-              "kind": "training",
-              "label": "Trainer"
-            }
-          },
-          {
-            "id": "n-reg",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 260
-            },
-            "data": {
-              "kind": "model-registry",
-              "label": "Model registry"
-            }
-          },
-          {
-            "id": "n-serve",
-            "type": "systemNode",
-            "position": {
-              "x": 500,
-              "y": 120
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "Live scorer"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-log",
-            "target": "n-train",
-            "label": "Hourly examples"
-          },
-          {
-            "id": "e2",
-            "source": "n-train",
-            "target": "n-reg",
-            "label": "Publish snapshot"
-          },
-          {
-            "id": "e3",
-            "source": "n-reg",
-            "target": "n-serve",
-            "label": "Load weights"
-          },
-          {
-            "id": "e4",
-            "source": "n-log",
-            "target": "n-serve",
-            "label": "Logging only"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-reg",
-          "n-serve"
-        ],
-        "edgeIds": [
-          "e3"
-        ],
-        "headline": "Stale daily snapshot cannot track abrupt CTR regime change"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Keep the model fresh as ads and behaviour change, and push updates safely.",
-            "opener": "The registry still serves yesterday's weights while traffic behavior changed overnight—what would you change in the training and serving loop?",
-            "evidence": {
-              "strong": "Justifies frequent incremental training (hours) from a measured freshness gain plus periodic full retrains, validates each snapshot on a recent holdout for log loss and calibration before pushing, and can roll back.",
-              "adequate": "Retrains on a schedule but with no validation gate or rollback.",
-              "weak": "Retrains rarely and pushes models without checks."
-            },
-            "misconceptions": [
-              {
-                "id": "fresh.weekly",
-                "pattern": "Thinks a weekly retrain is fine for ads.",
-                "challenge": "A big campaign launches Monday morning. What does a model trained last Sunday know about it?"
-              }
-            ],
-            "probes": [
-              "How would you measure whether fresher models help?",
-              "What stops a corrupted batch of logs from breaking production?"
-            ],
-            "hints": [
-              "Compare models trained on data ending on different days.",
-              "Check each new snapshot before it serves traffic."
-            ],
-            "referenceFix": "Enable warm-start incremental training on recent windows, canary new snapshots against live traffic, auto-rollback on calibration drift, and shorten the promotion cadence with shadow scoring."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "ad-click-prediction/new-campaign-zero-delivery",
-      "title": "Brand-new campaigns get almost no impressions",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.coldstart",
-      "scenario": {
-        "symptoms": "Launch day reports show new campaigns stuck below 200 impressions despite high budgets. Auction simulators show their ads ranked last because pCTR estimates sit near zero.",
-        "interviewerSetup": "The model uses raw historical CTR features with no hierarchical priors. Fresh ad ids have zero clicks so embeddings and counters collapse scores."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-ad",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 140
-            },
-            "data": {
-              "kind": "client",
-              "label": "New campaign"
-            }
-          },
-          {
-            "id": "n-fs",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "feature-store",
-              "label": "Feature builder"
-            }
-          },
-          {
-            "id": "n-emb",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 80
-            },
-            "data": {
-              "kind": "embedding",
-              "label": "Ad embeddings"
-            }
-          },
-          {
-            "id": "n-serve",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 200
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "Scorer"
-            }
-          },
-          {
-            "id": "n-auc",
-            "type": "systemNode",
-            "position": {
-              "x": 680,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Auction"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-ad",
-            "target": "n-fs",
-            "label": "Register creative"
-          },
-          {
-            "id": "e2",
-            "source": "n-fs",
-            "target": "n-emb",
-            "label": "Cold id lookup"
-          },
-          {
-            "id": "e3",
-            "source": "n-fs",
-            "target": "n-serve",
-            "label": "Sparse features"
-          },
-          {
-            "id": "e4",
-            "source": "n-serve",
-            "target": "n-auc",
-            "label": "pCTR bid"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-fs",
-          "n-emb"
-        ],
-        "edgeIds": [
-          "e2",
-          "e3"
-        ],
-        "headline": "Zero-history ads get extreme low scores without smoothing or exploration"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "tradeoffs",
-            "weight": 3,
-            "required": true,
-            "goal": "Give brand-new ads sensible predictions and a chance to collect data.",
-            "opener": "New advertisers say the system never spends their budget—the scoring features for cold ads are highlighted. Why, and how do you fix delivery fairness?",
-            "evidence": {
-              "strong": "Uses advertiser and category priors, content embeddings of the creative's image and text, smoothed counters, and a small exploration budget, then lets real engagement take over quickly through fresh counters.",
-              "adequate": "Falls back to a category average but no exploration or content features.",
-              "weak": "Gives new ads a zero or random prediction."
-            },
-            "misconceptions": [
-              {
-                "id": "cold.zero",
-                "pattern": "Thinks new ads can wait until they have data.",
-                "challenge": "If new ads are never shown because they have no clicks, how do they ever get clicks?"
-              }
-            ],
-            "probes": [
-              "Which information exists about an ad before anyone has seen it?",
-              "How much traffic would you spend exploring?"
-            ],
-            "hints": [
-              "The advertiser and the creative itself carry signal.",
-              "A little exploration buys data."
-            ],
-            "referenceFix": "Add hierarchical priors by advertiser and category, smoothed CTR counters, creative-content embeddings for cold start, and controlled exploration slots with capped regret."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "ad-click-prediction/sequential-feature-budget-blow",
-      "title": "Sequential feature fetches blow the 80 ms scoring budget",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.latency",
-      "scenario": {
-        "symptoms": "Feed ad load p99 exceeded 120 ms after enabling richer cross features. Traces show dozens of serial RPCs to the feature store before GPU batch inference even starts.",
-        "interviewerSetup": "The scorer calls user, ad, and cross features one after another per candidate batch instead of a single bulk fetch or two-stage pruning."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-feed",
-            "type": "systemNode",
-            "position": {
-              "x": 40,
-              "y": 120
-            },
-            "data": {
-              "kind": "mobile",
-              "label": "Mobile feed"
-            }
-          },
-          {
-            "id": "n-rank",
-            "type": "systemNode",
-            "position": {
-              "x": 220,
-              "y": 120
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Ranking service"
-            }
-          },
-          {
-            "id": "n-fs",
-            "type": "systemNode",
-            "position": {
-              "x": 420,
-              "y": 120
-            },
-            "data": {
-              "kind": "feature-store",
-              "label": "Feature store"
-            }
-          },
-          {
-            "id": "n-gpu",
-            "type": "systemNode",
-            "position": {
-              "x": 620,
-              "y": 120
-            },
-            "data": {
-              "kind": "gpu",
-              "label": "GPU batch scorer"
-            }
-          },
-          {
-            "id": "n-cache",
-            "type": "systemNode",
-            "position": {
-              "x": 420,
-              "y": 260
-            },
-            "data": {
-              "kind": "cache",
-              "label": "Hot feature cache"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-feed",
-            "target": "n-rank",
-            "label": "Ad candidates"
-          },
-          {
-            "id": "e2",
-            "source": "n-rank",
-            "target": "n-fs",
-            "label": "Serial RPCs"
-          },
-          {
-            "id": "e3",
-            "source": "n-fs",
-            "target": "n-cache",
-            "label": "Per-id lookups"
-          },
-          {
-            "id": "e4",
-            "source": "n-rank",
-            "target": "n-gpu",
-            "label": "Batch infer"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-rank",
-          "n-fs"
-        ],
-        "edgeIds": [
-          "e2",
-          "e3"
-        ],
-        "headline": "Serial feature RPCs dominate latency before lightweight pruning or batching"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "scalability",
-            "weight": 3,
-            "required": true,
-            "goal": "Score hundreds of candidates within the scoring budget at peak load.",
-            "opener": "We have only 80 ms end-to-end but the highlighted path shows serial feature RPCs—how would you restructure scoring to fit the budget?",
-            "evidence": {
-              "strong": "Uses a light model to trim candidates before the heavy model, batches requests on GPUs, caches hot embeddings and ad features on inference hosts, sets a per-step budget with a fallback score when the heavy model times out, and sizes the fleet from predictions per second.",
-              "adequate": "Mentions caching or a smaller model without numbers or a fallback.",
-              "weak": "Assumes the heavy model can score everything in time."
-            },
-            "misconceptions": [
-              {
-                "id": "lat.one_model",
-                "pattern": "Believes one large model can score all candidates within budget.",
-                "challenge": "How many predictions per second is that at peak, and what does each cost?"
-              }
-            ],
-            "probes": [
-              "What happens when the heavy model is slow for one request?",
-              "How many predictions per second does the fleet need?"
-            ],
-            "hints": [
-              "A cheap first pass can shrink the candidate list.",
-              "Batching across requests helps GPUs."
-            ],
-            "referenceFix": "Collapse feature reads into one bulk request, add a lightweight first-stage model on cheap features, colocate hot embeddings in-process, and batch GPU inference with strict per-stage timeouts."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

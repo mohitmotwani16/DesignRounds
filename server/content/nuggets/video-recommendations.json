@@ -1,267 +1,591 @@
 {
+  "schemaVersion": 2,
   "promptId": "video-recommendations",
   "packVersion": "pack-bccd1ebd",
   "inputsFingerprint": "8dfd129a01c3128d608e8154cf73ee29db347c09c317a4e98eb25ac3fb56f66b",
+  "design": {
+    "summary": "This architecture powers personalized YouTube video recommendations. Viewers hit the API Gateway, which calls the Feed Orchestrator to assemble the feed. The orchestrator fetches candidates from a Retriever, scores them using a Heavy Ranker, and applies policy guardrails. Actions are logged via a click stream to update real-time session context and archive data in a lake for continuous model training.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-mobile",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "mobile",
+            "label": "Mobile App"
+          }
+        },
+        {
+          "id": "api-gw",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "rec-service",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "recommender",
+            "label": "Feed Orchestrator"
+          }
+        },
+        {
+          "id": "click-stream",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 430
+          },
+          "data": {
+            "kind": "stream",
+            "label": "Action Event Log"
+          }
+        },
+        {
+          "id": "retrieval",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "retriever",
+            "label": "Candidate Generator"
+          }
+        },
+        {
+          "id": "ranker",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "model-serving",
+            "label": "Heavy Ranker"
+          }
+        },
+        {
+          "id": "policy",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "guardrails",
+            "label": "Policy & Diversity"
+          }
+        },
+        {
+          "id": "session-stream",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 430
+          },
+          "data": {
+            "kind": "stream-processor",
+            "label": "Context Streamer"
+          }
+        },
+        {
+          "id": "vector-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "vector-db",
+            "label": "ANN Index"
+          }
+        },
+        {
+          "id": "feature-store",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "feature-store",
+            "label": "Feature Store"
+          }
+        },
+        {
+          "id": "training-data",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 430
+          },
+          "data": {
+            "kind": "data-lake",
+            "label": "Training Lake"
+          }
+        },
+        {
+          "id": "model-reg",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "model-registry",
+            "label": "Model Registry"
+          }
+        },
+        {
+          "id": "trainer",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 430
+          },
+          "data": {
+            "kind": "training",
+            "label": "Model Trainer"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "c-mobile",
+          "target": "api-gw",
+          "label": "requests"
+        },
+        {
+          "id": "e2",
+          "source": "api-gw",
+          "target": "rec-service",
+          "label": "get feed"
+        },
+        {
+          "id": "e3",
+          "source": "api-gw",
+          "target": "click-stream",
+          "label": "log events",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e4",
+          "source": "rec-service",
+          "target": "retrieval",
+          "label": "get candidates"
+        },
+        {
+          "id": "e5",
+          "source": "rec-service",
+          "target": "ranker",
+          "label": "score candidates"
+        },
+        {
+          "id": "e6",
+          "source": "rec-service",
+          "target": "policy",
+          "label": "filter"
+        },
+        {
+          "id": "e7",
+          "source": "retrieval",
+          "target": "vector-db",
+          "label": "kNN search"
+        },
+        {
+          "id": "e8",
+          "source": "ranker",
+          "target": "feature-store",
+          "label": "fetch features"
+        },
+        {
+          "id": "e9",
+          "source": "click-stream",
+          "target": "session-stream",
+          "label": "consume events",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e10",
+          "source": "session-stream",
+          "target": "feature-store",
+          "label": "update context",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e11",
+          "source": "click-stream",
+          "target": "training-data",
+          "label": "archive logs",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e12",
+          "source": "training-data",
+          "target": "trainer",
+          "label": "batch read"
+        },
+        {
+          "id": "e13",
+          "source": "trainer",
+          "target": "model-reg",
+          "label": "publish"
+        },
+        {
+          "id": "e14",
+          "source": "ranker",
+          "target": "model-reg",
+          "label": "pull weights"
+        },
+        {
+          "id": "e15",
+          "source": "trainer",
+          "target": "vector-db",
+          "label": "update embeddings",
+          "data": {
+            "style": "async"
+          }
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "video-recommendations/retrieval_latency_timeout",
-      "title": "ANN Retrieval Timeout Empties the Candidate Pool",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.retrieval",
-      "scenario": {
-        "symptoms": "Home feed shows generic trending only for 20% of users during peak. p99 retrieval stage exceeds 120ms budget and ranker receives zero candidates.",
-        "interviewerSetup": "Two-stage recommenders treat ANN timeout as empty result without fallback to inverted index or cached candidates."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-user", "type": "systemNode", "position": { "x": 60, "y": 150 }, "data": { "kind": "user", "label": "Viewer" } },
-          { "id": "node-retrieval", "type": "systemNode", "position": { "x": 260, "y": 150 }, "data": { "kind": "search-service", "label": "ANN Retrieval" } },
-          { "id": "node-index", "type": "systemNode", "position": { "x": 260, "y": 300 }, "data": { "kind": "shard", "label": "Fallback Index (unused)" } },
-          { "id": "node-rank", "type": "systemNode", "position": { "x": 480, "y": 150 }, "data": { "kind": "ml-serving", "label": "Ranker" } }
-        ],
-        "edges": [
-          { "id": "e-user-ret", "source": "node-user", "target": "node-retrieval", "label": "Request feed" },
-          { "id": "e-ret-rank", "source": "node-retrieval", "target": "node-rank", "label": "Empty on timeout" },
-          { "id": "e-index-skip", "source": "node-index", "target": "node-retrieval", "label": "Not wired" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
-      },
-      "incident": {
-        "nodeIds": ["node-retrieval", "node-index"],
-        "edgeIds": ["e-ret-rank"],
-        "headline": "Hard dependency on slow ANN retrieval yields blank feeds instead of degraded candidates"
-      },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_retrieval_fallback",
-          "stage": "incident",
-          "dimension": "scalability",
-          "weight": 3,
-          "required": true,
-          "goal": "Retrieve candidates within budget using sharded ANN, timeouts, and fallback retrieval paths.",
-          "opener": "When vector search timed out, users saw only trending. How do you retrieve hundreds of candidates fast enough to rank?",
-          "evidence": {
-            "strong": "Sharded ANN with per-shard top-k and timeout, approximate then refine, fallback to co-occurrence or subscription index, cache recent candidates per user.",
-            "adequate": "Single ANN index without timeout handling.",
-            "weak": "Scan all videos."
-          },
-          "misconceptions": [{ "id": "ret.one", "pattern": "Single global ANN query at billion scale.", "challenge": "What happens at p99 when one shard is hot?" }],
-          "probes": ["What candidates do you show if ANN fails?", "How many candidates does ranker need?"],
-          "hints": ["Degrade gracefully, not empty.", "Parallel shard queries with timeout."],
-          "referenceFix": "ANN with shard timeouts plus inverted-index fallback and cached personal candidates."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "video-recommendations/feedback_loop_spam",
-      "title": "Clickbait Feedback Loop Dominates Ranker Training",
+      "id": "video-recommendations/retrieval-timeout",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Retrieval Stage Times Out",
       "minutes": 3,
-      "parentAgendaItemId": "deep.feedback",
+      "parentAgendaItemId": "hl.funnel",
       "scenario": {
-        "symptoms": "Average watch time drops 15% while click-through rises. Model amplifies misleading thumbnails because training labels are click-only.",
-        "interviewerSetup": "Daily retrain uses logistic loss on clicks without watch-time or satisfaction labels; creators gamify titles."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-logs", "type": "systemNode", "position": { "x": 80, "y": 200 }, "data": { "kind": "clickstream", "label": "Click Logs" } },
-          { "id": "node-train", "type": "systemNode", "position": { "x": 280, "y": 200 }, "data": { "kind": "ml-training", "label": "Ranker Trainer" } },
-          { "id": "node-serve", "type": "systemNode", "position": { "x": 480, "y": 200 }, "data": { "kind": "ml-serving", "label": "Feed Ranker" } },
-          { "id": "node-watch", "type": "systemNode", "position": { "x": 280, "y": 40 }, "data": { "kind": "metrics", "label": "Watch Time (ignored)" } }
-        ],
-        "edges": [
-          { "id": "e-logs-train", "source": "node-logs", "target": "node-train", "label": "Click labels" },
-          { "id": "e-train-serve", "source": "node-train", "target": "node-serve", "label": "Deploy" },
-          { "id": "e-watch-skip", "source": "node-watch", "target": "node-train", "label": "Not in loss" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "At peak traffic, 20% of users see only a generic 'Trending' feed. The Feed Orchestrator logs show p99 latency spiking above 2.5 seconds.",
+        "interviewerSetup": "The Candidate Generator calls the ANN index but has no strict timeout. When the vector DB slows down, the entire request hangs. The fix is setting a strict 100ms timeout and falling back to a cached generic feed."
       },
       "incident": {
-        "nodeIds": ["node-train", "node-logs"],
-        "edgeIds": ["e-logs-train"],
-        "headline": "Click-only training feedback creates exploitative recommendation feedback loop"
+        "nodeIds": [
+          "rec-service"
+        ],
+        "edgeIds": [
+          "e4"
+        ],
+        "headline": "Missing timeout in candidate retrieval causes empty feeds"
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_feedback_signals",
-          "stage": "incident",
-          "dimension": "data",
-          "weight": 3,
-          "required": true,
-          "goal": "Train on watch-time, satisfaction, and debiased implicit feedback rather than clicks alone.",
-          "opener": "CTR went up but viewers watch less. What signals do you learn from and how do you avoid clickbait loops?",
-          "evidence": {
-            "strong": "Multi-objective labels with watch time and completion, position debiasing, creator quality penalties, explore/exploit, human eval on holdout.",
-            "adequate": "Adds watch time feature without changing primary loss.",
-            "weak": "Optimize clicks only."
-          },
-          "misconceptions": [{ "id": "fb.click", "pattern": "Equates click with user satisfaction.", "challenge": "Does a click on a misleading thumbnail help the user?" }],
-          "probes": ["How do you measure satisfaction?", "What stops creators gaming the objective?"],
-          "hints": ["Watch time often beats click.", "Debias logged bandit feedback."],
-          "referenceFix": "Train on expected watch time with debiasing; guardrails on misleading content features."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Identify the lack of a circuit breaker/timeout and apply a fallback strategy.",
+            "opener": "We're seeing a spike in p99 latency and some users are getting generic feeds. I've highlighted the Feed Orchestrator. What broke and how do we fix it?",
+            "evidence": {
+              "strong": "Sets a strict timeout on the `get candidates` RPC call, implements a fallback to a fast cached generic feed or trending list, and protects the orchestrator with circuit breakers.",
+              "adequate": "Adds a timeout and mentions falling back to a trending list when it fires.",
+              "weak": "Suggests just scaling up the backend without adding application-level protections."
+            },
+            "probes": [
+              "How do we serve a partial response if only some candidate sources time out?",
+              "What happens to the ranker if it receives an empty list?"
+            ],
+            "hints": [
+              "Look at the Feed Orchestrator's dependency on the Candidate Generator.",
+              "What happens if a backend service takes too long to respond to a synchronous call?"
+            ],
+            "referenceFix": "Implement a strict 100ms RPC timeout on the Feed Orchestrator's call to the Candidate Generator, with a circuit breaker that falls back to a cached list of personalized or trending candidates.",
+            "misconceptions": [
+              {
+                "id": "db.scale",
+                "pattern": "Scale up the vector DB to handle the load.",
+                "challenge": "If the DB still slows down during a sudden spike, how does the Feed Orchestrator prevent the entire feed from timing out?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "video-recommendations/new_creator_cold_start",
-      "title": "New Creator Videos Never Leave Explore Pool",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.coldstart",
-      "scenario": {
-        "symptoms": "Uploads from new channels get under 50 impressions unless creator is manually featured. Ranker scores rely on channel historical watch hours unavailable for new accounts.",
-        "interviewerSetup": "No exploration bucket or content-based retrieval boost; model defaults cold items to global prior near zero."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-upload", "type": "systemNode", "position": { "x": 60, "y": 150 }, "data": { "kind": "ingestion", "label": "New Upload" } },
-          { "id": "node-ret", "type": "systemNode", "position": { "x": 260, "y": 150 }, "data": { "kind": "embedding", "label": "Content Retrieval" } },
-          { "id": "node-rank", "type": "systemNode", "position": { "x": 460, "y": 150 }, "data": { "kind": "ml-serving", "label": "Ranker (cold prior)" } },
-          { "id": "node-explore", "type": "systemNode", "position": { "x": 260, "y": 300 }, "data": { "kind": "experiment", "label": "Explore Slot (0%)" } }
-        ],
-        "edges": [
-          { "id": "e-up-ret", "source": "node-upload", "target": "node-ret", "label": "Indexed" },
-          { "id": "e-ret-rank", "source": "node-ret", "target": "node-rank", "label": "Low score" },
-          { "id": "e-explore-skip", "source": "node-explore", "target": "node-rank", "label": "Disabled" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
-      },
-      "incident": {
-        "nodeIds": ["node-rank", "node-explore"],
-        "edgeIds": ["e-explore-skip"],
-        "headline": "Cold-start ranker scores trap new creator content without exploration impressions"
-      },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_creator_coldstart",
-          "stage": "incident",
-          "dimension": "tradeoffs",
-          "weight": 3,
-          "required": true,
-          "goal": "Give new videos impressions via content features, exploration slots, and smoothed priors.",
-          "opener": "A new creator's first video never gets recommended. How does it get initial impressions?",
-          "evidence": {
-            "strong": "Content embedding similarity, small guaranteed explore traffic, smoothed channel priors, separate cold-start ranker, cap spam uploads.",
-            "adequate": "Manual editorial featuring only.",
-            "weak": "Pure collaborative filtering."
-          },
-          "misconceptions": [{ "id": "cold.cf", "pattern": "Requires history before any recommendation.", "challenge": "How does a brand-new video get its first 100 views?" }],
-          "probes": ["What content signals exist on upload day?", "How much explore traffic is safe?"],
-          "hints": ["Exploration buys learning signal.", "Content features work without history."],
-          "referenceFix": "Explore bucket plus content-based retrieval boost for fresh uploads."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "video-recommendations/ranking_feature_staleness",
-      "title": "Stale User Features Recommend Yesterday's Interests",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.ranking",
-      "scenario": {
-        "symptoms": "Users binge a new topic but feed keeps pushing old genre for 6 hours. Real-time clicks not reflected in ranker feature store refresh lag.",
-        "interviewerSetup": "User embedding updated batch every 4 hours in offline store; online serving reads cached features without streaming updates."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-clicks", "type": "systemNode", "position": { "x": 60, "y": 150 }, "data": { "kind": "clickstream", "label": "Real-Time Clicks" } },
-          { "id": "node-batch", "type": "systemNode", "position": { "x": 260, "y": 300 }, "data": { "kind": "feature-store", "label": "Batch Feature Store (4h)" } },
-          { "id": "node-rank", "type": "systemNode", "position": { "x": 460, "y": 150 }, "data": { "kind": "ml-serving", "label": "Feed Ranker" } },
-          { "id": "node-stream", "type": "systemNode", "position": { "x": 260, "y": 80 }, "data": { "kind": "t-kafka", "label": "Event Stream (unused)" } }
-        ],
-        "edges": [
-          { "id": "e-clicks-stream", "source": "node-clicks", "target": "node-stream", "label": "Events" },
-          { "id": "e-batch-rank", "source": "node-batch", "target": "node-rank", "label": "Stale embedding" },
-          { "id": "e-stream-skip", "source": "node-stream", "target": "node-rank", "label": "Not connected" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
-      },
-      "incident": {
-        "nodeIds": ["node-batch", "node-stream"],
-        "edgeIds": ["e-batch-rank"],
-        "headline": "Batch-only user features lag behind session intent during ranking"
-      },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_ranking_freshness",
-          "stage": "incident",
-          "dimension": "data",
-          "weight": 3,
-          "required": true,
-          "goal": "Blend near-line feature updates with batch embeddings for responsive ranking.",
-          "opener": "User watched cooking videos all morning but still sees gaming clips. How fresh are ranking features at serve time?",
-          "evidence": {
-            "strong": "Lambda architecture: batch base features plus real-time delta from stream, session-level features in ranker, TTL cache invalidation on events.",
-            "adequate": "Hourly batch refresh only.",
-            "weak": "Daily batch features only."
-          },
-          "misconceptions": [{ "id": "rank.batch", "pattern": "Assumes daily batch is enough for feed.", "challenge": "How quickly should a click change the next page?" }],
-          "probes": ["Which features must be real-time?", "Where is session state stored?"],
-          "hints": ["Session features capture immediate intent.", "Stream deltas atop batch base."],
-          "referenceFix": "Online feature store updates from click stream; ranker combines session + user embedding."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "video-recommendations/offline_online_metric_mismatch",
-      "title": "Offline Lift Does Not Match Online Experiment",
+      "id": "video-recommendations/clickbait-objective",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Watch Time Plummets",
       "minutes": 3,
       "parentAgendaItemId": "deep.evaluation",
       "scenario": {
-        "symptoms": "New ranker shows +5% offline AUC but online A/B is flat and long-session users churn. Offline eval uses random negatives not matching production candidate generator.",
-        "interviewerSetup": "Offline pipeline scores held-out clicks against uniform random videos instead of hard negatives from retrieval stage."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-offline", "type": "systemNode", "position": { "x": 80, "y": 150 }, "data": { "kind": "evaluation", "label": "Offline Eval" } },
-          { "id": "node-prod", "type": "systemNode", "position": { "x": 280, "y": 150 }, "data": { "kind": "ml-serving", "label": "Production Ranker" } },
-          { "id": "node-ab", "type": "systemNode", "position": { "x": 480, "y": 150 }, "data": { "kind": "experiment", "label": "Online A/B" } },
-          { "id": "node-neg", "type": "systemNode", "position": { "x": 80, "y": 300 }, "data": { "kind": "metrics", "label": "Random Negatives" } }
-        ],
-        "edges": [
-          { "id": "e-neg-offline", "source": "node-neg", "target": "node-offline", "label": "Easy negatives" },
-          { "id": "e-offline-prod", "source": "node-offline", "target": "node-prod", "label": "Ship decision" },
-          { "id": "e-prod-ab", "source": "node-prod", "target": "node-ab", "label": "Flat metrics" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "After deploying the new ranking model, overall Click-Through Rate (CTR) jumps 15%, but average session length and total watch time plummet by 20%. User surveys indicate dissatisfaction.",
+        "interviewerSetup": "The model's loss function was changed to optimize purely for binary clicks, leading to clickbait recommendations. The fix is to change the objective to predicted watch time."
       },
       "incident": {
-        "nodeIds": ["node-offline", "node-neg"],
-        "edgeIds": ["e-neg-offline"],
-        "headline": "Misaligned offline evaluation overestimates ranker quality versus production candidate distribution"
+        "nodeIds": [
+          "trainer"
+        ],
+        "edgeIds": [],
+        "headline": "Model optimizes for clicks, causing a drop in watch time"
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_rec_eval",
-          "stage": "incident",
-          "dimension": "tradeoffs",
-          "weight": 3,
-          "required": true,
-          "goal": "Evaluate rankers with production-like negatives, interleaving, and online guardrail metrics.",
-          "opener": "Offline metrics loved the model but online experiment showed nothing. How do you evaluate recommendation changes?",
-          "evidence": {
-            "strong": "Sampled negatives from retrieval, counterfactual eval where possible, interleaving tests, online watch-time and churn guardrails, segment metrics.",
-            "adequate": "Offline AUC only.",
-            "weak": "Manual spot check of feed."
-          },
-          "misconceptions": [{ "id": "eval.auc", "pattern": "Trusts AUC with easy negatives.", "challenge": "Are random negatives as hard as retrieval candidates?" }],
-          "probes": ["Where do offline negatives come from?", "What online metric is primary?"],
-          "hints": ["Match eval to serving candidate set.", "Online test beats offline alone."],
-          "referenceFix": "Hard negatives from logged retrieval sets; interleaving before full A/B."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "requirements",
+            "weight": 1,
+            "required": true,
+            "goal": "Recognize the objective function flaw and switch to predicting satisfied watch time.",
+            "opener": "After our latest model deployment, CTR is up but watch time is down 20%. I've highlighted the Model Trainer. What's causing this and how do we fix it?",
+            "evidence": {
+              "strong": "Changes the loss function in the trainer to predict satisfied watch time instead of binary clicks, mitigating clickbait. Mentions adding guardrails for minimum watch time.",
+              "adequate": "Realizes the model is optimizing for clicks and changes it to watch time.",
+              "weak": "Suggests rolling back the model without identifying why the new one is failing."
+            },
+            "probes": [
+              "How do we define 'satisfied' watch time vs just letting a video play in the background?",
+              "Could we use a multi-task objective here to capture both clicks and watch time?"
+            ],
+            "hints": [
+              "If CTR is up but watch time is down, what kind of videos are users clicking on?",
+              "What metric is the Model Trainer trying to maximize during backpropagation?"
+            ],
+            "referenceFix": "Change the Model Trainer's loss function from binary cross-entropy on clicks to predicting expected satisfied watch time, using a multi-task setup if necessary.",
+            "misconceptions": [
+              {
+                "id": "model.revert",
+                "pattern": "Revert to the previous model version.",
+                "challenge": "Rolling back stops the bleeding, but what fundamental flaw in the new model's training objective caused the clickbait?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
+    },
+    {
+      "id": "video-recommendations/stale-session-context",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Stale Session Context",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.coldstart",
+      "scenario": {
+        "symptoms": "When a user suddenly changes their viewing behavior (e.g., clicking 5 fast-paced gaming videos), their feed still shows their old interests for the next 2 hours. New intent isn't reflected.",
+        "interviewerSetup": "Session features in the Feature Store are being updated by a slow batch process instead of real-time stream processing."
+      },
+      "incident": {
+        "nodeIds": [
+          "session-stream",
+          "feature-store"
+        ],
+        "edgeIds": [
+          "e10"
+        ],
+        "headline": "Batch feature updates delay real-time personalization"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Switch to real-time stream processing for session context and discuss the write-load trade-offs.",
+            "opener": "Users aren't seeing new recommendations when they start bingeing a new topic. The Context Streamer and Feature Store are highlighted. What's the bottleneck?",
+            "evidence": {
+              "strong": "Shifts from batch to real-time stream processing for session features (like recent clicks) to update the Feature Store instantly. Recognizes the trade-off between higher infrastructure cost/write load and immediate personalization.",
+              "adequate": "Suggests streaming the click events to update the user profile in the Feature Store immediately.",
+              "weak": "Suggests increasing the batch frequency to every 5 minutes instead of streaming."
+            },
+            "probes": [
+              "What happens to the Feature Store if we write every single click immediately?",
+              "How do we handle duplicate events in the stream?"
+            ],
+            "hints": [
+              "The Context Streamer is highlighted. How does data flow from a click to the Feature Store?",
+              "Are we pushing updates as they happen, or waiting to process them in chunks?"
+            ],
+            "referenceFix": "Configure the Context Streamer to consume the click stream in real-time, performing upserts directly into the Feature Store's online serving layer for immediate personalization.",
+            "misconceptions": [
+              {
+                "id": "batch.frequency",
+                "pattern": "Run the batch update every minute instead of every hour.",
+                "challenge": "Batching every minute is expensive and still introduces lag. How can we process individual user events as they happen?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "video-recommendations/cold-start-creators",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "New Creator Starvation",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.coldstart",
+      "scenario": {
+        "symptoms": "Videos uploaded by new creators receive exactly 0 impressions in the feed for the first 48 hours. They are completely ignored unless users search for the channel.",
+        "interviewerSetup": "Without historical engagement, collaborative filtering ignores new videos. They need a cold-start exploration bucket and content-based features."
+      },
+      "incident": {
+        "nodeIds": [
+          "retrieval",
+          "rec-service"
+        ],
+        "edgeIds": [
+          "e4"
+        ],
+        "headline": "Lack of exploration prevents new videos from being surfaced"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "tradeoffs",
+            "weight": 2,
+            "required": true,
+            "goal": "Implement an exploration mechanism and content-based embeddings for new uploads.",
+            "opener": "New creators are complaining their uploads get zero impressions. Look at the Feed Orchestrator and Candidate Generator. Why are we starving new content?",
+            "evidence": {
+              "strong": "Injects an exploration mechanism by allocating a percentage of feed slots to new videos. Uses content-based embeddings (titles, audio, tags) in retrieval before engagement data exists. Identifies the tradeoff of lower immediate CTR for long-term creator retention.",
+              "adequate": "Suggests dedicating a few slots in the feed for new videos to gather engagement data.",
+              "weak": "Suggests manually boosting new creators or adding them to the trending list."
+            },
+            "probes": [
+              "How do we generate a vector for a video that has zero watch history?",
+              "What metric tells us if our exploration strategy is working?"
+            ],
+            "hints": [
+              "If a video has no clicks, collaborative filtering can't recommend it.",
+              "How do we learn if a new video is good without sacrificing the relevance of the whole feed?"
+            ],
+            "referenceFix": "Extract content-based features (title, thumbnail) to generate initial vectors for retrieval, and allocate 5% of feed slots in the orchestrator strictly for random exploration of unproven content.",
+            "misconceptions": [
+              {
+                "id": "trending.boost",
+                "pattern": "Put new videos in the trending feed to get them views.",
+                "challenge": "Trending is for popular content. If we flood it with untested new videos, what happens to the trending feed's quality?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "video-recommendations/position-bias-feedback",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "The Rich Get Richer Loop",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.ranking",
+      "scenario": {
+        "symptoms": "Over a few weeks, catalogue coverage drops 35%. The model constantly reinforces the exact same top 5 videos for every user segment, ignoring newly trending content.",
+        "interviewerSetup": "Position bias causes videos shown at the top to get clicked more, which the trainer interprets as high relevance, creating a feedback loop."
+      },
+      "incident": {
+        "nodeIds": [
+          "click-stream",
+          "trainer",
+          "ranker"
+        ],
+        "edgeIds": [
+          "e11",
+          "e12"
+        ],
+        "headline": "Position bias creates a degenerate feedback loop"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 3,
+            "required": true,
+            "goal": "Break the degenerate feedback loop by addressing position bias in training and serving.",
+            "opener": "Over the last few weeks, the top 5 videos in every feed are exactly the same, and catalogue coverage has tanked. I've highlighted the Action Event Log, Trainer, and Ranker. What's causing this loop and how do we break it?",
+            "evidence": {
+              "strong": "Identifies position bias as the root cause, where top-ranked videos get more clicks inherently. Fixes it by logging the serving position, adding position as a feature during model training, and fixing it to a neutral baseline value (like 0 or 1) during inference to debias predictions.",
+              "adequate": "Understand that being at the top causes more clicks and suggests randomizing the feed to break the loop.",
+              "weak": "Suggests retraining the model more frequently or penalizing popular videos arbitrarily."
+            },
+            "probes": [
+              "How do we safely capture the effect of UI placement on user clicks in our logs?",
+              "When we score candidates in production, what value should we pass for the 'position' feature?"
+            ],
+            "hints": [
+              "Why would a video shown in slot #1 get clicked more than the exact same video in slot #10?",
+              "If our logs only capture clicks, how does the model know if a click was due to high relevance or just prime real estate?"
+            ],
+            "referenceFix": "Log the display position of every impression in the Event Log. Pass position as a feature to the Model Trainer. During inference in the Ranker, fix the position feature to a constant (e.g., 0) to remove the bias.",
+            "misconceptions": [
+              {
+                "id": "retrain.often",
+                "pattern": "Retrain the model every hour to catch new trends.",
+                "challenge": "If the training data itself is biased by where we placed the videos on the screen, won't training more often just accelerate the loop?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
     }
   ]
 }

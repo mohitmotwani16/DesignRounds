@@ -1,693 +1,576 @@
 {
+  "schemaVersion": 2,
   "promptId": "llm-eval-platform",
   "packVersion": "pack-200f6659",
   "inputsFingerprint": "2791428e1188f10144287cc808b589f17f02a00f88f1994c26d10b6e4c9901bb",
+  "design": {
+    "summary": "This LLM evaluation platform orchestrates trials to test prompts and models against golden datasets. CI pipelines trigger the Run Orchestrator, which enqueues evaluation cases. Eval Workers process these cases, interacting with Agent Sandboxes and the Target Model via an LLM Gateway. Outputs are sent to the Grader Service, which uses a Judge Model to score them before saving to the Results Store for reporting.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "n-ci",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "ci-cd",
+            "label": "CI Pipeline"
+          }
+        },
+        {
+          "id": "n-dashboard",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {
+            "kind": "dashboard",
+            "label": "Eval Dashboard"
+          }
+        },
+        {
+          "id": "n-orch",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "orchestrator",
+            "label": "Run Orchestrator"
+          }
+        },
+        {
+          "id": "n-queue",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "queue",
+            "label": "Trial Queue"
+          }
+        },
+        {
+          "id": "n-datasets",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "database",
+            "label": "Golden Datasets"
+          }
+        },
+        {
+          "id": "n-worker",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "worker",
+            "label": "Eval Worker"
+          }
+        },
+        {
+          "id": "n-grader",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "evaluation",
+            "label": "Grader Service"
+          }
+        },
+        {
+          "id": "n-cache",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "cache",
+            "label": "Response Cache"
+          }
+        },
+        {
+          "id": "n-sandbox",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "container",
+            "label": "Agent Sandbox"
+          }
+        },
+        {
+          "id": "n-results",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "warehouse",
+            "label": "Results Store"
+          }
+        },
+        {
+          "id": "n-gateway",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 40
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "LLM Gateway"
+          }
+        },
+        {
+          "id": "n-llm-target",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 40
+          },
+          "data": {
+            "kind": "llm",
+            "label": "Target Model"
+          }
+        },
+        {
+          "id": "n-llm-judge",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 170
+          },
+          "data": {
+            "kind": "llm",
+            "label": "Judge Model"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "n-ci",
+          "target": "n-orch",
+          "label": "trigger run"
+        },
+        {
+          "id": "e2",
+          "source": "n-dashboard",
+          "target": "n-results",
+          "label": "query reports"
+        },
+        {
+          "id": "e3",
+          "source": "n-orch",
+          "target": "n-datasets",
+          "label": "fetch cases"
+        },
+        {
+          "id": "e4",
+          "source": "n-orch",
+          "target": "n-queue",
+          "label": "enqueue trials",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e5",
+          "source": "n-worker",
+          "target": "n-queue",
+          "label": "pull trials",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e6",
+          "source": "n-worker",
+          "target": "n-cache",
+          "label": "check cache"
+        },
+        {
+          "id": "e7",
+          "source": "n-worker",
+          "target": "n-gateway",
+          "label": "generate"
+        },
+        {
+          "id": "e8",
+          "source": "n-gateway",
+          "target": "n-llm-target",
+          "label": "prompt"
+        },
+        {
+          "id": "e9",
+          "source": "n-worker",
+          "target": "n-sandbox",
+          "label": "tool calls"
+        },
+        {
+          "id": "e10",
+          "source": "n-worker",
+          "target": "n-grader",
+          "label": "grade output"
+        },
+        {
+          "id": "e11",
+          "source": "n-grader",
+          "target": "n-gateway",
+          "label": "evaluate"
+        },
+        {
+          "id": "e12",
+          "source": "n-gateway",
+          "target": "n-llm-judge",
+          "label": "judge prompt"
+        },
+        {
+          "id": "e13",
+          "source": "n-worker",
+          "target": "n-results",
+          "label": "save scores"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "llm-eval-platform/deep-graders",
-      "title": "LLM Judge Scores Drift Without Calibration",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.graders",
+      "id": "llm-eval-platform/worker-timeout",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Eval Trials Fail with Timeout Errors",
+      "minutes": 2,
+      "parentAgendaItemId": "hl.architecture",
       "scenario": {
-        "symptoms": "Release quality gate flips pass/fail on identical prompts week to week; grader model updated silently.",
-        "interviewerSetup": "Automated eval uses raw LLM judge scores without golden-set calibration or human anchor checks."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-eval",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Eval Runner"
-            }
-          },
-          {
-            "id": "node-judge",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "Grader Model"
-            }
-          },
-          {
-            "id": "node-golden",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "database",
-              "label": "Golden Answers"
-            }
-          },
-          {
-            "id": "node-dash",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "monitoring-dashboard",
-              "label": "Score Dashboard"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-eval",
-            "target": "node-judge",
-            "label": "Score outputs"
-          },
-          {
-            "id": "e2",
-            "source": "node-eval",
-            "target": "node-golden",
-            "label": "Compare"
-          },
-          {
-            "id": "e3",
-            "source": "node-judge",
-            "target": "node-dash",
-            "label": "Unstable metrics"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "80% of evaluation trials report a 'Timeout' error in the Results Store. However, the Target Model provider dashboard shows the requests successfully generated after 45 seconds and billed to the account.",
+        "interviewerSetup": "The Eval Worker HTTP client has a default 30-second timeout, but the target LLM takes up to 45-60 seconds for complex prompts. The worker drops the connection early."
       },
       "incident": {
         "nodeIds": [
-          "node-judge",
-          "node-eval"
+          "n-worker"
         ],
         "edgeIds": [
-          "e1"
+          "e7"
         ],
-        "headline": "Uncalibrated LLM grader produces non-reproducible eval scores"
+        "headline": "Trials failing with timeouts while LLM provider reports success"
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_graders",
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Fix the timeout configuration to match the LLM generation time.",
+            "opener": "We're seeing a flood of timeout errors in the trial results, but the target model is still generating and billing us for them. Look at the worker and gateway—what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identify the HTTP timeout mismatch and increase the worker's timeout to comfortably exceed the LLM's maximum expected latency (e.g., 60-90 seconds).",
+              "adequate": "Increase the timeout on the worker.",
+              "weak": "Assume the LLM provider is down or suggest implementing retries without changing the timeout."
+            },
+            "probes": [
+              "What is a reasonable timeout for complex LLM generations?",
+              "How should the worker handle transient network failures versus timeouts?"
+            ],
+            "hints": [
+              "Compare the duration of the successful requests on the provider's side with the worker's error logs.",
+              "If the worker throws an error before the LLM finishes generating, what configuration setting is too low?"
+            ],
+            "referenceFix": "Increase the worker's HTTP client timeout to 60-90 seconds to match the LLM's maximum generation time.",
+            "misconceptions": [
+              {
+                "id": "timeout.provider_down",
+                "pattern": "The LLM provider is down or overloaded.",
+                "challenge": "If the provider is down, why does their dashboard show the requests successfully completing and billing us?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "llm-eval-platform/agent-sandbox-leak",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Agent Eval Issues Real Refunds",
+      "minutes": 3,
+      "parentAgendaItemId": "deep.agents",
+      "scenario": {
+        "symptoms": "A staging eval run testing a customer service agent processed 200 live refund API calls, totaling $18k in real money.",
+        "interviewerSetup": "The Agent Sandbox was configured with production API keys or hit a live third-party endpoint instead of a mock."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-sandbox",
+          "n-worker"
+        ],
+        "edgeIds": [
+          "e9"
+        ],
+        "headline": "Staging eval run processes live refund API calls"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Isolate the sandbox to ensure agent evaluations cannot affect real-world state.",
+            "opener": "Finance just flagged $18k in real refunds issued during an eval run in staging. Look at the agent sandbox—how did this happen and how do we stop it?",
+            "evidence": {
+              "strong": "Sandbox the environment securely by using mocked external APIs, simulated users, and ensuring no production credentials are in the eval environment. Discuss the trade-offs of mock fidelity versus safety.",
+              "adequate": "Use fake API keys or mock the payment API so it doesn't use real money.",
+              "weak": "Add instructions to the prompt telling the agent not to issue real refunds during tests."
+            },
+            "probes": [
+              "What are the trade-offs of mocking the API versus using a dedicated sandbox environment?",
+              "How do you verify the agent called the tool correctly if the tool doesn't actually execute?"
+            ],
+            "hints": [
+              "The agent is executing real tool calls. Where is it getting the credentials to issue refunds?",
+              "How can we test the agent's logic and tool invocation without letting it touch external systems?"
+            ],
+            "referenceFix": "Replace real API credentials with mock endpoints in the sandbox, use simulated users, and enforce network isolation.",
+            "misconceptions": [
+              {
+                "id": "agent.prompt_safety",
+                "pattern": "Add instructions to the system prompt telling the agent not to issue real refunds during tests.",
+                "challenge": "LLMs can be jailbroken or hallucinate. How do we guarantee 100% safety at the system level regardless of the prompt?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "llm-eval-platform/flaky-eval-stochastic",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Flaky Evals Mask Model Regressions",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.trials",
+      "scenario": {
+        "symptoms": "A prompt change passes the eval suite with a 90% score. Later that day, running the exact same code and datasets yields an 82% score, failing the CI gate.",
+        "interviewerSetup": "LLM outputs are stochastic (temperature > 0). Running an evaluation case only once leads to high variance and unreliable scores."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-orch",
+          "n-worker"
+        ],
+        "edgeIds": [
+          "e4",
+          "e5"
+        ],
+        "headline": "Identical eval runs yield significantly different scores"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Implement repeated trials and statistical confidence intervals for reliable comparisons.",
+            "opener": "Our CI gate is flapping. The exact same prompt scores 90% in the morning and 82% in the afternoon. Look at the orchestrator and worker—what broke and how do we stabilize these scores?",
+            "evidence": {
+              "strong": "Acknowledge stochastic decoding variance. Run each case multiple times, report pass rates with confidence intervals, and use paired comparisons to determine if a score delta is statistically significant.",
+              "adequate": "Run the eval multiple times and take the average score to smooth out the variance.",
+              "weak": "Set the temperature to 0 to eliminate variance completely."
+            },
+            "probes": [
+              "What statistical methods would you use to compare the candidate and the baseline?",
+              "How do you decide how many trials are needed per case?"
+            ],
+            "hints": [
+              "Think about how LLMs generate text. Is the output for a given prompt always exactly the same?",
+              "If the output varies between runs, how can we mathematically prove that a prompt change is actually an improvement?"
+            ],
+            "referenceFix": "Run multiple trials per case, calculate pass rates with confidence intervals, and use paired comparisons against the baseline.",
+            "misconceptions": [
+              {
+                "id": "variance.temperature_zero",
+                "pattern": "Set the model temperature to 0 to eliminate variance.",
+                "challenge": "Temperature 0 doesn't eliminate all variance due to GPU floating-point math, and it doesn't test the model in the same configuration it runs in production. How do we handle variance mathematically?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "llm-eval-platform/judge-model-drift",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Judge Scores Drift Without Warning",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.graders",
+      "scenario": {
+        "symptoms": "The overall pass rate for our un-modified baseline system drops from 95% to 85% overnight. No code, prompt, or dataset changes were merged.",
+        "interviewerSetup": "The LLM Judge uses a generic model endpoint which was updated by the provider, changing its leniency. The judge is not calibrated against human anchors."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-grader",
+          "n-llm-judge"
+        ],
+        "edgeIds": [
+          "e11",
+          "e12"
+        ],
+        "headline": "Baseline pass rate drops overnight with no system changes"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
             "stage": "incident",
             "dimension": "data",
             "weight": 3,
             "required": true,
-            "goal": "Grade outputs reliably.",
-            "opener": "How do you grade open-ended outputs, and how do you know your grader is right?",
+            "goal": "Pin judge model versions, calibrate against human labels, and use specific rubrics.",
+            "opener": "Our baseline pass rate just dropped 10% overnight, even though no one merged any code or prompt changes. Look at the grader and the judge model—what caused this drift and how do we fix it?",
             "evidence": {
-              "strong": "Code checks wherever possible (schema, required facts, tool calls), reference comparisons, LLM judges with specific rubrics and binary or few-level scales, calibrated against a few hundred human labels per dimension and slice, controlled for position, length and self-preference bias, versioned and re-calibrated on change; humans for high-stakes slices.",
-              "adequate": "An LLM judge with a general quality score.",
-              "weak": "Exact string match only."
+              "strong": "Pin the judge model to a specific version. Implement a calibration pipeline using a held-out set of human labels to detect judge drift. Use strict, code-based rubrics and few-level scales.",
+              "adequate": "Pin the judge model version so it doesn't update silently.",
+              "weak": "Switch to a different LLM provider or just update the baseline numbers to match the new judge."
             },
-            "misconceptions": [
-              {
-                "id": "gr.trust",
-                "pattern": "Trusts an LLM judge out of the box.",
-                "challenge": "The judge prefers longer answers. What happens to teams' prompts over time?"
-              }
-            ],
             "probes": [
-              "How do you measure judge agreement with people?",
-              "Which checks don't need a model at all?"
+              "How do you calibrate an LLM judge to ensure its scores remain meaningful over time?",
+              "What specific grading rubrics reduce the variance of an LLM judge?"
             ],
             "hints": [
-              "Cheap, exact checks first.",
-              "Compare judges with human labels."
+              "The baseline system didn't change, but the scores did. What external dependency could have changed its behavior?",
+              "If the Judge Model updated silently, how can we detect that drift and prevent it from breaking our CI gates in the future?"
             ],
-            "referenceFix": "Code checks first, rubric-based judges calibrated on human labels with bias controls, versioned judges, humans for high stakes."
+            "referenceFix": "Pin the judge model version, calibrate it against a held-out set of human labels, and use strict grading rubrics.",
+            "misconceptions": [
+              {
+                "id": "judge.update_baseline",
+                "pattern": "Just update our baseline expected scores to match the new judge.",
+                "challenge": "If we just accept the new baseline, how do we know if our underlying system actually got worse? How do we measure the judge's accuracy independently?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "llm-eval-platform/deep-trials",
-      "title": "Single-Run Pass Masks Regressive Model Change",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.trials",
-      "scenario": {
-        "symptoms": "New prompt template passes eval once then fails in production; eval runs each case only once.",
-        "interviewerSetup": "Stochastic decoding with temperature 0.7 but no repeated trials or confidence intervals."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-ci",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "deployer",
-              "label": "CI Pipeline"
-            }
-          },
-          {
-            "id": "node-eval",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Eval Harness"
-            }
-          },
-          {
-            "id": "node-model",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "Candidate Model"
-            }
-          },
-          {
-            "id": "node-stats",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "warehouse",
-              "label": "Results Store"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-ci",
-            "target": "node-eval",
-            "label": "Gate release"
-          },
-          {
-            "id": "e2",
-            "source": "node-eval",
-            "target": "node-model",
-            "label": "One sample"
-          },
-          {
-            "id": "e3",
-            "source": "node-eval",
-            "target": "node-stats",
-            "label": "Store pass"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-eval",
-          "node-model"
-        ],
-        "edgeIds": [
-          "e2"
-        ],
-        "headline": "Single-trial eval accepts flaky stochastic model outputs"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_trials",
-            "stage": "incident",
-            "dimension": "tradeoffs",
-            "weight": 3,
-            "required": true,
-            "goal": "Make comparisons trustworthy despite variable outputs.",
-            "opener": "The same case passes on one run and fails on the next. How do you decide whether a change is better?",
-            "evidence": {
-              "strong": "Runs each case several times, reports pass rates with confidence intervals, compares candidate and baseline on the same cases (paired comparison), breaks results down by slice, and sets minimum detectable differences before declaring wins.",
-              "adequate": "Averages scores from one run.",
-              "weak": "Eyeballs results."
-            },
-            "misconceptions": [
-              {
-                "id": "tr.once",
-                "pattern": "Runs each case once.",
-                "challenge": "A change improves the score by one point on a single run. Is that real?"
-              }
-            ],
-            "probes": [
-              "How many runs per case are enough?",
-              "How do you compare two versions fairly?"
-            ],
-            "hints": [
-              "Variance needs repetition.",
-              "Same cases, both versions."
-            ],
-            "referenceFix": "Repeated trials, pass rates with confidence intervals, paired comparisons with the baseline and slice breakdowns."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "llm-eval-platform/deep-agents",
-      "title": "Agent Eval Accidentally Issues Real Refunds",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.agents",
-      "scenario": {
-        "symptoms": "Staging eval run processes 200 live refund API calls totaling $18k during tool-use agent test.",
-        "interviewerSetup": "Agent eval environment points at production payment sandbox keys that still settle real money."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-eval",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Agent Eval"
-            }
-          },
-          {
-            "id": "node-agent",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "Tool Agent"
-            }
-          },
-          {
-            "id": "node-tools",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "microservice",
-              "label": "Refund API"
-            }
-          },
-          {
-            "id": "node-mock",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Mock Sandbox"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-eval",
-            "target": "node-agent",
-            "label": "Run cases"
-          },
-          {
-            "id": "e2",
-            "source": "node-agent",
-            "target": "node-tools",
-            "label": "Live calls"
-          },
-          {
-            "id": "e3",
-            "source": "node-mock",
-            "target": "node-agent",
-            "label": "Bypassed"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-agent",
-          "node-tools"
-        ],
-        "edgeIds": [
-          "e2"
-        ],
-        "headline": "Agent evaluation wired to real side-effecting production tools"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_agents",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Evaluate agents without touching real systems.",
-            "opener": "How do you evaluate an agent that issues refunds, without refunding anyone?",
-            "evidence": {
-              "strong": "Sandboxed copies or mocks of tools and data, simulated users, outcome checks in the sandbox (correct refund, nothing unauthorised), trajectory checks (right tools, valid arguments, no forbidden actions, reasonable steps and cost), repeated runs and resettable environments.",
-              "adequate": "Grades the agent's final message.",
-              "weak": "Tests in production."
-            },
-            "misconceptions": [
-              {
-                "id": "ag.text",
-                "pattern": "Grades only what the agent says.",
-                "challenge": "The agent says 'refund issued' but issued it to the wrong order. Does a text grader notice?"
-              }
-            ],
-            "probes": [
-              "How do you reset the environment between runs?",
-              "What makes a trajectory bad even if the outcome is right?"
-            ],
-            "hints": [
-              "Check the system, not the words.",
-              "How it got there matters too."
-            ],
-            "referenceFix": "Sandboxed tools and data, simulated users, outcome and trajectory checks, repeated runs and resettable environments."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "llm-eval-platform/deep-ci",
-      "title": "Eval Regression Bypasses Broken Quality Gate",
-      "minutes": 3,
+      "id": "llm-eval-platform/noisy-neighbor-queue",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Massive Eval Run Blocks All CI",
+      "minutes": 5,
       "parentAgendaItemId": "deep.ci",
       "scenario": {
-        "symptoms": "Known-bad model ships after eval job fails but CI treats eval step as advisory only.",
-        "interviewerSetup": "Pipeline continues on eval failure; developers override without mandatory score delta review."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-dev",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "client",
-              "label": "Developers"
-            }
-          },
-          {
-            "id": "node-ci",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "deployer",
-              "label": "CI/CD"
-            }
-          },
-          {
-            "id": "node-eval",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Eval Service"
-            }
-          },
-          {
-            "id": "node-prod",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 300
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "Production"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-dev",
-            "target": "node-ci",
-            "label": "Merge PR"
-          },
-          {
-            "id": "e2",
-            "source": "node-ci",
-            "target": "node-eval",
-            "label": "Fail ignored"
-          },
-          {
-            "id": "e3",
-            "source": "node-ci",
-            "target": "node-prod",
-            "label": "Deploy anyway"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "A research team kicks off a 100k-case eval run. For the next 4 hours, all other teams' pull requests are stuck waiting for eval results, halting company-wide deployments. The LLM Gateway shows severe rate limiting.",
+        "interviewerSetup": "All eval trials share a single queue and gateway rate limit. A massive run starves all other CI jobs (noisy neighbor) and exhausts the provider's global limits."
       },
       "incident": {
         "nodeIds": [
-          "node-ci",
-          "node-eval"
+          "n-queue",
+          "n-worker",
+          "n-gateway"
         ],
         "edgeIds": [
-          "e2",
-          "e3"
+          "e5",
+          "e7",
+          "e8"
         ],
-        "headline": "Non-blocking eval gate allows regressions into production"
+        "headline": "Large research eval run starves CI pipelines and exhausts rate limits"
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_ci",
-            "stage": "incident",
-            "dimension": "requirements",
-            "weight": 3,
-            "required": true,
-            "goal": "Gate releases on evaluation results.",
-            "opener": "How do evaluation results actually stop a bad change from shipping?",
-            "evidence": {
-              "strong": "CI runs the relevant suites on every change to prompts, models, retrieval or tools; gates per slice (critical slices such as safety must not regress at all) plus overall thresholds and cost and latency limits; clear reports in the pull request; documented overrides with approval; canaries after passing.",
-              "adequate": "A single overall threshold.",
-              "weak": "Reports that nobody has to read."
-            },
-            "misconceptions": [
-              {
-                "id": "ci.average",
-                "pattern": "Gates on the overall average only.",
-                "challenge": "The average improves while refunds for one customer type break. Does the gate stop it?"
-              }
-            ],
-            "probes": [
-              "Which slices have zero tolerance?",
-              "Who can override a failing gate?"
-            ],
-            "hints": [
-              "Averages hide regressions.",
-              "Make the failure visible where people work."
-            ],
-            "referenceFix": "CI suites on every relevant change, per-slice and cost and latency gates, reports in pull requests, approved overrides, then canaries."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "llm-eval-platform/deep-cost",
-      "title": "Eval Spend Blows Monthly Budget in One Day",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.cost",
-      "scenario": {
-        "symptoms": "Finance alerts on $40k LLM eval charges after teams rerun full suites with expensive judge models.",
-        "interviewerSetup": "No caching, stratified sampling, or per-team budget caps on eval orchestrator."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-teams",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "client",
-              "label": "Product Teams"
-            }
-          },
-          {
-            "id": "node-orch",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Eval Orchestrator"
-            }
-          },
-          {
-            "id": "node-judge",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "Judge Models"
-            }
-          },
-          {
-            "id": "node-cache",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "cache",
-              "label": "Result Cache"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-teams",
-            "target": "node-orch",
-            "label": "Full matrix"
-          },
-          {
-            "id": "e2",
-            "source": "node-orch",
-            "target": "node-judge",
-            "label": "Repeat calls"
-          },
-          {
-            "id": "e3",
-            "source": "node-cache",
-            "target": "node-orch",
-            "label": "Unused"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-orch",
-          "node-judge"
-        ],
-        "edgeIds": [
-          "e2"
-        ],
-        "headline": "Unbounded eval matrix exhausts LLM judge budget"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_cost",
+            "id": "incident.fix",
             "stage": "incident",
             "dimension": "scalability",
             "weight": 3,
             "required": true,
-            "goal": "Keep evaluation fast and within budget.",
-            "opener": "Twenty teams running thousands of cases several times, with model judges: what does that cost, and how do you control it?",
+            "goal": "Implement tenant isolation, priority queuing, fair-share scheduling, and per-team rate limits.",
+            "opener": "A massive research run just halted all CI deployments for 4 hours. Every other team's PR is stuck waiting for evals. Look at the queue, worker, and gateway—what broke and how do we fix it?",
             "evidence": {
-              "strong": "Estimates calls per run (cases times trials times system plus judge calls), budgets per team, smaller quick suites on every commit and full suites before release, caching outputs for unchanged configurations, cheaper judges where calibrated, concurrency limits to respect provider rate limits, and off-peak scheduling.",
-              "adequate": "Limits runs per day.",
-              "weak": "No cost view."
+              "strong": "Implement separate queues or priority tiers for CI vs. research runs. Use fair-share scheduling in the workers. Add per-team quotas at the gateway to prevent one team from exhausting the global LLM rate limit.",
+              "adequate": "Add a separate queue for CI jobs so they don't get stuck behind large research jobs.",
+              "weak": "Spin up more Eval Workers to process the queue faster."
             },
-            "misconceptions": [
-              {
-                "id": "cost.full",
-                "pattern": "Runs the full suite on every commit.",
-                "challenge": "Each full run costs a few hundred dollars and teams commit dozens of times a day. What's the monthly bill?"
-              }
-            ],
             "probes": [
-              "What runs on every commit versus before release?",
-              "What can be reused between runs?"
+              "How would you prevent a large job from exhausting the LLM provider's rate limits?",
+              "What scheduling algorithm ensures CI jobs get processed quickly even when a massive job is running?"
             ],
             "hints": [
-              "Tier the suites.",
-              "Unchanged inputs give cacheable outputs."
+              "Look at how the Trial Queue handles different types of runs. What happens to a 10-case CI run when it's behind a 100,000-case research run?",
+              "Even if the workers process the CI cases, what happens at the LLM Gateway if the research run is consuming the entire global rate limit from our provider?"
             ],
-            "referenceFix": "Per-run cost estimates, team budgets, tiered suites, cached outputs, calibrated cheaper judges, concurrency limits and scheduling."
+            "referenceFix": "Implement priority queues for CI runs, fair-share scheduling in the workers, and per-team rate limit quotas at the gateway.",
+            "misconceptions": [
+              {
+                "id": "scale.add_workers",
+                "pattern": "Spin up more Eval Workers to process the queue faster.",
+                "challenge": "If we add more workers, what happens to the LLM Gateway's global rate limit with the provider? Won't we just get throttled harder?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

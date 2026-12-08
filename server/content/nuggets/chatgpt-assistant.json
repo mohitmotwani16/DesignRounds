@@ -1,121 +1,484 @@
 {
+  "schemaVersion": 2,
   "promptId": "chatgpt-assistant",
   "packVersion": "pack-f0bee31a",
   "inputsFingerprint": "a480b8e9dde79f976bb64b193febc21c699665a4775f15c3a6d59d4ca35f60b8",
+  "design": {
+    "summary": "Clients connect through an API Gateway to a stateful Chat Service that manages the streaming session. The Chat Service coordinates moderation, loads conversation history, and sends the assembled prompt to an Inference Router, which queues and batches requests for the GPU Fleet while background workers handle tasks like title generation.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-web",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "client",
+            "label": "Chat Clients"
+          }
+        },
+        {
+          "id": "gw",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "quota",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "kv-store",
+            "label": "Quota Store"
+          }
+        },
+        {
+          "id": "chat",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "service",
+            "label": "Chat Service"
+          }
+        },
+        {
+          "id": "safety",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "guardrails",
+            "label": "Moderation API"
+          }
+        },
+        {
+          "id": "events",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 430
+          },
+          "data": {
+            "kind": "event-bus",
+            "label": "Event Bus"
+          }
+        },
+        {
+          "id": "db",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "database",
+            "label": "Conversation DB"
+          }
+        },
+        {
+          "id": "router",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "router",
+            "label": "Inference Router"
+          }
+        },
+        {
+          "id": "jobs",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 430
+          },
+          "data": {
+            "kind": "worker",
+            "label": "Async Workers"
+          }
+        },
+        {
+          "id": "gpu",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "model-serving",
+            "label": "GPU Fleet"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "c-web",
+          "target": "gw",
+          "label": "stream request"
+        },
+        {
+          "id": "e2",
+          "source": "gw",
+          "target": "quota",
+          "label": "check limits"
+        },
+        {
+          "id": "e3",
+          "source": "gw",
+          "target": "chat",
+          "label": "route"
+        },
+        {
+          "id": "e4",
+          "source": "chat",
+          "target": "safety",
+          "label": "moderate"
+        },
+        {
+          "id": "e5",
+          "source": "chat",
+          "target": "db",
+          "label": "load/save"
+        },
+        {
+          "id": "e6",
+          "source": "chat",
+          "target": "router",
+          "label": "prompt"
+        },
+        {
+          "id": "e7",
+          "source": "chat",
+          "target": "events",
+          "label": "publish",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e8",
+          "source": "events",
+          "target": "jobs",
+          "label": "consume",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e9",
+          "source": "jobs",
+          "target": "db",
+          "label": "update"
+        },
+        {
+          "id": "e10",
+          "source": "router",
+          "target": "gpu",
+          "label": "batch & run"
+        },
+        {
+          "id": "e11",
+          "source": "jobs",
+          "target": "gpu",
+          "label": "generate title"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "chatgpt-assistant/stuck-gpu-streams",
-      "title": "Inference GPUs Max Out KV Cache Due to Unpropagated Client Disconnects",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.streaming",
+      "id": "chatgpt-assistant/stale-quota-ttl",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Inactive Users Blocked",
+      "minutes": 3,
+      "parentAgendaItemId": "deep.overload",
       "scenario": {
-        "symptoms": "GPU cluster memory utilization reaches 100% capacity and queue depth increases rapidly, even though active user count remains steady. Users report pressing 'Stop Generating' or closing browser tabs, but generation latency continues to degrade.",
-        "interviewerSetup": "When users press the stop button or disconnect mid-stream, the HTTP connection between the client and the Chat Service breaks, but token generation on the underlying LLM inference server continues until completion."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "client",
-            "type": "systemNode",
-            "position": {
-              "x": 50,
-              "y": 150
-            },
-            "data": {
-              "kind": "client",
-              "label": "Web / Mobile Client"
-            }
-          },
-          {
-            "id": "lb",
-            "type": "systemNode",
-            "position": {
-              "x": 250,
-              "y": 150
-            },
-            "data": {
-              "kind": "load-balancer",
-              "label": "API Gateway / LB"
-            }
-          },
-          {
-            "id": "chat_svc",
-            "type": "systemNode",
-            "position": {
-              "x": 450,
-              "y": 150
-            },
-            "data": {
-              "kind": "microservice",
-              "label": "Chat Service (SSE)"
-            }
-          },
-          {
-            "id": "llm_serving",
-            "type": "systemNode",
-            "position": {
-              "x": 650,
-              "y": 150
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "LLM Inference Engine"
-            }
-          },
-          {
-            "id": "gpu_cluster",
-            "type": "systemNode",
-            "position": {
-              "x": 850,
-              "y": 150
-            },
-            "data": {
-              "kind": "gpu",
-              "label": "GPU Worker Fleet"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "client",
-            "target": "lb",
-            "label": "HTTPS / SSE"
-          },
-          {
-            "id": "e2",
-            "source": "lb",
-            "target": "chat_svc",
-            "label": "gRPC Stream"
-          },
-          {
-            "id": "e3",
-            "source": "chat_svc",
-            "target": "llm_serving",
-            "label": "gRPC Generation Request"
-          },
-          {
-            "id": "e4",
-            "source": "llm_serving",
-            "target": "gpu_cluster",
-            "label": "Tensor Parallel Inference"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "Users who haven't used the product in weeks are receiving 'Quota Exceeded' errors upon sending their first message. The total number of active users is normal, but the Quota Store memory usage has grown linearly since launch.",
+        "interviewerSetup": "The token counters in the Quota Store are incrementing properly, but they lack an expiration time (TTL). Therefore, usage tallies never reset at the end of the time window."
       },
       "incident": {
         "nodeIds": [
-          "chat_svc",
-          "llm_serving"
+          "quota"
+        ],
+        "edgeIds": [],
+        "headline": "Inactive users blocked by stale quota limits"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 1,
+            "required": true,
+            "goal": "Ensure usage counters automatically reset at the end of the billing or rate-limit period.",
+            "opener": "Users who haven't logged in for days are suddenly hitting rate limits, and our Quota Store is bloated. What's failing here and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies the missing TTL on the Redis keys. Recommends adding an EXPIRE command when creating or updating the usage key, or using a time-bucketed key structure (e.g., user:123:2023-10-14) so old keys naturally expire or can be safely evicted.",
+              "adequate": "Suggests resetting the keys periodically with a cron job or manually flushing old keys.",
+              "weak": "Suggests increasing the memory of the Quota Store or turning off rate limiting entirely."
+            },
+            "probes": [
+              "How would you structure the cache keys to make cleanup automatic?"
+            ],
+            "hints": [
+              "If memory usage is growing linearly and old users are blocked, what does that tell us about the data in the store?",
+              "How do key-value stores like Redis handle data that is only relevant for a specific time window, like a daily quota?"
+            ],
+            "referenceFix": "Add a TTL (Time-To-Live) to the user's token usage key so it automatically expires at the end of the quota window.",
+            "misconceptions": [
+              {
+                "id": "quota.increase",
+                "pattern": "Increase the quota limit for all users.",
+                "challenge": "If we increase the limit, won't it just delay the problem since the usage still never resets?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "chatgpt-assistant/idempotent-retries",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Duplicate Chat Messages",
+      "minutes": 4,
+      "parentAgendaItemId": "hl.storage",
+      "scenario": {
+        "symptoms": "Users on spotty mobile networks report that their messages appear twice in the chat history, and the assistant generates two identical responses side-by-side, costing double the GPU compute.",
+        "interviewerSetup": "When a mobile client experiences a network timeout waiting for the stream to start, it automatically retries the request. The Chat Service blindly appends the retried message to the Conversation DB and triggers another generation."
+      },
+      "incident": {
+        "nodeIds": [
+          "c-web",
+          "chat",
+          "db"
         ],
         "edgeIds": [
-          "e3"
+          "e1",
+          "e5"
         ],
-        "headline": "Client disconnects and cancellation events fail to signal the LLM serving cluster, locking up GPU KV cache memory."
+        "headline": "Network blips cause duplicate messages and double generation"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "requirements",
+            "weight": 2,
+            "required": true,
+            "goal": "Make message submission idempotent so retries don't duplicate work.",
+            "opener": "We're seeing duplicate prompts in user histories, especially from mobile clients on poor connections. What's going wrong between the client and the Chat Service, and how can we prevent it?",
+            "evidence": {
+              "strong": "Explains that network timeouts prompt client retries, leading to duplicate writes. Proposes the client generate a unique Message ID (idempotency key) and the Chat Service use it to deduplicate requests, either via a unique constraint in the DB or a pre-flight check, before sending the prompt to the Inference Router.",
+              "adequate": "Suggests the client shouldn't retry, or suggests checking if the exact same text was sent in the last 5 seconds.",
+              "weak": "Blames the user for clicking the button twice or suggests disabling the mobile app."
+            },
+            "probes": [
+              "How does the DB enforce that a message ID is unique without slowing down every single write?"
+            ],
+            "hints": [
+              "If the client sends the exact same request twice because it didn't get a response, how can the backend distinguish this from two separate, intentional requests?",
+              "What could the client include in the payload to uniquely identify a specific message attempt?"
+            ],
+            "referenceFix": "Require clients to include a UUID for each message. The Chat Service uses this UUID as an idempotency key, relying on a unique index in the Conversation DB to reject duplicate inserts and safely return the existing stream.",
+            "misconceptions": [
+              {
+                "id": "chat.text_match",
+                "pattern": "Check if the last message in the DB matches the new message text.",
+                "challenge": "What if the user genuinely wants to send the exact same text again, like 'continue' or 'explain more'?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "chatgpt-assistant/prompt-cache-miss",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Latency Spikes After UI Update",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.context",
+      "scenario": {
+        "symptoms": "Time-To-First-Token has jumped from 0.5s to 3s. GPU compute costs have doubled. This started immediately after a minor update where the Chat Service began injecting the current time and user's location into the prompt.",
+        "interviewerSetup": "The developer prepended the dynamic time and location metadata at the very top of the prompt. This breaks the GPU's prefix cache (Radix tree), which caches KV states based on strict token matching from the beginning of the prompt."
+      },
+      "incident": {
+        "nodeIds": [
+          "chat",
+          "router",
+          "gpu"
+        ],
+        "edgeIds": [
+          "e6",
+          "e10"
+        ],
+        "headline": "Dynamic context breaks GPU prefix caching"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Restore prompt caching efficiency while still providing dynamic context to the model.",
+            "opener": "Since we started adding the current time to prompts, our Time-To-First-Token has spiked and GPUs are doing way more work per request. Why would adding a few words cause such a massive slowdown, and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that placing dynamic variables at the start of the prompt ruins the shared prefix cache. Recommends reordering prompt assembly: place the large, static system instructions and invariant past history at the top, and append the highly dynamic variables at the very end.",
+              "adequate": "Suggests the prompt is getting too long and we need to summarize it, or suggests stripping the time and location out entirely.",
+              "weak": "Suggests upgrading the GPUs or adding more Inference Routers."
+            },
+            "probes": [
+              "How does the inference engine store cached prompts in memory, and why does token order matter?"
+            ],
+            "hints": [
+              "Think about how the GPU caches previous turns to avoid recomputing them for every new message.",
+              "If a cache checks for matching tokens from left to right, what happens if the very first token changes every time?"
+            ],
+            "referenceFix": "Reorder the prompt assembly logic. Put the static system prompt and older chat history at the top, and place the dynamic metadata and the user's latest message at the very end, ensuring a high cache hit rate for the prefix.",
+            "misconceptions": [
+              {
+                "id": "cache.metadata_size",
+                "pattern": "The extra words for time and location are overloading the model's max token limit.",
+                "challenge": "Time and location only take about 10 tokens. Why would 10 tokens increase Time-To-First-Token by 2.5 seconds?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "chatgpt-assistant/optimistic-moderation",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Stuttering Chat Streams",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.safety",
+      "scenario": {
+        "symptoms": "Users report that the AI's responses are stuttering. Instead of a smooth stream of words, they wait several seconds, see a large chunk of text appear at once, wait again, and see another chunk. GPU metrics show token generation itself is perfectly smooth.",
+        "interviewerSetup": "The Chat Service is buffering chunks of tokens and calling the synchronous Moderation API before sending them to the client. This blocking call ruins the streaming experience."
+      },
+      "incident": {
+        "nodeIds": [
+          "chat",
+          "safety"
+        ],
+        "edgeIds": [
+          "e4"
+        ],
+        "headline": "Synchronous output moderation causes stream stuttering"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "tradeoffs",
+            "weight": 2,
+            "required": true,
+            "goal": "Provide a smooth streaming experience without completely bypassing safety checks.",
+            "opener": "Tokens are leaving the GPUs smoothly, but arriving at the client in jarring, delayed batches. It looks like the Moderation API is involved. What's happening on the Chat Service, and how do we fix the stutter?",
+            "evidence": {
+              "strong": "Explains that synchronous moderation blocks the stream. Recommends 'optimistic streaming': forward tokens to the client immediately while asynchronously sending them to the Moderation API in the background. If the Moderation API flags the content, the Chat Service cuts the stream abruptly and sends a redaction event.",
+              "adequate": "Suggests reducing the chunk size sent to the moderation API so it returns faster, or caching moderation results.",
+              "weak": "Suggests removing the moderation API entirely to speed things up."
+            },
+            "probes": [
+              "What is the user experience risk of streaming first and moderating second? How do we mitigate it?"
+            ],
+            "hints": [
+              "Do we absolutely have to guarantee a token is safe before the user's eyes see it, or can we intervene immediately after?",
+              "What happens if we send the token to the client and the Moderation API at the exact same time?"
+            ],
+            "referenceFix": "Implement optimistic streaming: stream tokens directly to the client while running moderation asynchronously. If a violation is detected mid-stream, immediately terminate the connection and issue a retraction command to the UI.",
+            "misconceptions": [
+              {
+                "id": "mod.faster",
+                "pattern": "Optimize the Moderation API to respond in 1ms.",
+                "challenge": "Even a highly optimized NLP moderation model will take 50-100ms. Can we change the flow so we don't have to wait for it at all?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "chatgpt-assistant/unpropagated-disconnect",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Ghost Requests Max Out GPUs",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.streaming",
+      "scenario": {
+        "symptoms": "GPU memory utilization stays near 100% and queue depths grow rapidly even when active user counts are stable. Metrics show users are clicking 'Stop Generating' or closing their tabs, but the GPUs continue working.",
+        "interviewerSetup": "When a user disconnects mid-stream, the HTTP connection between the client and API Gateway closes. However, this cancellation is not propagated to the Inference Router and GPU Fleet. The LLM continues decoding until it naturally finishes, wasting compute and KV cache."
+      },
+      "incident": {
+        "nodeIds": [
+          "c-web",
+          "chat",
+          "router",
+          "gpu"
+        ],
+        "edgeIds": [
+          "e1",
+          "e6",
+          "e10"
+        ],
+        "headline": "Unpropagated disconnects leak GPU memory and compute"
       },
       "miniPack": {
         "agenda": [
@@ -124,307 +487,35 @@
             "stage": "incident",
             "dimension": "reliability",
             "weight": 3,
-            "goal": "Propagate stream cancellation down to the inference cluster to immediately release GPU batch slots and KV cache memory.",
-            "opener": "Users are stopping streams, but the GPUs keep generating tokens. How do you fix the pipeline so client disconnects free up compute?",
+            "required": true,
+            "goal": "Propagate client disconnections down to the hardware level to halt generation and free resources safely.",
+            "opener": "Users are canceling their requests, but our GPUs are still maxed out and queues are backing up. The signal isn't making it from the client to the hardware. Walk me through what's breaking and how to build a robust fix.",
             "evidence": {
-              "strong": "Establishes bi-directional streaming contexts (e.g., gRPC cancel signals/AbortController) between the gateway, chat service, and LLM serving engine. On cancellation, the engine aborts decoding, evicts the request KV cache, saves the generated partial answer to storage, and frees the active batch slot for waiting requests.",
-              "adequate": "Closes the streaming response from the chat server and sends an explicit cancel API request to the inference server.",
-              "weak": "Ignores the server-side generation and relies solely on client-side connection tear downs."
+              "strong": "Identifies that the TCP disconnect at the edge is not mapped to an internal cancellation context. Fixes it by catching the stream closure in the Chat Service, triggering a gRPC cancellation signal to the Inference Router. The Router signals the GPU to abort the decoding loop, evict the KV cache, and cleanly return the partially generated tokens so they can be saved in the Conve",
+              "adequate": "Suggests the Chat Service should tell the GPU to stop, but misses the crucial step of saving the partial generation to the database so the user's history isn't corrupted upon reconnect.",
+              "weak": "Suggests restarting the GPUs when they get full, or shortening the max token limit."
             },
-            "misconceptions": [
-              {
-                "id": "stream.stop",
-                "pattern": "Thinks stopping means just closing the client connection.",
-                "challenge": "The client is gone but the GPU keeps generating. Who pays for those tokens?"
-              }
-            ],
             "probes": [
-              "What mechanism notifies the model serving engine when a client TCP session is abruptly dropped?",
-              "How do you handle saving partial responses so the user sees what was generated up to the stop point?"
+              "If we cut off the GPU mid-sentence, what needs to happen to the Conversation DB so the user's chat history remains accurate?",
+              "How exactly does the Chat Service send a 'stop' signal to an actively processing GPU batch?"
             ],
             "hints": [
-              "Cancellation must reach the GPU worker context.",
-              "The worker needs to clear the KV cache slot immediately upon cancellation."
+              "When the API Gateway detects a closed TCP socket, how does the Chat Service know?",
+              "If a process on the GPU is in a tight while-loop generating tokens, how can we interrupt it from another microservice?"
             ],
-            "referenceFix": "Implement explicit stream context cancellation propagation using gRPC stream cancellation hooks. When a client disconnects or triggers a stop event, the Chat Service cancels the upstream context. The LLM inference engine intercepts the cancellation signal, aborts the current decoding step, flushes the KV cache allocated for the request, and saves the partial output to the database for seamless user reconnects.",
-            "required": true
+            "referenceFix": "Bind the HTTP request context to the downstream gRPC calls. When the client disconnects, the context cancels, sending an interrupt to the Inference Router. The GPU aborts generation, frees the KV cache, and returns the partial output to be saved to the DB.",
+            "misconceptions": [
+              {
+                "id": "gpu.timeout",
+                "pattern": "Put a strict timeout on the GPU generation so it doesn't run forever.",
+                "challenge": "A timeout stops extremely long requests, but if a user cancels after 2 seconds, the GPU still wastes resources until that timeout hits. How do we stop it instantly?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "generated"
-    },
-    {
-      "id": "chatgpt-assistant/prompt-cache-miss-storm",
-      "title": "Prompt Cache Misses Drive High Latency After Prompt Assembly Change",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.context",
-      "scenario": {
-        "symptoms": "Time-To-First-Token (TTFT) increases by 500% across the platform and GPU compute costs double following a minor update to conversation rendering logic.",
-        "interviewerSetup": "A recent code change placed dynamic chat history tokens (timestamps and turn indices) at the very top of the prompt payload before system instructions and user instructions."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "client",
-            "type": "systemNode",
-            "position": {
-              "x": 100,
-              "y": 150
-            },
-            "data": {
-              "kind": "client",
-              "label": "Web Client"
-            }
-          },
-          {
-            "id": "chat_svc",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "microservice",
-              "label": "Chat Service"
-            }
-          },
-          {
-            "id": "context_builder",
-            "type": "systemNode",
-            "position": {
-              "x": 500,
-              "y": 150
-            },
-            "data": {
-              "kind": "microservice",
-              "label": "Context Builder"
-            }
-          },
-          {
-            "id": "llm_serving",
-            "type": "systemNode",
-            "position": {
-              "x": 700,
-              "y": 150
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "LLM Inference Engine"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "client",
-            "target": "chat_svc",
-            "label": "POST /chat"
-          },
-          {
-            "id": "e2",
-            "source": "chat_svc",
-            "target": "context_builder",
-            "label": "Build Prompt Payload"
-          },
-          {
-            "id": "e3",
-            "source": "context_builder",
-            "target": "llm_serving",
-            "label": "Prompt Request"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "context_builder"
-        ],
-        "edgeIds": [
-          "e3"
-        ],
-        "headline": "Dynamic prefix tokens inserted at the beginning of prompts cause total failure of prefix KV caching."
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "data",
-            "weight": 3,
-            "goal": "Re-order prompt assembly to place static, reusable prefixes first to restore prompt prefix caching benefits.",
-            "opener": "TTFT has skyrocketed after changing prompt templates. How do you re-architect context assembly to maximize prompt cache hits?",
-            "evidence": {
-              "strong": "Structures prompt payloads with immutable components first (system instructions, tools, static system prompts), followed by stable older conversation turns, and places dynamic volatile data (current timestamp, recent turn) at the end. Enforces token-based windowing and summarization.",
-              "adequate": "Puts system prompts at the beginning and moves dynamic values like timestamps to the end of the context.",
-              "weak": "Increases server timeout limits or adds more GPU instances without altering prompt structure."
-            },
-            "misconceptions": [
-              {
-                "id": "ctx.all",
-                "pattern": "Sends the entire conversation each time.",
-                "challenge": "Each turn resends everything before it. What happens to cost and latency by turn two hundred?"
-              }
-            ],
-            "probes": [
-              "How does token position in the prefix affect Radix Tree / Prefix Caching on the inference server?",
-              "What strategy do you use when conversation history exceeds the context window?"
-            ],
-            "hints": [
-              "Prefix caching requires an exact match on token sequences starting from position 0.",
-              "Static text must come before dynamic conversation history."
-            ],
-            "referenceFix": "Refactor context builder to construct prompts in strict order of prefix stability: 1) System Instructions & Tools, 2) Summarized past history, 3) Recent verbatim history turns, 4) Current user turn and dynamic metadata. Ensure exact token alignment across sessions to maximize GPU radix-tree prompt caching and reduce prefill latency.",
-            "required": true
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "generated"
-    },
-    {
-      "id": "chatgpt-assistant/gpu-overload-cascading-timeouts",
-      "title": "GPU Overload Triggers Dead Request Execution and Cascading Timeouts",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.overload",
-      "scenario": {
-        "symptoms": "During a traffic peak, the API Gateway returns 504 Gateway Timeouts to 40% of incoming users. Meanwhile, GPU worker utilization is 100%, but processing throughput drops significantly.",
-        "interviewerSetup": "The system queued incoming generation requests indefinitely during a burst. Web API request timeouts are 15s, but requests sit in queue for 45s before reaching a GPU."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "client",
-            "type": "systemNode",
-            "position": {
-              "x": 100,
-              "y": 150
-            },
-            "data": {
-              "kind": "client",
-              "label": "User Clients"
-            }
-          },
-          {
-            "id": "gateway",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "api-gateway",
-              "label": "API Gateway"
-            }
-          },
-          {
-            "id": "queue",
-            "type": "systemNode",
-            "position": {
-              "x": 500,
-              "y": 150
-            },
-            "data": {
-              "kind": "queue",
-              "label": "Inference Request Queue"
-            }
-          },
-          {
-            "id": "llm_fleet",
-            "type": "systemNode",
-            "position": {
-              "x": 700,
-              "y": 150
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "LLM Serving Fleet"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "client",
-            "target": "gateway",
-            "label": "Requests"
-          },
-          {
-            "id": "e2",
-            "source": "gateway",
-            "target": "queue",
-            "label": "Enqueue Chat Job"
-          },
-          {
-            "id": "e3",
-            "source": "queue",
-            "target": "llm_fleet",
-            "label": "Dequeue for Prefill"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "queue"
-        ],
-        "edgeIds": [
-          "e3"
-        ],
-        "headline": "Inference queues execute expired requests whose client connections have already timed out, wasting scarce GPU cycles."
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "scalability",
-            "weight": 3,
-            "goal": "Implement priority queues, deadline-aware request expiration (TTL), and graceful degradation to smaller models under overload.",
-            "opener": "GPUs are burning compute processing requests that users already abandoned via HTTP timeout. How do you redesign load management?",
-            "evidence": {
-              "strong": "Enforces strict TTLs on queued requests matching client timeout context, prioritizes paid tier traffic over free tier via multi-level priority queues, implements load shedding (e.g., fallback to smaller models or lower max generation tokens), and limits queue depth.",
-              "adequate": "Adds request expiration checks before sending tasks to GPUs and rate limits incoming free tier traffic.",
-              "weak": "Attempts to autoscale GPU instances dynamically to solve real-time traffic spikes."
-            },
-            "misconceptions": [
-              {
-                "id": "ov.autoscale",
-                "pattern": "Believes autoscaling absorbs any spike.",
-                "challenge": "New GPU capacity takes many minutes to bring online. What happens in the meantime?"
-              }
-            ],
-            "probes": [
-              "How do you check request deadline validity prior to the expensive prefill step on the GPU?",
-              "What fallback mechanisms can preserve system availability for free users during extreme capacity constraints?"
-            ],
-            "hints": [
-              "Not all traffic is equally important when capacity is exhausted.",
-              "GPUs should never spend cycles on requests whose client connection is already dead."
-            ],
-            "referenceFix": "Implement context deadlines (TTLs) on queue items so expired requests are dropped prior to GPU prefill. Introduce tiered priority queues favoring paid users, and automatically trigger load shedding during high queue pressure by routing free-tier traffic to smaller, faster model instances or capping maximum response output length.",
-            "required": true
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",

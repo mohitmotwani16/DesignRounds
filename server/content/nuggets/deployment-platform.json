@@ -1,135 +1,341 @@
 {
+  "schemaVersion": 2,
   "promptId": "deployment-platform",
   "packVersion": "pack-684e8017",
   "inputsFingerprint": "b722c50b9e49e004cd62621c8794735f52b4370e649363d267ccd37f42fb131f",
+  "design": {
+    "summary": "This deployment platform orchestrates safe rollouts across hundreds of target clusters. CI pipelines push immutable images and cryptographic signatures, which the Deploy Controller verifies before applying manifests. During rollouts, a Health Analyzer continuously evaluates telemetry in the Metrics System, directing the Controller to promote, pause, or roll back based on live system health.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-dev",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "client",
+            "label": "Developers"
+          }
+        },
+        {
+          "id": "c-ci",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {
+            "kind": "ci-cd",
+            "label": "CI Pipeline"
+          }
+        },
+        {
+          "id": "c-api",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "Deploy API"
+          }
+        },
+        {
+          "id": "c-registry",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 300
+          },
+          "data": {
+            "kind": "registry",
+            "label": "Container Registry"
+          }
+        },
+        {
+          "id": "c-queue",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "queue",
+            "label": "Deploy Queue"
+          }
+        },
+        {
+          "id": "c-controller",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "deployer",
+            "label": "Deploy Controller"
+          }
+        },
+        {
+          "id": "c-signer",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 430
+          },
+          "data": {
+            "kind": "kms",
+            "label": "Attestation Store"
+          }
+        },
+        {
+          "id": "c-state",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "database",
+            "label": "Rollout State DB"
+          }
+        },
+        {
+          "id": "c-analyzer",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "evaluation",
+            "label": "Health Analyzer"
+          }
+        },
+        {
+          "id": "c-cluster",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "cluster",
+            "label": "Target Clusters"
+          }
+        },
+        {
+          "id": "c-metrics",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "timeseries-db",
+            "label": "Metrics System"
+          }
+        },
+        {
+          "id": "c-app-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "database",
+            "label": "Application DBs"
+          }
+        },
+        {
+          "id": "c-alerting",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 300
+          },
+          "data": {
+            "kind": "alerting",
+            "label": "On-Call Alerts"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "c-dev",
+          "target": "c-api",
+          "label": "trigger deploy"
+        },
+        {
+          "id": "e2",
+          "source": "c-dev",
+          "target": "c-ci",
+          "label": "push code"
+        },
+        {
+          "id": "e3",
+          "source": "c-api",
+          "target": "c-queue",
+          "label": "enqueue task",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e4",
+          "source": "c-ci",
+          "target": "c-registry",
+          "label": "push image"
+        },
+        {
+          "id": "e5",
+          "source": "c-ci",
+          "target": "c-signer",
+          "label": "sign artifact"
+        },
+        {
+          "id": "e6",
+          "source": "c-queue",
+          "target": "c-controller",
+          "label": "consume tasks",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e7",
+          "source": "c-controller",
+          "target": "c-registry",
+          "label": "pull digest"
+        },
+        {
+          "id": "e8",
+          "source": "c-controller",
+          "target": "c-signer",
+          "label": "verify sig"
+        },
+        {
+          "id": "e9",
+          "source": "c-controller",
+          "target": "c-state",
+          "label": "update status"
+        },
+        {
+          "id": "e10",
+          "source": "c-controller",
+          "target": "c-cluster",
+          "label": "apply manifest"
+        },
+        {
+          "id": "e11",
+          "source": "c-controller",
+          "target": "c-analyzer",
+          "label": "check health"
+        },
+        {
+          "id": "e12",
+          "source": "c-controller",
+          "target": "c-app-db",
+          "label": "run migrations"
+        },
+        {
+          "id": "e13",
+          "source": "c-cluster",
+          "target": "c-metrics",
+          "label": "telemetry",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e14",
+          "source": "c-cluster",
+          "target": "c-app-db",
+          "label": "queries"
+        },
+        {
+          "id": "e15",
+          "source": "c-analyzer",
+          "target": "c-metrics",
+          "label": "query signals"
+        },
+        {
+          "id": "e16",
+          "source": "c-analyzer",
+          "target": "c-alerting",
+          "label": "trigger alerts",
+          "data": {
+            "style": "async"
+          }
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "deployment-platform/canary-missing-rollback-auto",
-      "title": "Bad canary promoted before error budget burned",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.progressive",
+      "id": "deployment-platform/mystery-container-digest",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Unverified image running in production",
+      "minutes": 2,
+      "parentAgendaItemId": "deep.provenance",
       "scenario": {
-        "symptoms": "A memory leak canary reached 50% fleet before anyone noticed RSS climb; auto-promotion continued because HTTP 500 rate stayed flat while OOM kills rose.",
-        "interviewerSetup": "Progressive delivery gates only on 5xx, ignoring process restarts and memory; promotion cron runs regardless of canary health."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-ci",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 120
-            },
-            "data": {
-              "kind": "service",
-              "label": "CI pipeline"
-            }
-          },
-          {
-            "id": "n-dep",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 120
-            },
-            "data": {
-              "kind": "deployer",
-              "label": "Progressive controller"
-            }
-          },
-          {
-            "id": "n-can",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 80
-            },
-            "data": {
-              "kind": "cluster",
-              "label": "Canary pods"
-            }
-          },
-          {
-            "id": "n-prod",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 200
-            },
-            "data": {
-              "kind": "cluster",
-              "label": "Stable pods"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-ci",
-            "target": "n-dep",
-            "label": "Release v42"
-          },
-          {
-            "id": "e2",
-            "source": "n-dep",
-            "target": "n-can",
-            "label": "Advance %"
-          },
-          {
-            "id": "e3",
-            "source": "n-dep",
-            "target": "n-prod",
-            "label": "Auto promote"
-          }
-        ]
+        "symptoms": "A security audit discovered 5 production pods running an image digest that has no corresponding build record or code commit in CI.",
+        "interviewerSetup": "CI signs artifacts properly, but the Deployment Controller allows mutable tags (like :latest) and does not strictly enforce signature verification from the Attestation Store before applying manifests."
       },
       "incident": {
         "nodeIds": [
-          "n-dep"
+          "c-registry",
+          "c-signer",
+          "c-controller"
         ],
         "edgeIds": [
-          "e2",
-          "e3"
+          "e7",
+          "e8"
         ],
-        "headline": "Promotion relied on incomplete health signals"
+        "headline": "Mystery container digest running in production."
       },
       "miniPack": {
         "agenda": [
           {
             "id": "incident.fix",
             "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
+            "dimension": "architecture",
+            "weight": 1,
             "required": true,
-            "goal": "Design a progressive rollout strategy that limits blast radius by deploying in increments and checking health.",
-            "opener": "The canary should never have promoted—the progressive delivery controller is highlighted. What signals were missing?",
+            "goal": "Enforce cryptographic provenance and immutability before deploying.",
+            "opener": "Security found 5 production pods running an image digest with no build record. Looking at the Container Registry, Attestation Store, and Deploy Controller, what allowed an unverified image to deploy, and how do we fix it?",
             "evidence": {
-              "strong": "Defines a state machine for rollouts with staggered waves, bake times, and automated pauses based on health signals.",
-              "adequate": "Mentions progressive rollout or canary, but lacks clear progression rules or relies on manual approval between waves.",
-              "weak": "Updates all instances at once or uses a simple rolling restart without health gating."
+              "strong": "Rejects mutable tags, enforces signature verification in the controller or via an admission webhook, and outright fails the deployment if cryptographic signatures are missing.",
+              "adequate": "Suggests checking signatures at deploy time but may overlook blocking mutable tags.",
+              "weak": "Suggests relying on CI to block bad images or telling engineers not to manually push tags."
             },
-            "misconceptions": [
-              {
-                "id": "tiny-canary",
-                "pattern": "Deploying to one instance is a complete canary analysis.",
-                "challenge": "If we deploy to just one instance out of thousands, will it receive enough traffic to confidently detect a small increase in error rates?"
-              }
-            ],
             "probes": [
-              "How do we decide the size of each deployment wave?",
-              "What happens if a wave fails halfway through?"
+              "How do we prevent someone from pushing a `latest` tag that overwrites an existing image?",
+              "Where exactly should the signature verification happen to guarantee it cannot be bypassed?"
             ],
             "hints": [
-              "We shouldn't deploy to the entire fleet at once. How can we break it up?",
-              "Once a small subset has the new version, how long do we wait before moving forward?"
+              "If the registry allows manual pushes, how does the controller know if an image actually came from CI?",
+              "What happens if a tag points to a different digest tomorrow?"
             ],
-            "referenceFix": "Multi-signal gates (OOM, restarts, latency, custom metrics), automatic halt and rollback, manual approval for large steps, and compare canary to stable cohort."
+            "referenceFix": "Configure the Deployment Controller (or a Kubernetes Admission Controller) to only accept immutable image digests and strictly verify cryptographic signatures from the Attestation Store before applying manifests.",
+            "misconceptions": [
+              {
+                "id": "ci.blocks_all",
+                "pattern": "Assuming CI is the only path to the registry.",
+                "challenge": "What if a compromised developer machine pushes directly to the registry bypassing CI?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -138,104 +344,156 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "deployment-platform/migrate-job-blocks-deploy",
-      "title": "Long DB migration blocked all deploys for six hours",
+      "id": "deployment-platform/fail-open-health-checks",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Bad release promoted during metrics outage",
       "minutes": 3,
-      "parentAgendaItemId": "deep.database",
+      "parentAgendaItemId": "deep.metrics_failure",
       "scenario": {
-        "symptoms": "Engineering could not ship hotfixes because deployment pipeline waits on a synchronous additive column migration on a 40 TB table.",
-        "interviewerSetup": "Platform runs expand migration in deploy hook with global lock; no expand-contract pattern or online schema change tool."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-dep",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 140
-            },
-            "data": {
-              "kind": "deployer",
-              "label": "Deploy controller"
-            }
-          },
-          {
-            "id": "n-mig",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Migration job"
-            }
-          },
-          {
-            "id": "n-db",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "database",
-              "label": "Primary DB"
-            }
-          },
-          {
-            "id": "n-app",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 280
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Waiting services"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-dep",
-            "target": "n-mig",
-            "label": "Gate deploy"
-          },
-          {
-            "id": "e2",
-            "source": "n-mig",
-            "target": "n-db",
-            "label": "Table rewrite"
-          },
-          {
-            "id": "e3",
-            "source": "n-dep",
-            "target": "n-app",
-            "label": "Blocked rollout"
-          }
-        ]
+        "symptoms": "A critical dependency caused the Metrics System to lag by 15 minutes. During this time, the Deploy Controller continued rolling out a broken release to 100% of the fleet, causing a massive outage.",
+        "interviewerSetup": "The Health Analyzer timed out querying the metrics DB. The Deployment Controller interpreted the lack of a 'bad' signal as a 'good' signal and proceeded to promote the release."
       },
       "incident": {
         "nodeIds": [
-          "n-dep",
-          "n-mig"
+          "c-analyzer",
+          "c-controller",
+          "c-metrics"
         ],
         "edgeIds": [
-          "e1",
-          "e2"
+          "e11",
+          "e15"
         ],
-        "headline": "Synchronous migration on critical path blocks releases"
+        "headline": "Bad release promoted during metrics outage."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Implement fail-safe rollout gating that halts on missing metrics.",
+            "opener": "A broken release rolled out to 100% of the fleet while the Metrics System lagged by 15 minutes. Looking at the Health Analyzer and Deploy Controller, why did the rollout proceed, and how do we prevent this?",
+            "evidence": {
+              "strong": "Identifies the fail-open behavior on timeout. Recommends failing closed (pausing the rollout) when health metrics are unavailable, and paging an operator for manual intervention.",
+              "adequate": "Suggests pausing the deployment on metrics failure, eventually recognizing the fail-open flaw.",
+              "weak": "Suggests fixing the metrics system so it never lags, ignoring the deployment controller logic."
+            },
+            "probes": [
+              "If the Analyzer receives a timeout, what explicit status should it return to the Controller?",
+              "How do we unblock a rollout if the metrics system is down but we urgently need to push a hotfix?"
+            ],
+            "hints": [
+              "Look at the interaction between the Analyzer and Controller. What is the default assumption if the Analyzer gets no data?",
+              "Should 'no data' mean 'healthy' or 'unhealthy'?"
+            ],
+            "referenceFix": "Change the Analyzer and Controller logic to fail-closed. If metrics are missing or time out, the rollout must automatically pause, requiring manual override to proceed.",
+            "misconceptions": [
+              {
+                "id": "timeout.increase",
+                "pattern": "Just increasing the timeout duration.",
+                "challenge": "What if the metrics system is completely down for an hour during a critical deploy?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "deployment-platform/canary-ignores-oom",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Memory leak bypasses canary health checks",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.analysis",
+      "scenario": {
+        "symptoms": "A release containing a severe memory leak was automatically promoted to 50% of the fleet. The HTTP 500 error rate remained flat, but OOM kills skyrocketed, causing heavily degraded performance.",
+        "interviewerSetup": "Health Analyzer only queries HTTP error rates and latency. It misses pod restarts and OOM kills, which are critical for detecting regressions that don't immediately fail HTTP requests."
+      },
+      "incident": {
+        "nodeIds": [
+          "c-analyzer",
+          "c-cluster",
+          "c-metrics"
+        ],
+        "edgeIds": [
+          "e13",
+          "e15"
+        ],
+        "headline": "Memory leak bypasses canary health checks."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Use multi-dimensional metrics for canary analysis without introducing excessive noise.",
+            "opener": "A memory leak reached 50% of the fleet; OOM kills spiked, but HTTP 500s stayed flat. Looking at the Health Analyzer, Target Clusters, and Metrics System, why was this missed, and how do we fix it?",
+            "evidence": {
+              "strong": "Adds resource metrics (OOM kills, CPU throttling, restarts) to the analysis. Addresses the trade-off by comparing these metrics against a stable cohort to avoid false positives from natural traffic fluctuations.",
+              "adequate": "Suggests adding memory metrics and pod restarts to the Analyzer's health gates.",
+              "weak": "Suggests setting a static memory limit that just kills the pod faster, without failing the deploy."
+            },
+            "probes": [
+              "If we add CPU and memory to our checks, won't we get more false alarms blocking good releases?",
+              "How do we compare the canary's metrics to ensure the increase isn't just a daily traffic pattern?"
+            ],
+            "hints": [
+              "HTTP errors aren't the only sign of a failing service. What happens to a pod when it runs out of memory?",
+              "If you measure memory, how do you know if an increase is due to the new code or just more users online?"
+            ],
+            "referenceFix": "Configure the Health Analyzer to evaluate multi-dimensional signals, including pod restarts and OOM kills. Compare these metrics against a stable baseline cohort running the old version to filter out traffic-driven noise.",
+            "misconceptions": [
+              {
+                "id": "metrics.static_threshold",
+                "pattern": "Alerting on any absolute increase in memory usage.",
+                "challenge": "Memory naturally fluctuates based on load. How do you distinguish a leak from a peak hour traffic spike?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "deployment-platform/db-migration-blocks-deploys",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Synchronous DB migration halts deployment pipeline",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.database",
+      "scenario": {
+        "symptoms": "An engineer added a column to a 40 TB table. The synchronous deployment pipeline blocked for 6 hours waiting for the migration to finish, halting all other deployments and hotfixes.",
+        "interviewerSetup": "The Deploy Controller runs schema migrations synchronously against the Application DBs before applying the new cluster manifests. A heavy DDL operation locks the entire pipeline."
+      },
+      "incident": {
+        "nodeIds": [
+          "c-controller",
+          "c-app-db"
+        ],
+        "edgeIds": [
+          "e12"
+        ],
+        "headline": "Synchronous DB migration halts deployment pipeline."
       },
       "miniPack": {
         "agenda": [
@@ -243,31 +501,31 @@
             "id": "incident.fix",
             "stage": "incident",
             "dimension": "tradeoffs",
-            "weight": 3,
+            "weight": 2,
             "required": true,
-            "goal": "Handle stateful rollbacks, ensuring database schema changes do not break old application versions.",
-            "opener": "Hotfixes stuck behind a migration—the deploy and database path is highlighted. How do you unblock?",
+            "goal": "Decouple database schema migrations from application deployments.",
+            "opener": "A single database column addition blocked the Deploy Controller for six hours, halting all hotfixes. Looking at the Deploy Controller and Application DBs, why did this bottleneck happen, and how do we fix the rollout process?",
             "evidence": {
-              "strong": "Explains the expand-and-contract pattern for schema migrations, ensuring backward compatibility so the database is never rolled back.",
-              "adequate": "Recognizes the problem of schema rollbacks and suggests applying changes before code, but lacks a formal pattern for backward compatibility.",
-              "weak": "Suggests restoring the database from a backup or rolling back the schema directly, causing data loss."
+              "strong": "Explains the expand-and-contract pattern. Schema changes must be backward compatible and applied asynchronously before the application deployment, so the Controller never blocks on a DDL statement.",
+              "adequate": "Suggests running migrations asynchronously or outside the deployment pipeline, but misses the strict backward-compatibility requirement.",
+              "weak": "Suggests upgrading the database hardware or just increasing the deployment timeout."
             },
-            "misconceptions": [
-              {
-                "id": "schema-rollback",
-                "pattern": "Rolling back the database schema along with the code.",
-                "challenge": "If we roll back the schema, what happens to all the user data written during the time the new version was active?"
-              }
-            ],
             "probes": [
-              "If we drop a column in the new version, what happens to the application if we roll back?",
-              "How do we coordinate the timing of the schema migration and the application rollout?"
+              "If we run the migration entirely outside the deployment pipeline, how do we ensure the old app version doesn't crash when the schema changes?",
+              "How do we safely drop a column without downtime?"
             ],
             "hints": [
-              "Can we make the database change in a way that both the old and new application versions understand?",
-              "Think about separating adding a column from removing a column into different deployment cycles."
+              "If the Controller waits for the migration, the pipeline is blocked. Can we make the migration happen days before the deploy?",
+              "How do we write code that works seamlessly with both the old and new database schema?"
             ],
-            "referenceFix": "Expand-contract migrations, online schema change tools, decouple app deploy from backfill, run heavy migrations asynchronously with feature flags."
+            "referenceFix": "Adopt the expand-and-contract migration pattern. Decouple migrations from the Controller's critical path by running non-blocking, backward-compatible schema changes prior to the application rollout.",
+            "misconceptions": [
+              {
+                "id": "migration.background",
+                "pattern": "Running the migration in a background thread during the deploy.",
+                "challenge": "What happens if the new app version rolls out and tries to read the new column before the background migration finishes?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -276,378 +534,30 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "deployment-platform/bad-analysis-promotes-regression",
-      "title": "Automated analysis promoted a latency regression",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.analysis",
-      "scenario": {
-        "symptoms": "Release analysis compared canary p99 latency to the wrong baseline window (deploy day vs prior week), green-lighting a 40 ms regression.",
-        "interviewerSetup": "Analysis service uses calendar day baseline without excluding holidays or deploy noise; statistical test underpowered."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-can",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "cluster",
-              "label": "Canary"
-            }
-          },
-          {
-            "id": "n-metrics",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 140
-            },
-            "data": {
-              "kind": "metrics",
-              "label": "Metrics store"
-            }
-          },
-          {
-            "id": "n-an",
-            "type": "systemNode",
-            "position": {
-              "x": 460,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Release analysis"
-            }
-          },
-          {
-            "id": "n-dep",
-            "type": "systemNode",
-            "position": {
-              "x": 660,
-              "y": 140
-            },
-            "data": {
-              "kind": "deployer",
-              "label": "Promote"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-can",
-            "target": "n-metrics",
-            "label": "Latency series"
-          },
-          {
-            "id": "e2",
-            "source": "n-metrics",
-            "target": "n-an",
-            "label": "Wrong baseline"
-          },
-          {
-            "id": "e3",
-            "source": "n-an",
-            "target": "n-dep",
-            "label": "Approve"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-an"
-        ],
-        "edgeIds": [
-          "e2",
-          "e3"
-        ],
-        "headline": "Flawed baseline selection hid latency regression"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Automate the decision to promote or roll back a release based on system metrics.",
-            "opener": "Stats said ship but latency regressed—the analysis path is highlighted. What went wrong?",
-            "evidence": {
-              "strong": "Compares canary metrics against a baseline using statistical checks on error rates and latency.",
-              "adequate": "Looks at hardcoded thresholds rather than comparing against a baseline of the current production version.",
-              "weak": "Relies on manual metric inspection or generic endpoint health checks."
-            },
-            "misconceptions": [
-              {
-                "id": "compare-historical",
-                "pattern": "Comparing canary metrics to historical metrics from yesterday.",
-                "challenge": "Traffic patterns change day to day. How can we compare the canary to what the old version is doing right now?"
-              }
-            ],
-            "probes": [
-              "Which specific metrics are most important to watch?",
-              "How do you distinguish a bad release from a general traffic spike?"
-            ],
-            "hints": [
-              "Instead of fixed thresholds, what should we compare the canary's performance against?",
-              "What are the golden signals we should monitor during a rollout?"
-            ],
-            "referenceFix": "Compare to stable cohort and pre-deploy window, use sequential testing with minimum sample, human review for large shifts, and block promote on SLO burn."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "deployment-platform/unknown-artifact-in-prod",
-      "title": "Mystery container digest running in production",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.provenance",
-      "scenario": {
-        "symptoms": "Security audit found 12 pods running an image digest with no build record. Incident response cannot map artifact to git commit or SBOM.",
-        "interviewerSetup": "Emergency manual deploy pushed `:latest` tag bypassing provenance signing and attestation store."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-dev",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 120
-            },
-            "data": {
-              "kind": "user",
-              "label": "Engineer"
-            }
-          },
-          {
-            "id": "n-reg",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 120
-            },
-            "data": {
-              "kind": "storage",
-              "label": "Image registry"
-            }
-          },
-          {
-            "id": "n-prov",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 260
-            },
-            "data": {
-              "kind": "service",
-              "label": "Provenance store"
-            }
-          },
-          {
-            "id": "n-k8s",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 120
-            },
-            "data": {
-              "kind": "cluster",
-              "label": "Production"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-dev",
-            "target": "n-reg",
-            "label": "Push latest"
-          },
-          {
-            "id": "e2",
-            "source": "n-reg",
-            "target": "n-k8s",
-            "label": "Deploy"
-          },
-          {
-            "id": "e3",
-            "source": "n-reg",
-            "target": "n-prov",
-            "label": "No attestation"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-reg",
-          "n-prov"
-        ],
-        "edgeIds": [
-          "e1",
-          "e3"
-        ],
-        "headline": "Deploy bypassed signed provenance requirements"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Secure the deployment pipeline by ensuring only trusted, unmodified artifacts reach production.",
-            "opener": "Prod runs an untraceable image—the provenance chain is highlighted. How do you prevent this?",
-            "evidence": {
-              "strong": "Implements cryptographic signing of artifacts in CI, validates signatures at deployment time, and ensures strict immutability in the registry.",
-              "adequate": "Mentions hashing or checksums to verify artifacts, or relies entirely on registry access controls.",
-              "weak": "Assumes artifacts are safe by default or relies on file naming conventions."
-            },
-            "misconceptions": [
-              {
-                "id": "trust-registry-name",
-                "pattern": "Re-building the docker image for production using the same git commit.",
-                "challenge": "If a dependency changes in the registry between the staging build and the prod build, how do we know the prod build is identical?"
-              }
-            ],
-            "probes": [
-              "What prevents an attacker from overwriting an image in the registry?",
-              "How does the deployment controller verify the artifact?"
-            ],
-            "hints": [
-              "How do we normally prove the authenticity of a digital document?",
-              "Can the CI pipeline attach a cryptographic proof to the artifact?"
-            ],
-            "referenceFix": "Require signed images and SBOM in admission controller, immutable digests only, link digest to git SHA in deploy API, block manual tag pushes."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "deployment-platform/controller-reconcile-storm",
-      "title": "Deploy controller falls behind during large rollout",
-      "minutes": 3,
+      "id": "deployment-platform/controller-queue-backup",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Deployment control plane grinds to a halt at scale",
+      "minutes": 5,
       "parentAgendaItemId": "deep.scale",
       "scenario": {
-        "symptoms": "Updating 8,000 microservices caused reconcile queue depth of 2M; new deploys stuck pending for hours while controller CPU pegged.",
-        "interviewerSetup": "Single-threaded reconcile loop lists all objects every tick; no sharding or work queue prioritization."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-api",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "api-gateway",
-              "label": "Deploy API"
-            }
-          },
-          {
-            "id": "n-ctrl",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Controller"
-            }
-          },
-          {
-            "id": "n-q",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "queue",
-              "label": "Reconcile queue"
-            }
-          },
-          {
-            "id": "n-agents",
-            "type": "systemNode",
-            "position": {
-              "x": 660,
-              "y": 140
-            },
-            "data": {
-              "kind": "cluster",
-              "label": "Cluster agents"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-api",
-            "target": "n-ctrl",
-            "label": "Bulk update"
-          },
-          {
-            "id": "e2",
-            "source": "n-ctrl",
-            "target": "n-q",
-            "label": "Enqueue all"
-          },
-          {
-            "id": "e3",
-            "source": "n-q",
-            "target": "n-agents",
-            "label": "Slow apply"
-          }
-        ]
+        "symptoms": "During a mandatory security patch of 8,000 services, the Deploy Queue backed up with 2 million events. Hotfixes were stuck pending for over 3 hours while the Deploy Controller CPU pegged at 100%.",
+        "interviewerSetup": "The Deploy Controller uses a single-threaded reconcile loop that lists all rollout states and checks health synchronously. It cannot handle thousands of concurrent rollouts."
       },
       "incident": {
         "nodeIds": [
-          "n-ctrl",
-          "n-q"
+          "c-queue",
+          "c-controller",
+          "c-state"
         ],
         "edgeIds": [
-          "e2"
+          "e6",
+          "e9"
         ],
-        "headline": "Unsharded reconcile queue cannot keep up with fleet size"
+        "headline": "Deployment control plane grinds to a halt at scale."
       },
       "miniPack": {
         "agenda": [
@@ -657,38 +567,38 @@
             "dimension": "scalability",
             "weight": 3,
             "required": true,
-            "goal": "Scale the deployment control plane to handle hundreds of concurrent deployments safely.",
-            "opener": "Fleet-wide rollout choked the controller—the reconcile loop is highlighted. How do you scale control?",
+            "goal": "Scale the deployment control plane to handle massive concurrent rollouts safely.",
+            "opener": "During an 8,000-service patch, the Deploy Queue backed up with 2 million events and hotfixes were stuck for hours. Looking at the Deploy Queue, Deploy Controller, and Rollout State DB, what bottlenecked, and how do we re-architect to scale?",
             "evidence": {
-              "strong": "Decouples the control plane using async workers, queues, or a distributed state machine to handle concurrent deployments without blocking.",
-              "adequate": "Suggests horizontal scaling of the controller but doesn't detail how state or locks are managed.",
-              "weak": "Uses a single synchronous script or database lock that bottlenecks."
+              "strong": "Identifies the un-sharded bottleneck. Recommends sharding the controllers horizontally, using level-triggered state reconciliation, implementing priority queues for hotfixes, and adding backpressure.",
+              "adequate": "Suggests adding more controller replicas and partitioning the queue, but might miss priority routing or backpressure.",
+              "weak": "Suggests scaling up the controller VM or just adding more memory."
             },
-            "misconceptions": [
-              {
-                "id": "sync-deployments",
-                "pattern": "Running all deployments synchronously in a single process.",
-                "challenge": "If a canary bake takes 30 minutes, what happens to the controller's memory and connection pools if 500 deployments are running?"
-              }
-            ],
             "probes": [
-              "How do we keep track of the state of a long-running deployment?",
-              "What happens if the deployment controller crashes halfway through a rollout?"
+              "How do we ensure a critical P0 hotfix can jump the queue when a mass background rollout is happening?",
+              "If we run multiple controllers, how do we partition the work so they don't overwrite each other's state?"
             ],
             "hints": [
-              "A deployment is a long-running process. How do we store its state?",
-              "How can we distribute the orchestration work across multiple machines?"
+              "A single controller processing millions of events sequentially will always fall behind. How can we parallelize this safely?",
+              "If the queue is full of low-priority background updates, how does an emergency hotfix get through?"
             ],
-            "referenceFix": "Shard controllers by namespace/region, level-triggered events instead of full scans, priority queues for hotfixes, backoff and rate limits, horizontal scale with leader election."
+            "referenceFix": "Horizontally scale the Deploy Controller by sharding work (e.g., by namespace or region). Replace edge-triggered queueing with level-triggered reconciliation, and introduce priority queues to ensure hotfixes bypass bulk updates.",
+            "misconceptions": [
+              {
+                "id": "scale.dumb_workers",
+                "pattern": "Just adding more generic consumers to the queue.",
+                "challenge": "If multiple generic consumers update the Rollout State DB for the same service simultaneously, how do you prevent race conditions?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

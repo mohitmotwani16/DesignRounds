@@ -1,658 +1,232 @@
 {
+  "schemaVersion": 2,
   "promptId": "cdc-pipeline",
   "packVersion": "pack-d05e54fc",
   "inputsFingerprint": "32bb55b4dd838c5bb4009670e64a0d395e5e324df9bde77babb24880af919a52",
+  "design": {
+    "summary": "A log-based change data capture pipeline reading from a production PostgreSQL database. Debezium reads WAL entries and publishes change events to Kafka via a Schema Registry. A sink connector lands these events into S3 as raw files. Finally, a dbt batch job periodically merges these raw events into current-state tables in Snowflake.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "src-db",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-postgres",
+            "label": "Production DB"
+          }
+        },
+        {
+          "id": "cdc-conn",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "worker",
+            "label": "Debezium Connector"
+          }
+        },
+        {
+          "id": "schema-reg",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 300
+          },
+          "data": {
+            "kind": "registry",
+            "label": "Schema Registry"
+          }
+        },
+        {
+          "id": "stream",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-kafka",
+            "label": "Kafka Topics"
+          }
+        },
+        {
+          "id": "monitor",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "alerting",
+            "label": "Datadog"
+          }
+        },
+        {
+          "id": "sink-conn",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "worker",
+            "label": "Sink Connector"
+          }
+        },
+        {
+          "id": "dlq",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "dlq",
+            "label": "Dead Letter Queue"
+          }
+        },
+        {
+          "id": "raw-store",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-s3",
+            "label": "Raw Event S3"
+          }
+        },
+        {
+          "id": "merge-job",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "batch-job",
+            "label": "dbt Merge Job"
+          }
+        },
+        {
+          "id": "warehouse",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-snowflake",
+            "label": "Snowflake DW"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "src-db",
+          "target": "cdc-conn",
+          "label": "WAL read"
+        },
+        {
+          "id": "e2",
+          "source": "cdc-conn",
+          "target": "schema-reg",
+          "label": "register"
+        },
+        {
+          "id": "e3",
+          "source": "cdc-conn",
+          "target": "stream",
+          "label": "publish",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e4",
+          "source": "stream",
+          "target": "sink-conn",
+          "label": "consume",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e5",
+          "source": "sink-conn",
+          "target": "raw-store",
+          "label": "write files",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e6",
+          "source": "sink-conn",
+          "target": "dlq",
+          "label": "invalid",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e7",
+          "source": "merge-job",
+          "target": "raw-store",
+          "label": "read files"
+        },
+        {
+          "id": "e8",
+          "source": "merge-job",
+          "target": "warehouse",
+          "label": "MERGE"
+        },
+        {
+          "id": "e9",
+          "source": "monitor",
+          "target": "src-db",
+          "label": "metrics",
+          "data": {
+            "style": "async"
+          }
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "cdc-pipeline/slot-wal-exhaustion",
-      "title": "CDC Replication Slot Disk Full",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.slot",
-      "scenario": {
-        "symptoms": "Primary PostgreSQL database disk space utilization reached 98% and alerted critical after the CDC connector went offline during a deployment.",
-        "interviewerSetup": "The CDC connector pod crashed during a cluster node drain and failed to restart due to a configuration mismatch. PostgreSQL has maintained an active logical replication slot, causing WAL files to accumulate continuously on disk."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-db",
-            "type": "systemNode",
-            "position": {
-              "x": 100,
-              "y": 150
-            },
-            "data": {
-              "kind": "t-postgres",
-              "label": "Primary Postgres"
-            }
-          },
-          {
-            "id": "node-connector",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "stream-processor",
-              "label": "CDC Connector (Debezium)"
-            }
-          },
-          {
-            "id": "node-kafka",
-            "type": "systemNode",
-            "position": {
-              "x": 500,
-              "y": 150
-            },
-            "data": {
-              "kind": "topic",
-              "label": "CDC Kafka Topic"
-            }
-          },
-          {
-            "id": "node-alert",
-            "type": "systemNode",
-            "position": {
-              "x": 100,
-              "y": 300
-            },
-            "data": {
-              "kind": "alerting",
-              "label": "PagerDuty / Disk Alert"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "edge-1",
-            "source": "node-db",
-            "target": "node-connector",
-            "label": "Logical Replication Slot"
-          },
-          {
-            "id": "edge-2",
-            "source": "node-connector",
-            "target": "node-kafka",
-            "label": "Produce CDC Events"
-          },
-          {
-            "id": "edge-3",
-            "source": "node-db",
-            "target": "node-alert",
-            "label": "High Storage Utilization"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-db"
-        ],
-        "edgeIds": [
-          "edge-1"
-        ],
-        "headline": "Primary PostgreSQL Disk Usage at 98% Due to Retained WAL Segments"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "goal": "Protect primary database disk space while safely recovering or re-bootstrapping the CDC pipeline.",
-            "opener": "The primary database disk is about to fill up because the offline CDC slot is retaining write-ahead logs. How do you resolve this immediate crisis and prevent future outages?",
-            "evidence": {
-              "strong": "Recommends setting a maximum slot WAL keep limit (`max_slot_wal_keep_size`) and alerting on replication slot lag before disk space drops low. If disk space is critically low, drop the blocked slot to save the database, then trigger an incremental re-snapshot for affected tables once the connector is healthy.",
-              "adequate": "Proposes increasing database disk capacity or restarting the connector pod, but misses setting WAL caps or handling snapshot recovery if the slot must be dropped.",
-              "weak": "Suggests manually deleting raw WAL files from disk or ignoring replication slot mechanics."
-            },
-            "misconceptions": [
-              {
-                "id": "slot.no_impact",
-                "pattern": "Believes a stopped CDC consumer cannot affect the source database engine.",
-                "challenge": "PostgreSQL must preserve all unconfirmed log segments for logical replication slots. Where do those unconfirmed segments accumulate while the consumer is offline?"
-              }
-            ],
-            "probes": [
-              "What postgres configuration setting limits how much WAL a logical replication slot can retain?",
-              "If you are forced to drop the replication slot to save production, how do you resynchronize downstream storage without losing data?"
-            ],
-            "hints": [
-              "Logical replication slots hold WAL until the connector explicitly acknowledges consumption.",
-              "PostgreSQL allows configuring a ceiling on WAL retention per slot to prioritize primary availability over replication continuousness."
-            ],
-            "referenceFix": "Set `max_slot_wal_keep_size` on the primary database, add replication slot lag metrics to alerting, fix the connector configuration to resume processing, and run incremental re-snapshots if a slot is ever dropped to protect the database.",
-            "required": true
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "generated"
-    },
-    {
-      "id": "cdc-pipeline/bootstrap-data-loss",
-      "title": "CDC Initial Load Data Loss Handover",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.bootstrap",
-      "scenario": {
-        "symptoms": "Data warehouse reports missing record updates for mutations that occurred while the multi-hour initial database snapshot process was executing.",
-        "interviewerSetup": "The CDC team performed an initial export of a 500GB table using a standard database dump script, then pointed Debezium to stream continuous events starting from 'now' after the bulk export finished."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-source",
-            "type": "systemNode",
-            "position": {
-              "x": 100,
-              "y": 150
-            },
-            "data": {
-              "kind": "t-postgres",
-              "label": "Production DB"
-            }
-          },
-          {
-            "id": "node-dump",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 100
-            },
-            "data": {
-              "kind": "batch-job",
-              "label": "Bulk Dump Worker"
-            }
-          },
-          {
-            "id": "node-cdc",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 200
-            },
-            "data": {
-              "kind": "stream-processor",
-              "label": "CDC Streaming Engine"
-            }
-          },
-          {
-            "id": "node-target",
-            "type": "systemNode",
-            "position": {
-              "x": 500,
-              "y": 150
-            },
-            "data": {
-              "kind": "warehouse",
-              "label": "Data Warehouse"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "edge-1",
-            "source": "node-source",
-            "target": "node-dump",
-            "label": "Initial Bulk Export"
-          },
-          {
-            "id": "edge-2",
-            "source": "node-source",
-            "target": "node-cdc",
-            "label": "Stream Changes"
-          },
-          {
-            "id": "edge-3",
-            "source": "node-dump",
-            "target": "node-target",
-            "label": "Load Snapshot"
-          },
-          {
-            "id": "edge-4",
-            "source": "node-cdc",
-            "target": "node-target",
-            "label": "Append CDC Events"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-dump",
-          "node-cdc"
-        ],
-        "edgeIds": [
-          "edge-1",
-          "edge-2"
-        ],
-        "headline": "Data Gaps in Target Warehouse for Rows Modified During Initial Snapshot"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "goal": "Ensure seamless handover between initial table snapshot and CDC log streaming without losing or corrupting records.",
-            "opener": "Mutations occurring during the bulk snapshot copy phase were skipped. How do you tie the snapshot position to the change log stream to ensure zero missing data?",
-            "evidence": {
-              "strong": "Explains capturing a consistent snapshot linked to an explicit log sequence number (LSN/position), initiating streaming from that exact LSN (or slightly before it), and using idempotent LSN-ordered merge logic downstream so overlapping events are safely applied.",
-              "adequate": "Proposes pausing writes on the primary database during the initial snapshot, or mentions starting streaming before taking the snapshot without details on LSN alignment.",
-              "weak": "Recommends running periodic full exports instead of integrating snapshot positions with WAL streaming."
-            },
-            "misconceptions": [
-              {
-                "id": "boot.gap",
-                "pattern": "Thinks starting CDC streaming after the initial bulk copy finishes is sufficient.",
-                "challenge": "If a large snapshot takes 3 hours, what happens to writes made to the source database during those 3 hours if streaming only captures changes from hour 3 onward?"
-              }
-            ],
-            "probes": [
-              "How does Debezium's incremental snapshot algorithm avoid locking source tables while maintaining precise log position boundaries?",
-              "Why are idempotent upserts critical when CDC streaming overlaps with the snapshot timeframe?"
-            ],
-            "hints": [
-              "The source log sequence position must be established when the snapshot snapshot read starts.",
-              "Overlap between snapshot rows and change events is harmless if target writes use idempotent key-based upserts keyed by source commit sequence."
-            ],
-            "referenceFix": "Capture the database LSN before starting the snapshot read, configure the CDC stream consumer to start reading log entries from that LSN, and employ idempotent merge semantics (e.g. `MERGE INTO` matching on primary key and LSN/timestamp) downstream.",
-            "required": true
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "generated"
-    },
-    {
-      "id": "cdc-pipeline/out-of-order-updates",
-      "title": "Out-of-Order CDC Update Overwrites",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.ordering",
-      "scenario": {
-        "symptoms": "Data warehouse tables display stale entity values even though the source OLTP database committed newer updates.",
-        "interviewerSetup": "Kafka topics are partitioned randomly across consumer instances. Out-of-order execution across parallel workers causes older events to overwrite newer row states during high update traffic."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-source",
-            "type": "systemNode",
-            "position": {
-              "x": 100,
-              "y": 150
-            },
-            "data": {
-              "kind": "t-postgres",
-              "label": "OLTP Database"
-            }
-          },
-          {
-            "id": "node-kafka",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "topic",
-              "label": "CDC Event Stream"
-            }
-          },
-          {
-            "id": "node-workers",
-            "type": "systemNode",
-            "position": {
-              "x": 500,
-              "y": 150
-            },
-            "data": {
-              "kind": "worker",
-              "label": "Parallel Warehouse Loaders"
-            }
-          },
-          {
-            "id": "node-target",
-            "type": "systemNode",
-            "position": {
-              "x": 700,
-              "y": 150
-            },
-            "data": {
-              "kind": "warehouse",
-              "label": "Data Warehouse Table"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "edge-1",
-            "source": "node-source",
-            "target": "node-kafka",
-            "label": "Capture Changes"
-          },
-          {
-            "id": "edge-2",
-            "source": "node-kafka",
-            "target": "node-workers",
-            "label": "Round-Robin Consumer Fetch"
-          },
-          {
-            "id": "edge-3",
-            "source": "node-workers",
-            "target": "node-target",
-            "label": "Unordered Merge / Update"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-kafka",
-          "node-workers"
-        ],
-        "edgeIds": [
-          "edge-2",
-          "edge-3"
-        ],
-        "headline": "Stale Row Overwriting Newer Row in Analytics Warehouse"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "data",
-            "weight": 3,
-            "goal": "Guarantee key-level event ordering and idempotent execution across parallel consumers.",
-            "opener": "Parallel consumers are executing updates out of sequence, resulting in stale data overwriting current records in the warehouse. How do you guarantee correct record state?",
-            "evidence": {
-              "strong": "Advocates partitioning CDC Kafka topics by table primary key so all changes for a row land in the exact same partition/worker. Combine this with carrying WAL source commit sequence/LSN on events and rejecting incoming updates whose LSN is lower than the target table's stored row LSN.",
-              "adequate": "Suggests partitioning by primary key but relies on wall-clock timestamps or single-threaded global consumption.",
-              "weak": "Suggests reducing parallel consumers to 1 worker globally without key partitioning or timestamp check."
-            },
-            "misconceptions": [
-              {
-                "id": "order.timestamp",
-                "pattern": "Believes wall-clock timestamps from event payloads reliably order rapid sequence modifications.",
-                "challenge": "If two database transactions modify the same row within the same millisecond on systems with slight clock skew, how do wall-clock timestamps resolve which transaction committed second?"
-              }
-            ],
-            "probes": [
-              "Why is source database LSN or commit sequence superior to system wall-clock timestamps for sequence ordering?",
-              "What happens if a partition consumer crashes, re-reads past events from Kafka, and re-processes them?"
-            ],
-            "hints": [
-              "Kafka guarantees message ordering only within a single topic partition.",
-              "To make re-processing safe, updates should conditionally apply only when the incoming record's LSN is greater than the target record's existing LSN."
-            ],
-            "referenceFix": "Partition event streams strictly by entity primary key. Include database source LSN/sequence number in event header metadata, and update target tables using conditional merges (`WHERE event.lsn > target.current_lsn`).",
-            "required": true
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "generated"
-    },
-    {
-      "id": "cdc-pipeline/schema-breaking-change",
-      "title": "Schema Evolution Pipeline Stall",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.schema",
-      "scenario": {
-        "symptoms": "The downstream CDC target ingestion job is throwing unhandled deserialization exceptions, backing up the pipeline queue.",
-        "interviewerSetup": "An upstream engineering team executed a DDL operation altering a column data type from string to integer without notifying data engineering. Consumers failed on payload parsing."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-source",
-            "type": "systemNode",
-            "position": {
-              "x": 100,
-              "y": 150
-            },
-            "data": {
-              "kind": "t-postgres",
-              "label": "Source DB (DDL Modified)"
-            }
-          },
-          {
-            "id": "node-registry",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 50
-            },
-            "data": {
-              "kind": "data-quality",
-              "label": "Schema Registry"
-            }
-          },
-          {
-            "id": "node-connector",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "stream-processor",
-              "label": "CDC Producer"
-            }
-          },
-          {
-            "id": "node-target",
-            "type": "systemNode",
-            "position": {
-              "x": 500,
-              "y": 150
-            },
-            "data": {
-              "kind": "warehouse",
-              "label": "Warehouse Ingestion"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "edge-1",
-            "source": "node-source",
-            "target": "node-connector",
-            "label": "Reads DDL & Changes"
-          },
-          {
-            "id": "edge-2",
-            "source": "node-connector",
-            "target": "node-registry",
-            "label": "Validate / Register Schema"
-          },
-          {
-            "id": "edge-3",
-            "source": "node-connector",
-            "target": "node-target",
-            "label": "Failing Ingestion Payload"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-registry",
-          "node-target"
-        ],
-        "edgeIds": [
-          "edge-2",
-          "edge-3"
-        ],
-        "headline": "Pipeline Ingestion Halted by Incompatible Schema Change"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 2,
-            "goal": "Handle breaking upstream schema changes without pipeline corruption or unhandled consumer crashes.",
-            "opener": "A type change in the source database crashed your downstream consumers and blocked processing for unrelated tables. How should the pipeline handle breaking schema changes?",
-            "evidence": {
-              "strong": "Recommends registering schemas using Avro/Protobuf with a Schema Registry enforcing compatibility rules. Backward-compatible changes (e.g. additive optional fields) stream automatically; breaking changes pause only the affected table's partition, route unparseable messages to a Dead Letter Queue (DLQ), and raise alerts for automated or manual schema migration.",
-              "adequate": "Proposes using JSON and wrapping consumer parsing code in try-catch blocks to drop invalid messages.",
-              "weak": "Recommends dropping target tables and running full pipeline re-bootstraps on every DDL failure."
-            },
-            "misconceptions": [
-              {
-                "id": "schema.auto_everything",
-                "pattern": "Assumes every DDL schema modification can be handled completely automatically downstream.",
-                "challenge": "If a column type changes from string containing UUIDs to integer IDs, how can downstream SQL queries automatically convert or interpret existing legacy string rows without explicit transformation logic?"
-              }
-            ],
-            "probes": [
-              "What schema evolution rules (FULL, BACKWARD, FORWARD) should be enforced in the Schema Registry for CDC event producers?",
-              "How do you isolate breaking schema changes on one source table so they do not block processing for other tables on the same cluster?"
-            ],
-            "hints": [
-              "Schema registries catch incompatible schema evolution before corrupt payloads reach consumers.",
-              "Dead Letter Queues and table-isolated processing prevent one broken stream from blocking the entire pipeline."
-            ],
-            "referenceFix": "Integrate a Schema Registry enforcing strict backward compatibility. Quarantine incompatible records into a Dead Letter Queue while raising schema drift alerts, ensuring unaffected tables continue streaming continuously.",
-            "required": true
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "generated"
-    },
-    {
-      "id": "cdc-pipeline/phantom-deleted-records",
+      "id": "cdc-pipeline/unhandled-deletes",
+      "level": 1,
+      "difficulty": "easy",
       "title": "Phantom Records from Ignored Deletes",
       "minutes": 3,
       "parentAgendaItemId": "deep.deletes",
       "scenario": {
-        "symptoms": "Hard-deleted records in the production database remain permanently visible in downstream analytical reports.",
-        "interviewerSetup": "The warehouse ingestion team implemented `INSERT` and `UPDATE` handling for CDC events but ignored database `DELETE` op-codes, treating incoming events as an append-only stream."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-source",
-            "type": "systemNode",
-            "position": {
-              "x": 100,
-              "y": 150
-            },
-            "data": {
-              "kind": "t-postgres",
-              "label": "Production DB (Hard Delete)"
-            }
-          },
-          {
-            "id": "node-cdc",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "stream-processor",
-              "label": "CDC Connector"
-            }
-          },
-          {
-            "id": "node-topic",
-            "type": "systemNode",
-            "position": {
-              "x": 500,
-              "y": 150
-            },
-            "data": {
-              "kind": "topic",
-              "label": "CDC Topic (op='d')"
-            }
-          },
-          {
-            "id": "node-warehouse",
-            "type": "systemNode",
-            "position": {
-              "x": 700,
-              "y": 150
-            },
-            "data": {
-              "kind": "warehouse",
-              "label": "Target Warehouse (Append Only)"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "edge-1",
-            "source": "node-source",
-            "target": "node-cdc",
-            "label": "WAL Delete Record"
-          },
-          {
-            "id": "edge-2",
-            "source": "node-cdc",
-            "target": "node-topic",
-            "label": "Publish Tombstone / Delete Event"
-          },
-          {
-            "id": "edge-3",
-            "source": "node-topic",
-            "target": "node-warehouse",
-            "label": "Ignored Delete Payload"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "Operations reports that users who hard-deleted their accounts in the production app are still appearing in daily active counts and analytical dashboards.",
+        "interviewerSetup": "The pipeline is an append-only stream and the dbt merge logic only handles inserts and updates, completely ignoring op='d' (delete) events."
       },
       "incident": {
         "nodeIds": [
-          "node-warehouse"
+          "merge-job",
+          "warehouse"
         ],
         "edgeIds": [
-          "edge-3"
+          "e8"
         ],
-        "headline": "Hard-Deleted Source Rows Persisting in Active Analytics Views"
+        "headline": "Deleted records remain permanently visible downstream"
       },
       "miniPack": {
         "agenda": [
@@ -660,36 +234,286 @@
             "id": "incident.fix",
             "stage": "incident",
             "dimension": "data",
-            "weight": 2,
-            "goal": "Accurately reflect hard deletes in target serving layer while preserving historical audit logging.",
-            "opener": "Source database hard deletes are leaving orphan rows in target analytical tables. How do you properly model delete operations across warehouse tables and raw change logs?",
+            "weight": 1,
+            "required": true,
+            "goal": "Reflect source deletes correctly in current-state tables while keeping auditability.",
+            "opener": "Operations reports deleted users are still appearing in analytical dashboards. Looking at the highlighted merge job and warehouse, what went wrong and how do we fix it?",
             "evidence": {
-              "strong": "Explains capturing explicit delete events (`op = 'd'`) and tombstone keys. In current-state warehouse tables, execute SQL deletion or mark `is_deleted = true` with a `deleted_at` timestamp. Maintain raw append-only CDC log tables for auditability where delete records are preserved as immutable event rows.",
-              "adequate": "Proposes physically deleting the row in the warehouse upon receiving delete events, but does not address compliance/audit requirements or tombstone handling.",
-              "weak": "Suggests filtering deleted records out by running daily full table diff comparisons between source and target."
+              "strong": "Updates the merge job to process delete events. Executes a physical DELETE or sets a soft-delete flag (is_deleted=TRUE, deleted_at=timestamp) during the MERGE, keeping the raw delete event in S3 for history.",
+              "adequate": "Mentions handling the delete operations in the merge step to remove the rows from Snowflake.",
+              "weak": "Suggests deleting the raw events from S3 or running manual cleanup scripts."
             },
-            "misconceptions": [
-              {
-                "id": "del.ignore",
-                "pattern": "Believes database hard deletes can be ignored downstream because data warehouses only log incremental growth.",
-                "challenge": "If a user requests account deletion under GDPR, what happens if your analytical reporting tables ignore CDC delete events?"
-              }
-            ],
             "probes": [
-              "What is the role of Kafka tombstones (null payload with entity key) when managing CDC topic storage compaction?",
-              "How does a soft-delete flag (`is_deleted`) in serving layers aid query performance compared to hard SQL physical row deletions?"
+              "How do we ensure that an auditor can still see when the deletion happened?"
             ],
             "hints": [
-              "CDC connectors emit delete payload records containing primary keys and operation types (`op: d`).",
-              "Logical serving tables require either physical row removal during MERGE operations or soft-delete metadata flags."
+              "Look at the event payloads. What does the operation field typically contain?",
+              "If we only update on op=u and insert on op=c, what happens to the row when op=d arrives?"
             ],
-            "referenceFix": "Update target merge SQL scripts to process `op = 'd'` events by applying soft deletes (`is_deleted = TRUE`, `deleted_at = event_time`) or physical row deletes in current-state views, while retaining the raw delete event in historical log storage.",
-            "required": true
+            "referenceFix": "Update the merge job to process op='d' events by applying soft deletes or physical row deletes in current-state tables, while retaining the raw delete event in historical log storage.",
+            "misconceptions": [
+              {
+                "id": "cdc.deletes_ignored",
+                "pattern": "CDC connectors do not capture deletes automatically.",
+                "challenge": "If the database physically removes the row, how does a downstream system know without a delete event being emitted?"
+              }
+            ]
           }
         ],
         "pacing": {
           "incident": 0.85,
           "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "cdc-pipeline/schema-drift-stall",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Schema Evolution Pipeline Stall",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.schema",
+      "scenario": {
+        "symptoms": "The sink connector crashed with a SerializationException. S3 raw event ingestion has been stalled for 2 hours, causing Kafka lag alerts to fire.",
+        "interviewerSetup": "An upstream team executed a DDL migration changing a column from INT to VARCHAR. The sink connector cannot deserialize the new payload format."
+      },
+      "incident": {
+        "nodeIds": [
+          "schema-reg",
+          "sink-conn"
+        ],
+        "edgeIds": [
+          "e4",
+          "e6"
+        ],
+        "headline": "Pipeline stalls on a breaking schema change"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 2,
+            "required": true,
+            "goal": "Survive schema changes in the source without halting downstream tables.",
+            "opener": "The sink connector crashed with a SerializationException and S3 ingestion has been stalled for 2 hours. Looking at the schema registry and sink connector, why did this break, and how do we handle these changes gracefully?",
+            "evidence": {
+              "strong": "Uses a schema registry enforcing backward compatibility rules to reject incompatible producer schemas. Incompatible changes should automatically pause that specific table's pipeline or route bad messages to a DLQ while alerting an owner.",
+              "adequate": "Suggests adding a Dead Letter Queue to catch the exceptions so the rest of the pipeline keeps running.",
+              "weak": "Recommends restarting the connector or manually fixing the data in Kafka."
+            },
+            "probes": [
+              "If we route incompatible messages to a DLQ, how does the downstream warehouse get that data later?",
+              "How can we catch breaking changes before they reach Kafka?"
+            ],
+            "hints": [
+              "If the sink connector cannot parse a message, what is its default behavior?",
+              "Instead of crashing the entire connector, where could it route unparseable messages while letting valid ones through?"
+            ],
+            "referenceFix": "Integrate a Schema Registry enforcing backward compatibility. Quarantine incompatible records into a Dead Letter Queue while raising schema drift alerts.",
+            "misconceptions": [
+              {
+                "id": "schema.drop_silently",
+                "pattern": "Drop the failed messages silently so the pipeline unblocks.",
+                "challenge": "If we drop them silently, the data warehouse will be permanently missing rows. How can we investigate them without losing data?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "cdc-pipeline/out-of-order-merges",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Out-of-Order CDC Update Overwrites",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.ordering",
+      "scenario": {
+        "symptoms": "The inventory team is seeing stale counts. We occasionally see a newer row update overwritten by an older update for the same item.",
+        "interviewerSetup": "Kafka topics are round-robin partitioned to maximize throughput, breaking ordering guarantees. Parallel merges apply older events after newer ones."
+      },
+      "incident": {
+        "nodeIds": [
+          "stream",
+          "merge-job"
+        ],
+        "edgeIds": [
+          "e4",
+          "e7"
+        ],
+        "headline": "Newer row updates overwritten by older ones"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Keep changes to the same row in order and make applies idempotent under replays.",
+            "opener": "The inventory team is furious because newer updates are being overwritten by older ones for the same items. Looking at the Kafka topics and the merge job, what's causing this out-of-order execution, and how do we solve it?",
+            "evidence": {
+              "strong": "Partitions Kafka event streams strictly by entity primary key. Includes the database source LSN in event metadata, and updates target tables using conditional merges so older LSNs never overwrite newer LSNs.",
+              "adequate": "Suggests partitioning by primary key to maintain order or using a timestamp to ignore older records.",
+              "weak": "Suggests running the merge job on a single thread to guarantee ordering."
+            },
+            "probes": [
+              "What happens if we partition by primary key but a specific customer generates 90% of our traffic?",
+              "If a message gets delayed and redelivered, how does the merge job safely ignore it?"
+            ],
+            "hints": [
+              "If an update and a subsequent update end up in different Kafka partitions, what determines which one the merge job sees first?",
+              "How can we ensure that all changes to row ID 123 are always processed by the exact same consumer?"
+            ],
+            "referenceFix": "Partition event streams strictly by entity primary key. Include database source LSN in event headers, and update target tables using conditional merges.",
+            "misconceptions": [
+              {
+                "id": "kafka.global_ordering",
+                "pattern": "Kafka guarantees ordering globally across all messages.",
+                "challenge": "Kafka guarantees ordering only within a single partition. How are our events being routed across multiple partitions?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "cdc-pipeline/replication-slot-disk-full",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Replication Slot Disk Full",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.slot",
+      "scenario": {
+        "symptoms": "The production database fired a critical alert for disk space at 98% during a Kubernetes cluster upgrade where the CDC connector was offline for an hour.",
+        "interviewerSetup": "Debezium paused, but Postgres kept the logical replication slot active. Postgres retained all WAL files until they were acknowledged, rapidly filling the primary disk."
+      },
+      "incident": {
+        "nodeIds": [
+          "src-db",
+          "cdc-conn"
+        ],
+        "edgeIds": [
+          "e1"
+        ],
+        "headline": "Database disk fills up when CDC connector pauses"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 3,
+            "required": true,
+            "goal": "Protect the primary database and recover safely when the connector stops.",
+            "opener": "We just had a near-miss: when the Debezium connector was offline for an hour, the production DB disk hit 98%. Looking at the database and the connector, what actually filled the disk, and how do we protect it?",
+            "evidence": {
+              "strong": "Configures max_slot_wal_keep_size on Postgres to cap retained WAL and protect the database. Adds alerting on replication slot lag. Establishes an incremental re-snapshot runbook if the slot is dropped.",
+              "adequate": "Mentions configuring a limit on the database so it deletes old WAL files, and monitoring the disk space.",
+              "weak": "Recommends manually deleting WAL files when disk space gets low."
+            },
+            "probes": [
+              "If we cap the WAL retention and the slot is dropped to save the DB, how does the warehouse catch up on the missing data?",
+              "How should we monitor the health of the replication process before it affects disk space?"
+            ],
+            "hints": [
+              "Why does Postgres keep the WAL files around when the CDC connector is completely offline?",
+              "What happens to the replication slot if we put a hard limit on how much WAL it is allowed to retain?"
+            ],
+            "referenceFix": "Set max_slot_wal_keep_size on the primary database, add replication slot lag metrics to alerting, and run incremental re-snapshots if a slot is ever dropped.",
+            "misconceptions": [
+              {
+                "id": "wal.manual_delete",
+                "pattern": "Manually delete WAL files to free up space.",
+                "challenge": "If we delete WAL manually, the replication slot will corrupt and Debezium won't know where to resume. Is there a built-in database setting to cap this safely?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "cdc-pipeline/snapshot-handover-gap",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Snapshot Handover Gap",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.bootstrap",
+      "scenario": {
+        "symptoms": "After completing a 6-hour initial table export to backfill Snowflake, we started the CDC connector. However, operations during that 6-hour window are permanently missing.",
+        "interviewerSetup": "The team executed a naive dump, then started CDC from 'now'. Any commits between the dump's start and the CDC stream's start are lost."
+      },
+      "incident": {
+        "nodeIds": [
+          "src-db",
+          "cdc-conn",
+          "merge-job"
+        ],
+        "edgeIds": [
+          "e1"
+        ],
+        "headline": "Initial backfill causes a window of data loss"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "tradeoffs",
+            "weight": 3,
+            "required": true,
+            "goal": "Load existing rows and start streaming with no gap and no double-applied change.",
+            "opener": "We finished a massive initial backfill dump and turned on streaming, but we've permanently lost hours of data that updated during the export. Looking at the database, connector, and merge job, why did we drop data, and how do we bootstrap safely?",
+            "evidence": {
+              "strong": "Captures the database LSN exactly before starting the snapshot read. Configures the CDC stream consumer to start reading log entries from that LSN. Employs idempotent merge semantics downstream to safely overwrite overlapping records.",
+              "adequate": "Explains that the stream must start from the time the dump started, and that duplicate records need to be handled using merges.",
+              "weak": "Suggests freezing the production database during the 6-hour export so no data changes."
+            },
+            "probes": [
+              "If we start reading from the WAL at the exact moment the export begins, we might process an update for a row we haven't exported yet. How does the merge job handle this?",
+              "What built-in Debezium feature handles this snapshot-to-stream transition seamlessly?"
+            ],
+            "hints": [
+              "A database export takes 6 hours. During that time, the data is still changing. When exactly should the WAL stream start?",
+              "If we record the exact Log Sequence Number (LSN) right before we start the export, how can we use that for the stream?"
+            ],
+            "referenceFix": "Capture the database LSN before starting the snapshot read, configure the stream consumer to start reading log entries from that LSN, and employ idempotent merge semantics.",
+            "misconceptions": [
+              {
+                "id": "bootstrap.freeze_db",
+                "pattern": "Freeze all database writes while the snapshot takes place.",
+                "challenge": "We cannot pause a production database for 6 hours. How can we record a watermark to reconcile changes made during the export?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",

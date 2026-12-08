@@ -1,103 +1,539 @@
 {
+  "schemaVersion": 2,
   "promptId": "data-quality",
   "packVersion": "pack-80d4cfaa",
   "inputsFingerprint": "a8ccd4570b37240ffcea19737bf9eb1fa99c7f3f583223b4459c0b26af9e891b",
+  "design": {
+    "summary": "This architecture provides a centralized data quality and observability control plane. An orchestrator triggers data loads and quality checks, while a dedicated engine evaluates rules, stores metrics, and emits lineage metadata to prevent bad data from reaching downstream consumers.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-producer",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "service",
+            "label": "Upstream Producer"
+          }
+        },
+        {
+          "id": "c-ingestion",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-kafka",
+            "label": "Event Stream"
+          }
+        },
+        {
+          "id": "c-orchestrator",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 300
+          },
+          "data": {
+            "kind": "t-airflow",
+            "label": "Orchestrator"
+          }
+        },
+        {
+          "id": "c-warehouse",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-snowflake",
+            "label": "Data Warehouse"
+          }
+        },
+        {
+          "id": "c-dq-engine",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "data-quality",
+            "label": "DQ Engine"
+          }
+        },
+        {
+          "id": "c-contract-registry",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 430
+          },
+          "data": {
+            "kind": "registry",
+            "label": "Contract Registry"
+          }
+        },
+        {
+          "id": "c-metric-store",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "timeseries-db",
+            "label": "Metric Store"
+          }
+        },
+        {
+          "id": "c-lineage-graph",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "graph-db",
+            "label": "Lineage Graph"
+          }
+        },
+        {
+          "id": "c-alerting",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "alerting",
+            "label": "Alerting"
+          }
+        },
+        {
+          "id": "c-dashboard",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "monitoring-dashboard",
+            "label": "Health Dashboard"
+          }
+        },
+        {
+          "id": "c-anomaly-detector",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "ai-agent",
+            "label": "Anomaly Detector"
+          }
+        },
+        {
+          "id": "c-consumer",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "dashboard",
+            "label": "BI Consumer"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "c-producer",
+          "target": "c-ingestion",
+          "label": "events",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e2",
+          "source": "c-producer",
+          "target": "c-contract-registry",
+          "label": "schemas"
+        },
+        {
+          "id": "e3",
+          "source": "c-ingestion",
+          "target": "c-warehouse",
+          "label": "batch load",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e4",
+          "source": "c-orchestrator",
+          "target": "c-warehouse",
+          "label": "trigger load"
+        },
+        {
+          "id": "e5",
+          "source": "c-orchestrator",
+          "target": "c-dq-engine",
+          "label": "trigger checks",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e6",
+          "source": "c-dq-engine",
+          "target": "c-warehouse",
+          "label": "run queries"
+        },
+        {
+          "id": "e7",
+          "source": "c-dq-engine",
+          "target": "c-contract-registry",
+          "label": "fetch rules"
+        },
+        {
+          "id": "e8",
+          "source": "c-dq-engine",
+          "target": "c-metric-store",
+          "label": "write metrics",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e9",
+          "source": "c-dq-engine",
+          "target": "c-lineage-graph",
+          "label": "emit metadata",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e10",
+          "source": "c-metric-store",
+          "target": "c-anomaly-detector",
+          "label": "time-series"
+        },
+        {
+          "id": "e11",
+          "source": "c-anomaly-detector",
+          "target": "c-alerting",
+          "label": "trigger alerts",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e12",
+          "source": "c-metric-store",
+          "target": "c-dashboard",
+          "label": "health metrics"
+        },
+        {
+          "id": "e13",
+          "source": "c-warehouse",
+          "target": "c-consumer",
+          "label": "query data"
+        },
+        {
+          "id": "e14",
+          "source": "c-consumer",
+          "target": "c-dashboard",
+          "label": "check health"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "data-quality/bad-partition-poisons-warehouse",
-      "title": "Bad upstream partition blocked entire nightly load",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.circuit_breaker",
+      "id": "data-quality/dq-scan-timeout",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Quality scan times out on large table",
+      "minutes": 2,
+      "parentAgendaItemId": "deep.optimization",
       "scenario": {
-        "symptoms": "Warehouse load failed at 2 a.m. because one Kafka partition had corrupt JSON for three hours. Downstream marts empty for morning dashboards.",
-        "interviewerSetup": "ETL aborts whole batch on first poison message without quarantine or circuit breaker per partition."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-kafka",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "t-kafka",
-              "label": "Kafka topic"
-            }
-          },
-          {
-            "id": "n-etl",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Load job"
-            }
-          },
-          {
-            "id": "n-quar",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "queue",
-              "label": "Quarantine"
-            }
-          },
-          {
-            "id": "n-wh",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 280
-            },
-            "data": {
-              "kind": "warehouse",
-              "label": "Warehouse"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-kafka",
-            "target": "n-etl",
-            "label": "All partitions"
-          },
-          {
-            "id": "e2",
-            "source": "n-etl",
-            "target": "n-wh",
-            "label": "Abort"
-          },
-          {
-            "id": "e3",
-            "source": "n-etl",
-            "target": "n-quar",
-            "label": "Unused"
-          }
-        ]
+        "symptoms": "The daily DQ scan on the `events` table missed its SLA, taking 4.5 hours instead of the usual 15 minutes. Other tables finished normally.",
+        "interviewerSetup": "The DQ engine is performing a full table scan on a massive, append-only table every time it runs. The fix is to use incremental checks."
       },
       "incident": {
         "nodeIds": [
-          "n-etl"
+          "c-dq-engine",
+          "c-warehouse"
         ],
         "edgeIds": [
-          "e1",
-          "e2"
+          "e6"
         ],
-        "headline": "All-or-nothing batch fails on single poison record"
+        "headline": "DQ Engine queries timing out on the Data Warehouse"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 1,
+            "required": true,
+            "goal": "Optimize the DQ query to only scan new or modified data.",
+            "opener": "The daily DQ scan on the events table took 4.5 hours instead of 15 minutes. Looking at the DQ Engine and Data Warehouse, what broke and how would you fix it?",
+            "evidence": {
+              "strong": "Identifies that the engine is doing a full table scan and proposes incremental checks using a high-water mark (e.g., `updated_at > last_run`) or partition filtering.",
+              "adequate": "Suggests adding indexes or increasing warehouse compute size to speed up the scan.",
+              "weak": "Suggests skipping the checks entirely or running them less frequently."
+            },
+            "probes": [
+              "How does the DQ engine know which rows it has already checked?"
+            ],
+            "hints": [
+              "Think about how much data is being scanned today versus yesterday.",
+              "If the table is append-only, do we need to re-check records from last month?"
+            ],
+            "referenceFix": "Implement incremental data quality checks by filtering the query on a timestamp or partition key so only new records are scanned.",
+            "misconceptions": [
+              {
+                "id": "scale.compute",
+                "pattern": "Just increase the warehouse size (scale up compute) to make the query faster.",
+                "challenge": "Scaling up compute will cost significantly more every day. Is there a way to reduce the amount of data scanned instead?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "data-quality/alert-fatigue-weekend",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Alert storm during weekend traffic drop",
+      "minutes": 3,
+      "parentAgendaItemId": "deep.anomaly",
+      "scenario": {
+        "symptoms": "On-call engineers received 4,200 PagerDuty alerts over the weekend for 'low row count'. All alerts were false positives due to normal weekend traffic drops.",
+        "interviewerSetup": "The anomaly detector is using static minimum thresholds instead of seasonality-aware statistical methods."
+      },
+      "incident": {
+        "nodeIds": [
+          "c-anomaly-detector",
+          "c-alerting"
+        ],
+        "edgeIds": [
+          "e11"
+        ],
+        "headline": "Anomaly Detector spamming Alerting system with false positives"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 1,
+            "required": true,
+            "goal": "Replace static thresholds with seasonality-aware anomaly detection.",
+            "opener": "On-call received 4,200 false positive alerts over the weekend for low row counts. Looking at the Anomaly Detector and Alerting system, what went wrong and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that static thresholds fail during natural traffic dips and proposes statistical methods (like Z-scores, moving averages, or Prophet) that account for day-of-week seasonality.",
+              "adequate": "Suggests muting alerts on weekends or manually adjusting the threshold on Fridays.",
+              "weak": "Suggests turning off row count alerts entirely."
+            },
+            "probes": [
+              "How can the system automatically learn what 'normal' looks like for a Sunday?"
+            ],
+            "hints": [
+              "Consider how the expected row count on a Tuesday differs from a Sunday.",
+              "Instead of a hardcoded number, what statistical approach could adapt to historical trends?"
+            ],
+            "referenceFix": "Configure the anomaly detector to use seasonality-aware algorithms (e.g., Z-score over a rolling 7-day window) rather than static thresholds.",
+            "misconceptions": [
+              {
+                "id": "alert.mute",
+                "pattern": "Create a rule in PagerDuty to suppress all alerts on Saturdays and Sundays.",
+                "challenge": "What if a real pipeline failure happens on a Saturday? How would we know?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "data-quality/bad-data-consumed",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Corrupt data reached executive dashboard",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.circuit_breaker",
+      "scenario": {
+        "symptoms": "The executive dashboard displayed $0 revenue for 4 hours. The DQ engine eventually flagged the missing data and alerted, but the dashboard had already served the bad data to users.",
+        "interviewerSetup": "Data is loaded directly into production tables, and DQ checks run asynchronously or post-load. Consumers query concurrently. The fix is the Write-Audit-Publish (WAP) pattern."
+      },
+      "incident": {
+        "nodeIds": [
+          "c-orchestrator",
+          "c-warehouse",
+          "c-consumer"
+        ],
+        "edgeIds": [
+          "e4",
+          "e13"
+        ],
+        "headline": "BI Consumer querying corrupt data before DQ checks complete"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Implement a circuit breaker to physically prevent bad data from being exposed to consumers.",
+            "opener": "The executive dashboard showed $0 revenue for 4 hours because it queried the warehouse before the DQ checks failed. Looking at the Orchestrator, Warehouse, and Consumer, what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Proposes the Write-Audit-Publish (WAP) pattern: the orchestrator loads data to a staging schema, runs the DQ engine, and only swaps/publishes to the production schema if checks pass. Discusses the trade-off of increased data latency.",
+              "adequate": "Suggests having the dashboard check the DQ status API before rendering, or running checks before the final insert.",
+              "weak": "Suggests running the DQ checks faster."
+            },
+            "probes": [
+              "How can we guarantee no consumer can read the data until it is verified?",
+              "What is the trade-off of blocking the data release until checks pass?"
+            ],
+            "hints": [
+              "Think about where the data lives while the DQ checks are running.",
+              "How do software deployments use staging and production environments to prevent exposing bugs?"
+            ],
+            "referenceFix": "Implement the Write-Audit-Publish pattern in the orchestrator: load data to a hidden staging area, run DQ checks, and only swap it into the production view if all critical checks pass.",
+            "misconceptions": [
+              {
+                "id": "dashboard.block",
+                "pattern": "Make the BI dashboard wait for a 'success' signal before it refreshes.",
+                "challenge": "What if a user runs an ad-hoc SQL query directly against the warehouse? They would still see the bad data."
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "data-quality/silent-schema-breakage",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Renamed column broke downstream marts silently",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.lineage",
+      "scenario": {
+        "symptoms": "An upstream team renamed `user_id` to `account_id`. Their pipeline succeeded, but 14 downstream data marts broke silently, filling with nulls for 2 days without any alerts firing.",
+        "interviewerSetup": "Schema changes aren't validated against downstream consumers in the lineage graph before deployment. The fix is consumer-driven contracts enforced via lineage."
+      },
+      "incident": {
+        "nodeIds": [
+          "c-producer",
+          "c-contract-registry",
+          "c-lineage-graph"
+        ],
+        "edgeIds": [
+          "e2",
+          "e9"
+        ],
+        "headline": "Upstream Producer schema change breaking downstream dependencies"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Use the lineage graph to enforce consumer-driven contracts and block breaking schema changes.",
+            "opener": "An upstream team renamed a column, and 14 downstream marts silently filled with nulls for 2 days. Looking at the Producer, Contract Registry, and Lineage Graph, what broke and how do we prevent it?",
+            "evidence": {
+              "strong": "Integrates the lineage graph with the contract registry. Proposes that upstream CI/CD checks the lineage graph for downstream dependencies and blocks the deployment of breaking schema changes (like dropped or renamed columns) if consumers still rely on them.",
+              "adequate": "Suggests alerting downstream owners when a schema change happens, but relies on manual coordination rather than blocking.",
+              "weak": "Suggests telling producers not to rename columns."
+            },
+            "probes": [
+              "How can the producer know who will be affected before they merge their code?",
+              "What should happen if a downstream consumer strictly requires the old column name?"
+            ],
+            "hints": [
+              "The Lineage Graph knows every downstream consumer of that table.",
+              "How can we use the Contract Registry during the producer's CI/CD phase?"
+            ],
+            "referenceFix": "Implement consumer-driven contracts: the producer's deployment pipeline must query the Contract Registry and Lineage Graph, blocking any breaking schema changes that impact active downstream consumers.",
+            "misconceptions": [
+              {
+                "id": "alert.after",
+                "pattern": "Just trigger an alert to the data team when the schema registry detects a change.",
+                "challenge": "By the time the alert fires, the bad data is already flowing and the downstream marts are breaking. How can we be proactive?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "data-quality/metric-store-thundering-herd",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Nightly batch crash due to metric store overload",
+      "minutes": 5,
+      "parentAgendaItemId": "hl.architecture",
+      "scenario": {
+        "symptoms": "At 2:00 AM, the DQ engine executes 10,000 checks. The metric store CPU spikes to 100%, causing check results to time out. The engine retries aggressively, completely locking up the metric store and failing the nightly ETL.",
+        "interviewerSetup": "Synchronous, unbatched writes to the metric store with immediate retries are causing a thundering herd and retry storm. The fix is async decoupling, batching, and jittered backoff."
+      },
+      "incident": {
+        "nodeIds": [
+          "c-dq-engine",
+          "c-metric-store"
+        ],
+        "edgeIds": [
+          "e8"
+        ],
+        "headline": "DQ Engine retry storm overwhelming the Metric Store"
       },
       "miniPack": {
         "agenda": [
@@ -107,586 +543,43 @@
             "dimension": "reliability",
             "weight": 3,
             "required": true,
-            "goal": "Explain how the system physically prevents bad data from reaching downstream consumers.",
-            "opener": "One bad partition stopped the whole pipeline—the ingest path is highlighted. How do you isolate failure?",
+            "goal": "Decouple metric emission and implement safe retry mechanics to prevent cascading failure.",
+            "opener": "At 2:00 AM, 10,000 DQ checks run in parallel. The Metric Store CPU hits 100%, checks time out, and aggressive retries lock up the system, failing the ETL. What failed and how do we fix it?",
             "evidence": {
-              "strong": "Integrates directly with the pipeline orchestrator using a circuit-breaker pattern, failing the DAG run based on block-level severity rules.",
-              "adequate": "Mentions stopping the pipeline but relies on polling or manual intervention to halt downstream tasks.",
-              "weak": "Runs checks on a schedule after data is written, relying on alerts rather than prevention."
+              "strong": "Identifies the thundering herd and retry storm. Proposes decoupling the metric writes (using an internal buffer or external queue), batching metric emissions, implementing exponential backoff with jitter for retries, and ensuring DQ check execution isn't coupled to metric persistence success.",
+              "adequate": "Suggests adding a queue between the engine and metric store, and scaling up the metric store, but misses jitter or decoupling the check's success from the metric write.",
+              "weak": "Suggests turning off retries entirely."
             },
-            "misconceptions": [
-              {
-                "id": "cb.async_checks",
-                "pattern": "Running checks asynchronously after the publish step completes.",
-                "challenge": "If a dashboard queries the table exactly one minute after your pipeline finishes, how did your asynchronous check protect it?"
-              }
-            ],
             "probes": [
-              "How do we distinguish between a check that should halt the pipeline and one that just warns the owner?",
-              "If the check takes 20 minutes to run, how does that impact the upstream pipeline?"
+              "Should a data quality check 'fail' just because it couldn't save its execution duration to the metric store?",
+              "How do we prevent all the retrying checks from hitting the database at the exact same millisecond?"
             ],
             "hints": [
-              "Think about intermediate tables or staging areas.",
-              "How can the framework signal the orchestrator to fail the current job?"
+              "Consider how the DQ Engine sends metrics: is it one by one, or in batches?",
+              "If a system is overwhelmed, how should clients space out their retries to avoid harmonizing?"
             ],
-            "referenceFix": "Per-partition circuit breakers, quarantine bad records with alerts, continue healthy partitions, replay quarantine after fix, and SLAs on loaded row counts."
+            "referenceFix": "Decouple metric writes using async batching or a queue. Implement exponential backoff with jitter for retries, and ensure a failure to write observability metrics does not fail the primary DQ check execution.",
+            "misconceptions": [
+              {
+                "id": "scale.db",
+                "pattern": "Just scale up the Metric Store database so it can handle 10,000 concurrent connections.",
+                "challenge": "Even if we scale it up, traffic might double next year. How do we protect the database from sudden concurrency spikes structurally?"
+              },
+              {
+                "id": "simple.backoff",
+                "pattern": "Add a 5-second delay before retrying.",
+                "challenge": "If 10,000 workers all wait exactly 5 seconds and retry at the same time, what happens to the database?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "data-quality/unknown-column-breaks-executive-report",
-      "title": "Renamed column broke report with no lineage alert",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.lineage",
-      "scenario": {
-        "symptoms": "CEO dashboard showed blank revenue for a day after an engineer renamed a field in the raw layer. No alert fired because downstream job silently null-filled.",
-        "interviewerSetup": "Lineage graph exists but breaking schema changes don't trigger consumers; jobs coerce missing fields to null."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-src",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "database",
-              "label": "Raw table"
-            }
-          },
-          {
-            "id": "n-line",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Lineage registry"
-            }
-          },
-          {
-            "id": "n-dbt",
-            "type": "systemNode",
-            "position": {
-              "x": 460,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Transform job"
-            }
-          },
-          {
-            "id": "n-bi",
-            "type": "systemNode",
-            "position": {
-              "x": 660,
-              "y": 140
-            },
-            "data": {
-              "kind": "dashboard",
-              "label": "CEO dashboard"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-src",
-            "target": "n-dbt",
-            "label": "Schema change"
-          },
-          {
-            "id": "e2",
-            "source": "n-src",
-            "target": "n-line",
-            "label": "Untriggered"
-          },
-          {
-            "id": "e3",
-            "source": "n-dbt",
-            "target": "n-bi",
-            "label": "Null revenue"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-src",
-          "n-dbt"
-        ],
-        "edgeIds": [
-          "e1",
-          "e3"
-        ],
-        "headline": "Schema change without consumer contract notification"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "data",
-            "weight": 3,
-            "required": true,
-            "goal": "Design a lineage data model and collection strategy to trace incident impact.",
-            "opener": "A rename blanked revenue—the lineage and contract path is highlighted. How do you catch this pre-deploy?",
-            "evidence": {
-              "strong": "Uses a graph model for datasets, jobs, and dashboards. Discusses parsing query logs vs. explicit API emission for lineage metadata.",
-              "adequate": "Mentions a database table tracking source-to-destination pairs and recursively querying it.",
-              "weak": "Assumes lineage is magically known or relies entirely on manual documentation by developers."
-            },
-            "misconceptions": [
-              {
-                "id": "lineage.manual",
-                "pattern": "Relying on teams to manually declare all downstream consumers.",
-                "challenge": "If a new team builds a dashboard on top of our table without telling us, how does our system know they exist?"
-              }
-            ],
-            "probes": [
-              "What kind of database is best suited for traversing multiple levels of downstream dependencies?",
-              "How do we capture lineage from a complex SQL transformation?"
-            ],
-            "hints": [
-              "SQL queries contain `FROM` and `INSERT INTO` statements that can be parsed.",
-              "Consider graph databases for fast traversal of dependency chains."
-            ],
-            "referenceFix": "Contract tests on producers, block deploy breaking dependents, lineage-driven notifications, and non-null assertions on critical metrics."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "data-quality/silent-null-spike",
-      "title": "Null rate spike unnoticed for a week",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.anomaly",
-      "scenario": {
-        "symptoms": "Customer age field became 90% null after a mobile bug but quality checks only ran monthly. Segmentation models degraded silently.",
-        "interviewerSetup": "Profiling job weekly; no streaming checks on null rate or distribution drift."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-mobile",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "mobile",
-              "label": "Mobile app"
-            }
-          },
-          {
-            "id": "n-ing",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 140
-            },
-            "data": {
-              "kind": "stream",
-              "label": "Ingest stream"
-            }
-          },
-          {
-            "id": "n-prof",
-            "type": "systemNode",
-            "position": {
-              "x": 460,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Profiler"
-            }
-          },
-          {
-            "id": "n-alert",
-            "type": "systemNode",
-            "position": {
-              "x": 660,
-              "y": 140
-            },
-            "data": {
-              "kind": "metrics",
-              "label": "Quality alerts"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-mobile",
-            "target": "n-ing",
-            "label": "Events"
-          },
-          {
-            "id": "e2",
-            "source": "n-ing",
-            "target": "n-prof",
-            "label": "Weekly only"
-          },
-          {
-            "id": "e3",
-            "source": "n-prof",
-            "target": "n-alert",
-            "label": "Late detect"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-prof"
-        ],
-        "edgeIds": [
-          "e2"
-        ],
-        "headline": "Infrequent profiling missed null spike"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "architecture",
-            "weight": 3,
-            "required": true,
-            "goal": "Handle statistical anomaly detection and alert fatigue for metrics like row count or null rates.",
-            "opener": "A mobile bug nulled a column for days—the profiling path is highlighted. How do you detect faster?",
-            "evidence": {
-              "strong": "Stores time-series metrics and uses statistical methods (like z-scores or moving averages) that account for seasonality and trend.",
-              "adequate": "Uses a time-series database and static thresholds or simple percentage-based rules.",
-              "weak": "Hardcodes expected row counts or ignores historical trends entirely."
-            },
-            "misconceptions": [
-              {
-                "id": "anomaly.static",
-                "pattern": "Using static rules for all anomaly detection.",
-                "challenge": "If our business grows 10% every month, won't a static volume rule break constantly?"
-              }
-            ],
-            "probes": [
-              "Where are you storing the historical check results to calculate these trends?",
-              "If a team gets too many false positives, what mechanism allows them to tune the alerts?"
-            ],
-            "hints": [
-              "We need to look at what the metric was last week or last month, not just yesterday.",
-              "Consider using a time-series database to track metric history."
-            ],
-            "referenceFix": "Streaming expectations on null rate and cardinality, anomaly detection on profiles, block releases when checks fail, tie to owner dashboards."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "data-quality/producer-breaks-consumer-contract",
-      "title": "Producer shipped extra enum value crashing consumer",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.contracts",
-      "scenario": {
-        "symptoms": "Payments pipeline stalled because a new status enum value appeared without consumer update. Spark job threw enum parse exceptions for 6 hours.",
-        "interviewerSetup": "Avro schema marked compatible but semantic enum extension not coordinated; consumers use strict pattern match."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-prod",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "microservice",
-              "label": "Payments svc"
-            }
-          },
-          {
-            "id": "n-reg",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Schema registry"
-            }
-          },
-          {
-            "id": "n-cons",
-            "type": "systemNode",
-            "position": {
-              "x": 460,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Spark consumer"
-            }
-          },
-          {
-            "id": "n-dlq",
-            "type": "systemNode",
-            "position": {
-              "x": 660,
-              "y": 140
-            },
-            "data": {
-              "kind": "queue",
-              "label": "Dead letter"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-prod",
-            "target": "n-reg",
-            "label": "Publish schema"
-          },
-          {
-            "id": "e2",
-            "source": "n-reg",
-            "target": "n-cons",
-            "label": "New enum"
-          },
-          {
-            "id": "e3",
-            "source": "n-cons",
-            "target": "n-dlq",
-            "label": "Fail batch"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-reg",
-          "n-cons"
-        ],
-        "edgeIds": [
-          "e2",
-          "e3"
-        ],
-        "headline": "Backward incompatible semantic change passed registry"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "tradeoffs",
-            "weight": 3,
-            "required": true,
-            "goal": "Define how schema expectations are managed between data producers and consumers.",
-            "opener": "A new enum value stopped Spark—the contract path is highlighted. How do you evolve safely?",
-            "evidence": {
-              "strong": "Proposes declarative data contracts stored in a registry, enforced at deployment or ingestion time before data enters the warehouse.",
-              "adequate": "Detects the schema change after the fact and alerts the downstream owner.",
-              "weak": "Relies purely on the data warehouse throwing an error when the query is run."
-            },
-            "misconceptions": [
-              {
-                "id": "contracts.post_facto",
-                "pattern": "Treating schema drift only as a data check rather than a CI/CD or registry problem.",
-                "challenge": "If we wait until the pipeline runs to catch the dropped column, haven't we already broken the contract?"
-              }
-            ],
-            "probes": [
-              "Where are these contracts defined, and who owns them?",
-              "Can we catch a schema violation before the pipeline even executes?"
-            ],
-            "hints": [
-              "Think about integrating schema checks into the CI/CD pipeline of the upstream service.",
-              "A central schema registry can hold the agreed-upon structure."
-            ],
-            "referenceFix": "Consumer-driven contracts, semantic compatibility tests, default unknown handling, coordinated rollout with feature flags, and DLQ replay after fix."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "data-quality/hot-partition-skews-quality-scan",
-      "title": "Quality scan times out on skewed partition",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.storage",
-      "scenario": {
-        "symptoms": "Daily quality scan missed SLA because one huge tenant partition dominated scan time; other partitions finished in minutes.",
-        "interviewerSetup": "Scan job uses single thread per table without salting or parallel split on tenant key."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-wh",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "warehouse",
-              "label": "Fact table"
-            }
-          },
-          {
-            "id": "n-scan",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Quality scan"
-            }
-          },
-          {
-            "id": "n-split",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Partition planner"
-            }
-          },
-          {
-            "id": "n-metrics",
-            "type": "systemNode",
-            "position": {
-              "x": 660,
-              "y": 140
-            },
-            "data": {
-              "kind": "metrics",
-              "label": "Scan metrics"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-wh",
-            "target": "n-scan",
-            "label": "Full table"
-          },
-          {
-            "id": "e2",
-            "source": "n-scan",
-            "target": "n-split",
-            "label": "Skipped"
-          },
-          {
-            "id": "e3",
-            "source": "n-scan",
-            "target": "n-metrics",
-            "label": "Timeout"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-scan"
-        ],
-        "edgeIds": [
-          "e1"
-        ],
-        "headline": "Unpartitioned scan skewed on hot tenant"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "data",
-            "weight": 3,
-            "required": true,
-            "goal": "Design the storage layer for framework metadata, historical metrics, and lineage data.",
-            "opener": "Quality job timed out on one giant tenant—the scan path is highlighted. How do you scale checks?",
-            "evidence": {
-              "strong": "Splits storage appropriately: relational/document for configurations, time-series for metrics history, and graph for lineage.",
-              "adequate": "Puts everything into a single relational database but correctly identifies indexing strategies.",
-              "weak": "Stores framework configuration inside the analytical data warehouse directly, mixing data plane and control plane."
-            },
-            "misconceptions": [
-              {
-                "id": "storage.everything_rdbms",
-                "pattern": "Using a relational DB for complex lineage traversal at scale.",
-                "challenge": "If we have a lineage chain 15 levels deep, how does a standard SQL database perform on that query?"
-              }
-            ],
-            "probes": [
-              "What is the write-per-second volume for the metrics database during peak ETL hours?",
-              "How do you ensure fast reads for the incident dashboards?"
-            ],
-            "hints": [
-              "Lineage is inherently a network of connected nodes.",
-              "Millions of check results daily behave like metrics."
-            ],
-            "referenceFix": "Split scans by partition key ranges, sample heavy tenants separately, adaptive parallelism, track per-partition duration, and incremental checks on deltas."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

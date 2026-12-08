@@ -1,135 +1,443 @@
 {
+  "schemaVersion": 2,
   "promptId": "log-analytics",
   "packVersion": "pack-7c7f88a0",
   "inputsFingerprint": "51fb8ac68cb8eac47b96b028ff70bae97f4d0e67faf5031d75371d09e5e2769a",
+  "design": {
+    "summary": "This pipeline collects logs from thousands of applications and databases using local agents. The agents ship logs to a centralized collector that buffers them in Kafka to absorb sudden traffic spikes. A stream processor consumes the buffered logs, enriches them, and writes structured records to an Elasticsearch hot tier for real-time debugging, while simultaneously batching logs into an S3 archive for long-term compliance queries via Trino.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-engineer",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "user",
+            "label": "Engineers"
+          }
+        },
+        {
+          "id": "c-app",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "web-server",
+            "label": "App Servers"
+          }
+        },
+        {
+          "id": "c-db",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {
+            "kind": "database",
+            "label": "DB Servers"
+          }
+        },
+        {
+          "id": "n-ui",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-kibana",
+            "label": "Log Dashboards"
+          }
+        },
+        {
+          "id": "n-agent",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-fluentd",
+            "label": "Fluent Bit Agent"
+          }
+        },
+        {
+          "id": "n-search-api",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "search-service",
+            "label": "Search API"
+          }
+        },
+        {
+          "id": "n-collector",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "ingestion",
+            "label": "Log Collector"
+          }
+        },
+        {
+          "id": "n-kafka",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-kafka",
+            "label": "Kafka Buffer"
+          }
+        },
+        {
+          "id": "n-processor",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "stream-processor",
+            "label": "Log Processor"
+          }
+        },
+        {
+          "id": "n-search",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-elasticsearch",
+            "label": "Hot Index"
+          }
+        },
+        {
+          "id": "n-archive",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-s3",
+            "label": "S3 Archive"
+          }
+        },
+        {
+          "id": "n-dlq",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 300
+          },
+          "data": {
+            "kind": "dlq",
+            "label": "Dead Letter Queue"
+          }
+        },
+        {
+          "id": "n-athena",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-trino",
+            "label": "Trino Engine"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "c-engineer",
+          "target": "n-ui",
+          "label": "views"
+        },
+        {
+          "id": "e2",
+          "source": "n-ui",
+          "target": "n-search-api",
+          "label": "queries"
+        },
+        {
+          "id": "e3",
+          "source": "n-search-api",
+          "target": "n-search",
+          "label": "searches"
+        },
+        {
+          "id": "e4",
+          "source": "c-app",
+          "target": "n-agent",
+          "label": "tails logs"
+        },
+        {
+          "id": "e5",
+          "source": "c-db",
+          "target": "n-agent",
+          "label": "tails logs"
+        },
+        {
+          "id": "e6",
+          "source": "n-agent",
+          "target": "n-collector",
+          "label": "ships"
+        },
+        {
+          "id": "e7",
+          "source": "n-collector",
+          "target": "n-kafka",
+          "label": "produces",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e8",
+          "source": "n-kafka",
+          "target": "n-processor",
+          "label": "consumes",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e9",
+          "source": "n-processor",
+          "target": "n-search",
+          "label": "indexes"
+        },
+        {
+          "id": "e10",
+          "source": "n-processor",
+          "target": "n-archive",
+          "label": "batches",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e11",
+          "source": "n-processor",
+          "target": "n-dlq",
+          "label": "unparseable",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e12",
+          "source": "n-ui",
+          "target": "n-athena",
+          "label": "ad-hoc queries"
+        },
+        {
+          "id": "e13",
+          "source": "n-athena",
+          "target": "n-archive",
+          "label": "scans files"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "log-analytics/deep-bursts",
-      "title": "Incident Log Storm Backpressures Ingest Pipeline",
+      "id": "log-analytics/dynamic-mapping-explosion",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Search Index Times Out Due To Mapping Explosion",
+      "minutes": 3,
+      "parentAgendaItemId": "deep.mapping",
+      "scenario": {
+        "symptoms": "The Elasticsearch cluster state goes red. Over 2,000 new fields are being created per minute, and engineers report that all log searches are timing out.",
+        "interviewerSetup": "A development team started logging a random UUID as a JSON key instead of a value. Dynamic mapping is enabled by default, so it created a new index field for every log line until the cluster metadata exploded."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-search"
+        ],
+        "edgeIds": [
+          "e9"
+        ],
+        "headline": "Search cluster fails because thousands of unique log fields are created per minute."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 1,
+            "required": true,
+            "goal": "Restrict dynamic mapping and enforce a standard way to log arbitrary structured data.",
+            "opener": "Our hot search index just went red, and searches are timing out. We're seeing thousands of new fields created every minute from incoming logs. Looking at the highlighted index, what broke and how do we stabilize it?",
+            "evidence": {
+              "strong": "Identifies a mapping explosion caused by dynamic indexing of arbitrary JSON keys. Disables dynamic mapping by default, limits total fields per index, uses a flattened data type for custom metadata, and rolls over the broken index.",
+              "adequate": "Disables dynamic mapping or caps the maximum number of fields allowed in the index.",
+              "weak": "Suggests adding more memory or master nodes to the search cluster without stopping the flood of new fields."
+            },
+            "probes": [
+              "How do we allow developers to log arbitrary contextual data without breaking the cluster again?"
+            ],
+            "hints": [
+              "What happens in Elasticsearch when a JSON object with thousands of completely unique keys is ingested automatically?",
+              "How can we tell the search engine to store an object's contents without creating a separate schema column for every key?"
+            ],
+            "referenceFix": "Disable dynamic mapping on the index template and set `index.mapping.total_fields.limit` to a safe threshold (e.g., 1000). Require arbitrary developer context to be stringified or use a `flattened` data type. Force an index rollover to clear the bloated metadata.",
+            "misconceptions": [
+              {
+                "id": "search.scale_up",
+                "pattern": "Just add more master nodes or memory to handle the cluster state.",
+                "challenge": "If we double the memory, won't it just fill up again in a few hours if the service keeps generating unique keys on every request?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "log-analytics/unredacted-pii-indexed",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Customer Credit Cards Indexed In Plain Text",
+      "minutes": 2,
+      "parentAgendaItemId": "deep.redact",
+      "scenario": {
+        "symptoms": "The Security team reports that searching for a 16-digit regex in the UI returns raw customer credit card numbers. Over 500 engineers currently have access to this index.",
+        "interviewerSetup": "Sensitive data is being logged by applications and stored directly in the hot index and archive. Redaction must be performed at the ingestion or processing layer before it hits any persistent storage."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-processor",
+          "n-search"
+        ],
+        "edgeIds": [
+          "e9"
+        ],
+        "headline": "Customer credit card numbers are exposed in plain text to all engineers."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "requirements",
+            "weight": 1,
+            "required": true,
+            "goal": "Implement redaction for sensitive patterns before logs are indexed or archived.",
+            "opener": "Security just paged us: anyone can query and see raw 16-digit credit card numbers in the search UI. Looking at the highlighted components, where should we intervene and how?",
+            "evidence": {
+              "strong": "Adds a redaction step in the Log Processor using regex or pattern matching to mask sensitive data before it reaches the hot index or S3 archive, and initiates a deletion query to purge the existing sensitive logs.",
+              "adequate": "Masks or redacts the data at the processor before it gets to Elasticsearch.",
+              "weak": "Suggests hiding the data in the UI layer or just emailing the application teams to stop logging it."
+            },
+            "probes": [
+              "What do we do about the credit card numbers already stored in the hot index and the archive?"
+            ],
+            "hints": [
+              "If we want to ensure no storage layer ever persists the credit card number, where must the masking happen?",
+              "How do you automatically identify a credit card number in a raw text payload?"
+            ],
+            "referenceFix": "Deploy a regex-based redaction filter in the stream processor to mask credit card patterns (and other PII) before writing to any storage tier. Issue a delete-by-query operation to purge existing exposed PANs from the hot index.",
+            "misconceptions": [
+              {
+                "id": "ui.masking",
+                "pattern": "Mask the 16 digits in the UI dashboards before rendering.",
+                "challenge": "If we only mask it in the UI, what happens if an engineer queries the Elasticsearch API directly or scans the S3 archive?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "log-analytics/log-storm-backpressure",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Search Delayed By 45 Minutes During Major Outage",
       "minutes": 4,
       "parentAgendaItemId": "deep.bursts",
       "scenario": {
-        "symptoms": "During outage every service logs 50x errors; Kafka consumer lag hits 6 hours and search falls behind.",
-        "interviewerSetup": "Ingest tier sized for steady state with no burst buffering or dynamic partition expansion."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-svc",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "microservice",
-              "label": "Services"
-            }
-          },
-          {
-            "id": "node-agent",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "ingestion",
-              "label": "Log Agents"
-            }
-          },
-          {
-            "id": "node-kafka",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "t-kafka",
-              "label": "Log Kafka"
-            }
-          },
-          {
-            "id": "node-index",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 300
-            },
-            "data": {
-              "kind": "search-index",
-              "label": "Search Indexer"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-svc",
-            "target": "node-agent",
-            "label": "Error flood"
-          },
-          {
-            "id": "e2",
-            "source": "node-agent",
-            "target": "node-kafka",
-            "label": "Produce"
-          },
-          {
-            "id": "e3",
-            "source": "node-kafka",
-            "target": "node-index",
-            "label": "Lag growth"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "During a major site outage, app servers are logging 50x more errors than normal. The log UI shows data is 45 minutes delayed, preventing engineers from diagnosing the root cause.",
+        "interviewerSetup": "The sudden burst of logs filled the Kafka buffer. Kafka absorbs the burst (preventing loss), but the stream processor and Elasticsearch indexers cannot keep up. Priority topic routing is needed so critical logs bypass the bottleneck."
       },
       "incident": {
         "nodeIds": [
-          "node-kafka",
-          "node-index"
+          "n-kafka",
+          "n-processor",
+          "n-search"
         ],
         "edgeIds": [
-          "e3"
+          "e8",
+          "e9"
         ],
-        "headline": "Incident log burst overwhelms ingest and indexing capacity"
+        "headline": "Engineers cannot debug an outage because log search is 45 minutes delayed."
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_bursts",
+            "id": "incident.fix",
             "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
+            "dimension": "scalability",
+            "weight": 2,
             "required": true,
-            "goal": "Keep logs flowing and searchable during incident bursts.",
-            "opener": "An outage makes every service log far more errors than usual. Which part falls behind first, and what do engineers see?",
+            "goal": "Ensure critical logs remain fresh during ingestion bursts by utilizing priority channels.",
+            "opener": "We're in the middle of an outage, and engineers are complaining they can't see the latest error logs—the dashboards are showing logs from 45 minutes ago. Look at the highlighted path; what's bottlenecking and how do we fix it?",
             "evidence": {
-              "strong": "Identifies indexing as the bottleneck; the log broker absorbs the burst so nothing is lost and indexers fall behind; scales indexers, prioritises error and security topics, monitors and shows ingest lag so engineers know how fresh search is.",
-              "adequate": "Says the broker absorbs bursts but has no plan for indexer lag or priorities.",
-              "weak": "Assumes autoscaling the search cluster handles it, or accepts losing logs."
+              "strong": "Recognizes Kafka is doing its job absorbing the burst, but the processor/search indexers are bottlenecked. Temporarily scales out indexers to clear the backlog, and proposes a long-term fix to partition Kafka topics by priority so critical errors have a dedicated fast lane.",
+              "adequate": "Suggests scaling up the log processor and Elasticsearch cluster to catch up with the Kafka lag.",
+              "weak": "Suggests bypassing Kafka to write directly to the index to speed things up."
             },
-            "misconceptions": [
-              {
-                "id": "burst.autoscale",
-                "pattern": "Thinks autoscaling the search cluster keeps up instantly.",
-                "challenge": "Adding search nodes means moving shards between them. How quickly does that help during the incident?"
-              }
-            ],
             "probes": [
-              "How do engineers know how far behind the search is?",
-              "What would you prioritise when you can't index everything at once?"
+              "Scaling up takes time. How can we ensure next time that critical error logs remain real-time even if standard logs burst?"
             ],
             "hints": [
-              "A durable broker lets indexing lag without losing data.",
-              "Not all topics need to catch up at the same speed."
+              "If the processor can only handle 10k logs/sec and the burst is 50k logs/sec, where do the logs safely pile up?",
+              "Can we treat all log lines equally, or is there a way to give important logs priority through the queue?"
             ],
-            "referenceFix": "Kafka absorbs bursts, indexers lag but nothing is lost, critical topics are prioritised and lag is visible."
+            "referenceFix": "Scale out the processor workers and optimize Elasticsearch bulk index sizing to burn through the lag. Long-term, partition Kafka topics by priority (e.g., critical vs. standard) and dedicate processor capacity to the critical topics to guarantee freshness.",
+            "misconceptions": [
+              {
+                "id": "drop.logs",
+                "pattern": "Configure Kafka or the processor to drop old logs so the newest ones come through.",
+                "challenge": "If we drop the older logs, how will engineers piece together the root cause of the outage that started 45 minutes ago?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -138,551 +446,198 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "log-analytics/deep-priority",
-      "title": "Low-Priority Debug Logs Crowd Out Audit Trail",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.priority",
-      "scenario": {
-        "symptoms": "Security audit logs dropped during spike while verbose debug logs from one team fill retention tier.",
-        "interviewerSetup": "No priority tiers or shedding policy; FIFO drop when indexer queue full."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-debug",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 120
-            },
-            "data": {
-              "kind": "microservice",
-              "label": "Debug Loggers"
-            }
-          },
-          {
-            "id": "node-audit",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 260
-            },
-            "data": {
-              "kind": "microservice",
-              "label": "Audit Logger"
-            }
-          },
-          {
-            "id": "node-ingest",
-            "type": "systemNode",
-            "position": {
-              "x": 320,
-              "y": 190
-            },
-            "data": {
-              "kind": "ingestion",
-              "label": "Ingest Router"
-            }
-          },
-          {
-            "id": "node-store",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 190
-            },
-            "data": {
-              "kind": "search-index",
-              "label": "Log Store"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-debug",
-            "target": "node-ingest",
-            "label": "Verbose"
-          },
-          {
-            "id": "e2",
-            "source": "node-audit",
-            "target": "node-ingest",
-            "label": "Critical"
-          },
-          {
-            "id": "e3",
-            "source": "node-ingest",
-            "target": "node-store",
-            "label": "FIFO drop"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-ingest",
-          "node-store"
-        ],
-        "edgeIds": [
-          "e3"
-        ],
-        "headline": "Undifferentiated shedding drops critical audit logs first"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_priority",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Decide what to shed under pressure without losing critical logs.",
-            "opener": "If you truly can't keep everything during a spike, what gets dropped and what never does?",
-            "evidence": {
-              "strong": "Separates classes by topic: security and audit never dropped and replicated; debug sampled first; per-service quotas so one noisy service can't starve others; drops are counted and reported.",
-              "adequate": "Samples everything uniformly, including security logs.",
-              "weak": "Drops whatever arrives when queues are full."
-            },
-            "misconceptions": [
-              {
-                "id": "prio.uniform",
-                "pattern": "Believes uniform random sampling is fair to all logs.",
-                "challenge": "An attacker's login attempts are in the security log. Is sampling those acceptable?"
-              }
-            ],
-            "probes": [
-              "How do you stop one noisy service from crowding out everyone else?"
-            ],
-            "hints": [
-              "Classes of logs have different value.",
-              "Quotas per producer keep one service from dominating."
-            ],
-            "referenceFix": "Security and audit never dropped, debug sampled first, per-service quotas, and drops reported."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "log-analytics/deep-parse",
-      "title": "Mixed JSON and Plain Logs Break Unified Search",
-      "minutes": 3,
+      "id": "log-analytics/unparseable-logs-dropped",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Exception Stack Traces Missing From Unified Search",
+      "minutes": 4,
       "parentAgendaItemId": "deep.parse",
       "scenario": {
-        "symptoms": "Half of microservices invisible to structured queries; parser drops malformed multiline stack traces.",
-        "interviewerSetup": "Ingest pipeline assumes single-line JSON; stack traces and plain text routed to dead letter without enrichment."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-svc",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "microservice",
-              "label": "Services"
-            }
-          },
-          {
-            "id": "node-parser",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "stream-processor",
-              "label": "Parse Pipeline"
-            }
-          },
-          {
-            "id": "node-dlq",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "dlq",
-              "label": "Parse DLQ"
-            }
-          },
-          {
-            "id": "node-index",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "search-index",
-              "label": "Search Index"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-svc",
-            "target": "node-parser",
-            "label": "Mixed formats"
-          },
-          {
-            "id": "e2",
-            "source": "node-parser",
-            "target": "node-dlq",
-            "label": "Drop bad"
-          },
-          {
-            "id": "e3",
-            "source": "node-parser",
-            "target": "node-index",
-            "label": "Partial index"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "After migrating a service to the new pipeline, its structured JSON logs appear fine, but all multi-line exception stack traces are completely missing from search results and piling up in the dead letter queue.",
+        "interviewerSetup": "The stream processor expects strict single-line JSON. Multi-line stack traces fail JSON parsing and are routed to the DLQ. The system needs multiline stitching at the agent and a fallback to raw text in the processor."
       },
       "incident": {
         "nodeIds": [
-          "node-parser",
-          "node-dlq"
+          "n-processor",
+          "n-dlq"
         ],
         "edgeIds": [
-          "e2"
+          "e11"
         ],
-        "headline": "Rigid parsing drops multiline and plain-text logs from search"
+        "headline": "Multi-line exception stack traces vanish and are sent to the dead letter queue."
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_parse",
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Handle unstructured or multiline logs gracefully so they remain searchable alongside structured logs.",
+            "opener": "A team reports their standard logs look great, but whenever their service throws an exception, the multi-line stack trace vanishes into the DLQ. Look at the highlighted pipeline—how do we ensure these traces make it to search?",
+            "evidence": {
+              "strong": "Configures the Fluent Bit agent to stitch multiline stack traces into single events. Updates the log processor so that if JSON parsing fails, it wraps the raw text in a `message` field, attaches basic metadata, and indexes it anyway instead of dead-lettering.",
+              "adequate": "Changes the processor to catch parsing errors and index the failed lines as plain text.",
+              "weak": "Tells the developers they are only allowed to log strict single-line JSON."
+            },
+            "probes": [
+              "How does the local agent know which lines belong to the same stack trace before sending them?"
+            ],
+            "hints": [
+              "If the log processor encounters a payload that isn't valid JSON, what is a safer alternative than throwing it away?",
+              "How do tools like Fluent Bit typically handle a single logical log event that spans 50 physical lines?"
+            ],
+            "referenceFix": "Configure a multiline parser at the Fluent Bit Agent level to group stack traces into a single payload. In the Log Processor, add a fallback rule: if JSON parsing fails, retain the payload in a `raw_message` string field, enrich with the host timestamp, and forward to the hot index.",
+            "misconceptions": [
+              {
+                "id": "ignore.parse",
+                "pattern": "Turn off JSON parsing entirely and store everything as raw text.",
+                "challenge": "If we store everything as raw text, won't we lose the ability to quickly filter by exact fields like `http_status` for the 99% of logs that are valid JSON?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "log-analytics/noisy-neighbor-starvation",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Rogue Service Brings Down Ingestion For Everyone",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.priority",
+      "scenario": {
+        "symptoms": "One rogue test service accidentally logs 200,000 verbose debug lines per second. The log collectors crash with OOM, Kafka becomes I/O bound, and logs from all other 1,000 services start dropping at the agent level.",
+        "interviewerSetup": "A classic noisy neighbor scenario. The pipeline accepts everything without quotas. The collectors and brokers get overwhelmed, pushing backpressure to the agents, which drop logs locally."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-agent",
+          "n-collector",
+          "n-kafka"
+        ],
+        "edgeIds": [
+          "e6",
+          "e7"
+        ],
+        "headline": "A single rogue service overwhelms the pipeline, dropping logs across the entire company."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 3,
+            "required": true,
+            "goal": "Implement per-service quotas, sampling for debug logs, and load shedding to isolate failures.",
+            "opener": "A misconfigured test service is blasting 200,000 debug lines a second. The collectors are crashing, Kafka is struggling, and now logs from every other service are being dropped. How do we stop one service from sinking the whole ship?",
+            "evidence": {
+              "strong": "Implements per-service rate limits and quotas at the Collector level to throttle the rogue service. Introduces agent-level dynamic sampling for DEBUG logs. Physically isolates high-priority audit logs into dedicated topics to prevent starvation.",
+              "adequate": "Blocks the rogue service's ID at the collector and adds more Kafka brokers.",
+              "weak": "Manually shuts down the rogue service and tells developers to be more careful."
+            },
+            "probes": [
+              "If we implement rate limits at the collector, how do we decide which logs to drop when a service exceeds its quota?",
+              "How can we safely discard excess debug logs without losing the few critical error logs mixed in?"
+            ],
+            "hints": [
+              "If one tenant in a shared system is consuming 99% of the resources, what pattern do we apply to protect the others?",
+              "Is it better to drop the excess logs at the central collector, or closer to the source at the agent?"
+            ],
+            "referenceFix": "Enforce per-service ingestion quotas at the Log Collector, rejecting excess traffic with HTTP 429s. Configure the Fluent Bit Agent to dynamically sample debug logs and prioritize sending ERROR logs first. Isolate Kafka topics by tenant or priority tier.",
+            "misconceptions": [
+              {
+                "id": "scale.kafka",
+                "pattern": "Just scale up Kafka and the collectors to handle 200k logs/sec.",
+                "challenge": "Scaling takes minutes to hours, and what if the service ramps up to 2 million logs/sec? Can we just buy our way out of infinite bugs?"
+              },
+              {
+                "id": "agent.buffer",
+                "pattern": "Increase the disk buffer on all the agents so they don't drop logs.",
+                "challenge": "If the collector is down or rejecting connections, a larger buffer only delays the inevitable. How do we protect the pipeline itself?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "log-analytics/archive-rehydration-timeout",
+      "level": 6,
+      "difficulty": "hard",
+      "title": "Compliance Audit Query Times Out On Cold Storage",
+      "minutes": 4,
+      "parentAgendaItemId": "hl.tiers",
+      "scenario": {
+        "symptoms": "An auditor requests logs from a specific app from 8 months ago. Engineers run the query via Trino over the S3 archive. The query scans terabytes of data, takes 25 minutes, and then times out.",
+        "interviewerSetup": "The stream processor writes raw JSON to S3 without partitioning or columnar conversion. Trino is forced to do a full table scan across all logs for the entire year. The fix is to write in Parquet and partition by date and service."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-archive",
+          "n-athena"
+        ],
+        "edgeIds": [
+          "e13"
+        ],
+        "headline": "A compliance query over cold storage times out after scanning terabytes of unpartitioned data."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
             "stage": "incident",
             "dimension": "data",
             "weight": 3,
             "required": true,
-            "goal": "Turn raw lines into structured, enriched records with a path for bad ones.",
-            "opener": "How do you make plain-text and JSON logs from many services searchable in the same way?",
+            "goal": "Optimize the cold storage format and partitioning so archive queries are fast and cost-effective.",
+            "opener": "An auditor needs logs from a specific service from 8 months ago. The query via Trino is timing out after 25 minutes, and our AWS bill is spiking. Look at the cold storage path—what's wrong with how we store and query old logs?",
             "evidence": {
-              "strong": "A processing stage parses JSON and known text patterns into a common schema (timestamp, level, service, host, trace id, message), enriches with metadata such as pod and region, and routes unparsable lines to a dead-letter topic rather than dropping them.",
-              "adequate": "Parses JSON but drops or ignores text logs.",
-              "weak": "Indexes raw lines as one text blob with no structure."
+              "strong": "Identifies that the archive is storing raw unpartitioned JSON. Proposes the log processor write to S3 in a columnar format like Parquet, partitioning the files by `year/month/day/service`. Recommends running queries asynchronously.",
+              "adequate": "Suggests partitioning the S3 bucket by date so Trino only scans the specific day requested.",
+              "weak": "Suggests re-ingesting all 8 months of data back into Elasticsearch to run the query."
             },
-            "misconceptions": [
-              {
-                "id": "parse.drop_bad",
-                "pattern": "Thinks unparsable lines can just be dropped.",
-                "challenge": "A legacy payment service only writes plain text. What do you lose by dropping its lines?"
-              }
-            ],
             "probes": [
-              "How would you search for one request across all services?"
+              "How does the log processor efficiently write small, frequent logs into large Parquet files in S3?"
             ],
             "hints": [
-              "A shared set of fields makes cross-service search possible.",
-              "Bad lines can be kept aside rather than lost."
+              "Trino charges by the amount of data scanned. How can we organize the files in S3 so the query engine knows exactly which ones to skip?",
+              "Is raw JSON a good format for querying a few specific fields across millions of historical records?"
             ],
-            "referenceFix": "Parse to a common schema, enrich with metadata and trace ids, and dead-letter unparsable lines."
+            "referenceFix": "Update the Log Processor to buffer logs and write them to S3 Archive in Parquet format, partitioned by `date` and `service_name`. This allows Trino to perform partition pruning and columnar projection, cutting query times from minutes to seconds.",
+            "misconceptions": [
+              {
+                "id": "rehydrate.all",
+                "pattern": "Re-ingest the whole 8th month into Elasticsearch to run the query.",
+                "challenge": "A month of logs might be hundreds of terabytes. Our Elasticsearch cluster is only sized for 7 days. Where will we put it all?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "log-analytics/deep-mapping",
-      "title": "Dynamic JSON Keys Explode Index Mapping",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.mapping",
-      "scenario": {
-        "symptoms": "Cluster health red after team logs random UUID field names; mapping count exceeds cluster limit.",
-        "interviewerSetup": "Dynamic mapping enabled; no schema guardrails or field name denylist at ingest."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-team",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "microservice",
-              "label": "New Service"
-            }
-          },
-          {
-            "id": "node-ingest",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "ingestion",
-              "label": "Ingest"
-            }
-          },
-          {
-            "id": "node-es",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "search-index",
-              "label": "Elasticsearch"
-            }
-          },
-          {
-            "id": "node-guard",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "rules-engine",
-              "label": "Schema Guard"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-team",
-            "target": "node-ingest",
-            "label": "Random keys"
-          },
-          {
-            "id": "e2",
-            "source": "node-ingest",
-            "target": "node-es",
-            "label": "Dynamic map"
-          },
-          {
-            "id": "e3",
-            "source": "node-guard",
-            "target": "node-ingest",
-            "label": "Disabled"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-es",
-          "node-ingest"
-        ],
-        "edgeIds": [
-          "e2"
-        ],
-        "headline": "Uncontrolled dynamic mapping causes index cardinality explosion"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_mapping",
-            "stage": "incident",
-            "dimension": "scalability",
-            "weight": 3,
-            "required": true,
-            "goal": "Keep the search index healthy as teams log arbitrary fields.",
-            "opener": "A team starts logging a JSON field with a random key on every line. What happens to your index?",
-            "evidence": {
-              "strong": "Explains that dynamic mappings create a new field per key until the cluster's metadata explodes; enforces field limits and a logging convention, maps unknown fields into a catch-all text or flattened field, and sizes shards with time-based rollover per service.",
-              "adequate": "Knows mappings can grow but has no limit or fallback.",
-              "weak": "Doesn't foresee any problem."
-            },
-            "misconceptions": [
-              {
-                "id": "map.no_limit",
-                "pattern": "Believes the search engine handles any number of fields automatically.",
-                "challenge": "Each unique key becomes a field in the cluster's mapping. What happens after millions of unique keys?"
-              }
-            ],
-            "probes": [
-              "How big would you make each shard, and why does it matter?"
-            ],
-            "hints": [
-              "Every distinct field costs the cluster something.",
-              "Conventions and limits protect a shared index."
-            ],
-            "referenceFix": "Field limits, logging conventions and a catch-all field prevent mapping explosion; time-based rollover keeps shards healthy."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "log-analytics/deep-redact",
-      "title": "Credit Card Numbers Indexed in Plain Text",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.redact",
-      "scenario": {
-        "symptoms": "DLP audit finds PAN sequences searchable in production log index accessible to all engineers.",
-        "interviewerSetup": "Redaction regex runs only in UI layer; raw logs stored unmodified at ingest."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-app",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "microservice",
-              "label": "Payment Service"
-            }
-          },
-          {
-            "id": "node-ingest",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "ingestion",
-              "label": "Log Shipper"
-            }
-          },
-          {
-            "id": "node-store",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "search-index",
-              "label": "Log Index"
-            }
-          },
-          {
-            "id": "node-redact",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Redaction Processor"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-app",
-            "target": "node-ingest",
-            "label": "Log PAN"
-          },
-          {
-            "id": "e2",
-            "source": "node-ingest",
-            "target": "node-store",
-            "label": "Store raw"
-          },
-          {
-            "id": "e3",
-            "source": "node-redact",
-            "target": "node-ingest",
-            "label": "Not inline"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-ingest",
-          "node-store"
-        ],
-        "edgeIds": [
-          "e2"
-        ],
-        "headline": "Missing ingest-time redaction persists secrets in log index"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_redact",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Keep secrets and personal data out of stored logs and control who reads what.",
-            "opener": "How do you keep passwords, tokens and card numbers out of the logs, and who can read which logs?",
-            "evidence": {
-              "strong": "Redacts at the agent or the processing stage, before indexing or archiving, using pattern rules for tokens, emails and card numbers and allow-lists of fields; restricts access per team and per log class, with security logs readable only by a few, and audits searches.",
-              "adequate": "Plans to redact after indexing, or has redaction but no access control.",
-              "weak": "Doesn't consider sensitive data."
-            },
-            "misconceptions": [
-              {
-                "id": "redact.later",
-                "pattern": "Thinks redacting after the logs are stored is fine.",
-                "challenge": "A card number reached the archive and its replicas. How do you remove it from every copy?"
-              }
-            ],
-            "probes": [
-              "Where in the pipeline is the earliest point you can redact?"
-            ],
-            "hints": [
-              "The earlier you redact, the fewer copies you have to clean.",
-              "Different teams shouldn't see every team's logs."
-            ],
-            "referenceFix": "Redact at ingest with pattern and allow-list rules, and enforce per-team and per-class access with audit."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

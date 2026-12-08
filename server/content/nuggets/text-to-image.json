@@ -1,267 +1,597 @@
 {
+  "schemaVersion": 2,
   "promptId": "text-to-image",
   "packVersion": "pack-6282b86e",
   "inputsFingerprint": "675523414c10c11e967bd8663f56a28f911d1104d91ef29ccca34cbc86f14efa",
+  "design": {
+    "summary": "The system provides an asynchronous text-to-image pipeline where clients submit prompts and listen for results via WebSockets. An API service validates prompts and enqueues requests, a scheduler assigns them to GPU workers, and the generated images are safely stored and served through a CDN.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-client",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "client",
+            "label": "Client App"
+          }
+        },
+        {
+          "id": "api-gw",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "cdn",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 300
+          },
+          "data": {
+            "kind": "cdn",
+            "label": "Image CDN"
+          }
+        },
+        {
+          "id": "api-svc",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "service",
+            "label": "Generation API"
+          }
+        },
+        {
+          "id": "ws-svc",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 430
+          },
+          "data": {
+            "kind": "websocket",
+            "label": "WebSocket Service"
+          }
+        },
+        {
+          "id": "safety-txt",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "guardrails",
+            "label": "Prompt Safety"
+          }
+        },
+        {
+          "id": "job-db",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "database",
+            "label": "Job State DB"
+          }
+        },
+        {
+          "id": "pubsub",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 430
+          },
+          "data": {
+            "kind": "topic",
+            "label": "Completion Events"
+          }
+        },
+        {
+          "id": "job-q",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "queue",
+            "label": "Job Queues"
+          }
+        },
+        {
+          "id": "scheduler",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "scheduler",
+            "label": "GPU Scheduler"
+          }
+        },
+        {
+          "id": "img-store",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 300
+          },
+          "data": {
+            "kind": "image-store",
+            "label": "Image Storage"
+          }
+        },
+        {
+          "id": "gpu-workers",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 170
+          },
+          "data": {
+            "kind": "worker",
+            "label": "GPU Fleet"
+          }
+        },
+        {
+          "id": "safety-img",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 300
+          },
+          "data": {
+            "kind": "vision",
+            "label": "Image Safety"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e-client-gw",
+          "source": "c-client",
+          "target": "api-gw",
+          "label": "submit prompt"
+        },
+        {
+          "id": "e-client-ws",
+          "source": "c-client",
+          "target": "ws-svc",
+          "label": "listen for job"
+        },
+        {
+          "id": "e-client-cdn",
+          "source": "c-client",
+          "target": "cdn",
+          "label": "fetch image"
+        },
+        {
+          "id": "e-cdn-store",
+          "source": "cdn",
+          "target": "img-store",
+          "label": "pull missing"
+        },
+        {
+          "id": "e-gw-svc",
+          "source": "api-gw",
+          "target": "api-svc",
+          "label": "forward"
+        },
+        {
+          "id": "e-svc-txt",
+          "source": "api-svc",
+          "target": "safety-txt",
+          "label": "validate text"
+        },
+        {
+          "id": "e-svc-db",
+          "source": "api-svc",
+          "target": "job-db",
+          "label": "create job"
+        },
+        {
+          "id": "e-svc-q",
+          "source": "api-svc",
+          "target": "job-q",
+          "label": "enqueue",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-sched-q",
+          "source": "scheduler",
+          "target": "job-q",
+          "label": "poll jobs"
+        },
+        {
+          "id": "e-sched-gpu",
+          "source": "scheduler",
+          "target": "gpu-workers",
+          "label": "assign task",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-gpu-img-safety",
+          "source": "gpu-workers",
+          "target": "safety-img",
+          "label": "validate image"
+        },
+        {
+          "id": "e-gpu-store",
+          "source": "gpu-workers",
+          "target": "img-store",
+          "label": "save image"
+        },
+        {
+          "id": "e-gpu-db",
+          "source": "gpu-workers",
+          "target": "job-db",
+          "label": "update status"
+        },
+        {
+          "id": "e-gpu-pubsub",
+          "source": "gpu-workers",
+          "target": "pubsub",
+          "label": "publish completion",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-pubsub-ws",
+          "source": "pubsub",
+          "target": "ws-svc",
+          "label": "route to client",
+          "data": {
+            "style": "async"
+          }
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "text-to-image/gpu_queue_starvation",
-      "title": "FIFO GPU Queue Blocks Premium Users During Viral Trend",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.scheduling",
-      "scenario": {
-        "symptoms": "Paid tier p99 time-to-first-pixel exceeds 8 minutes during a viral prompt trend. Free tier jobs dominate the single FIFO GPU queue.",
-        "interviewerSetup": "All diffusion jobs share one global queue processed strictly first-in-first-out without priority classes or preemption."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-free", "type": "systemNode", "position": { "x": 60, "y": 120 }, "data": { "kind": "client", "label": "Free Tier Requests" } },
-          { "id": "node-paid", "type": "systemNode", "position": { "x": 60, "y": 220 }, "data": { "kind": "client", "label": "Paid Tier Requests" } },
-          { "id": "node-queue", "type": "systemNode", "position": { "x": 280, "y": 170 }, "data": { "kind": "queue", "label": "Global FIFO GPU Queue" } },
-          { "id": "node-gpu", "type": "systemNode", "position": { "x": 480, "y": 170 }, "data": { "kind": "gpu", "label": "Diffusion Workers" } }
-        ],
-        "edges": [
-          { "id": "e-free-q", "source": "node-free", "target": "node-queue", "label": "Viral flood" },
-          { "id": "e-paid-q", "source": "node-paid", "target": "node-queue", "label": "Blocked behind free" },
-          { "id": "e-q-gpu", "source": "node-queue", "target": "node-gpu", "label": "Strict FIFO" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
-      },
-      "incident": {
-        "nodeIds": ["node-queue", "node-paid"],
-        "edgeIds": ["e-paid-q"],
-        "headline": "Single FIFO scheduler starves paid users when free-tier demand spikes"
-      },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_gpu_scheduling",
-          "stage": "incident",
-          "dimension": "scalability",
-          "weight": 3,
-          "required": true,
-          "goal": "Schedule GPU jobs with priority queues, reserved capacity, and fair sharing across tiers.",
-          "opener": "Paying customers waited eight minutes for images while free traffic spiked. How do you schedule diffusion jobs on limited GPUs?",
-          "evidence": {
-            "strong": "Multi-level priority queues, reserved GPU pools per tier, weighted fair queuing, autoscale GPU nodes, deadline-aware scheduling.",
-            "adequate": "Separate queue for paid without reserved GPUs.",
-            "weak": "One FIFO for all users."
-          },
-          "misconceptions": [{ "id": "sched.gpu", "pattern": "Assumes adding GPUs alone fixes fairness.", "challenge": "If free jobs fill the queue first, when does paid work start?" }],
-          "probes": ["How much GPU capacity is reserved for paid?", "Can long free jobs be preempted?"],
-          "hints": ["Priority without reserved capacity still starves.", "Scale workers separately from queue policy."],
-          "referenceFix": "Tiered queues with guaranteed paid capacity, WFQ across tenants."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "text-to-image/nsfw_filter_bypass",
-      "title": "Adversarial Prompts Bypass Image Safety Filter",
+      "id": "text-to-image/cdn-cache-miss",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Skyrocketing Egress Costs and Slow Images",
       "minutes": 3,
-      "parentAgendaItemId": "deep.safety",
+      "parentAgendaItemId": "hl.storage",
       "scenario": {
-        "symptoms": "Trust & safety flags 200 generated images in an hour containing disallowed content. Prompts use unicode homoglyphs and split banned tokens across languages.",
-        "interviewerSetup": "Safety runs only on raw user prompt string before diffusion; no post-generation vision classifier on outputs."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-user", "type": "systemNode", "position": { "x": 60, "y": 150 }, "data": { "kind": "user", "label": "User Prompt" } },
-          { "id": "node-text-filter", "type": "systemNode", "position": { "x": 260, "y": 150 }, "data": { "kind": "moderation", "label": "Text Safety Filter" } },
-          { "id": "node-model", "type": "systemNode", "position": { "x": 460, "y": 150 }, "data": { "kind": "gpu", "label": "Diffusion Model" } },
-          { "id": "node-vision", "type": "systemNode", "position": { "x": 460, "y": 300 }, "data": { "kind": "vision", "label": "Output Classifier (off)" } }
-        ],
-        "edges": [
-          { "id": "e-user-text", "source": "node-user", "target": "node-text-filter", "label": "Obfuscated prompt" },
-          { "id": "e-text-model", "source": "node-text-filter", "target": "node-model", "label": "Allowed" },
-          { "id": "e-model-vision", "source": "node-model", "target": "node-vision", "label": "No scan" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "Image Storage egress traffic spikes by 5000% while CDN cache hit rate stays near 0%. Users far from the primary region report that images take over 3 seconds to appear after generation finishes.",
+        "interviewerSetup": "The GPU workers upload images to the object store but fail to attach a Cache-Control header. The CDN refuses to cache responses without explicit caching directives, forwarding all read requests back to the origin bucket."
       },
       "incident": {
-        "nodeIds": ["node-text-filter", "node-vision"],
-        "edgeIds": ["e-model-vision"],
-        "headline": "Prompt-only moderation misses adversarial inputs and unsafe generated pixels"
+        "nodeIds": [
+          "gpu-workers",
+          "img-store",
+          "cdn"
+        ],
+        "edgeIds": [
+          "e-gpu-store",
+          "e-cdn-store"
+        ],
+        "headline": "CDN bypass due to missing cache headers"
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_safety_pipeline",
-          "stage": "incident",
-          "dimension": "reliability",
-          "weight": 3,
-          "required": true,
-          "goal": "Layer text and image safety with normalization, blocklists, classifier on output, and human review queue.",
-          "opener": "Users bypassed our filter with typo prompts and still got banned imagery. How do you keep text-to-image generation safe?",
-          "evidence": {
-            "strong": "Prompt normalization, multi-model text safety, post-gen vision classifier, block known unsafe embeddings, rate limits, audit trail, human escalation.",
-            "adequate": "Text filter only with static blocklist.",
-            "weak": "No safety checks."
-          },
-          "misconceptions": [{ "id": "safe.prompt", "pattern": "Believes checking the prompt text is sufficient.", "challenge": "Can diffusion produce unsafe content from an innocent-looking prompt?" }],
-          "probes": ["What runs after the image is generated?", "How do you handle adversarial unicode?"],
-          "hints": ["Defense in depth: input and output.", "Normalize prompts before rules."],
-          "referenceFix": "Text + image classifiers, homoglyph normalization, quarantine pipeline."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 1,
+            "required": true,
+            "goal": "Ensure images are cached at the edge.",
+            "opener": "Our storage egress costs are blowing up and the CDN hit rate is zero. Take a look at the CDN and Storage nodes—what's causing the cache bypass and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that the CDN requires explicit cache headers. Proposes modifying the GPU workers to attach `Cache-Control: public, max-age=31536000` when putting the image into the object store.",
+              "adequate": "Identifies the lack of caching. Suggests fixing it at the CDN level with a default cache rule or adding a TTL.",
+              "weak": "Suggests scaling up the image storage or moving the object store closer to users without understanding how the CDN works."
+            },
+            "probes": [
+              "How exactly do we tell the CDN how long to cache the image?"
+            ],
+            "hints": [
+              "If the CDN is serving the traffic but the hit rate is 0%, what tells a CDN whether it's allowed to cache a response?",
+              "What HTTP header needs to be set when the image is uploaded to object storage?"
+            ],
+            "referenceFix": "Add a `Cache-Control` metadata header to the S3 `PutObject` call in the GPU workers so the CDN caches the images.",
+            "misconceptions": [
+              {
+                "id": "cdn.more_regions",
+                "pattern": "Deploy object storage to multiple regions to reduce latency.",
+                "challenge": "If we replicate the bucket globally, how does that fix the 0% CDN hit rate?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "text-to-image/gpu_autoscale_lag",
-      "title": "GPU Autoscale Lag Leaves Queue Depth Exploding",
+      "id": "text-to-image/fifo-queue-blocking",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Viral Prompt Trend Blocks Premium Users",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.priority",
+      "scenario": {
+        "symptoms": "During a viral TikTok trend, free-tier users flood the system. Paid tier p99 time-to-first-pixel degraded from 4 seconds to over 8 minutes. Overall GPU utilization is at 100%.",
+        "interviewerSetup": "The system uses a single FIFO queue for all jobs. A massive influx of free-tier jobs fills the queue, forcing premium users to wait behind them."
+      },
+      "incident": {
+        "nodeIds": [
+          "job-q",
+          "scheduler"
+        ],
+        "edgeIds": [
+          "e-svc-q",
+          "e-sched-q"
+        ],
+        "headline": "Single FIFO queue causes noisy neighbor starvation"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "requirements",
+            "weight": 2,
+            "required": true,
+            "goal": "Isolate premium tier latency from free tier traffic spikes.",
+            "opener": "Premium users are complaining that their generations are taking several minutes during a traffic spike from free users. Looking at the queue and scheduler, what's failing and how do we restore premium performance?",
+            "evidence": {
+              "strong": "Identifies the FIFO queue bottleneck. Proposes replacing it with separate queues per tier and updating the scheduler to use Weighted Fair Queuing, ensuring paid jobs get precedence while preventing complete starvation of free jobs.",
+              "adequate": "Suggests using a separate queue for premium users and having the scheduler always drain it first.",
+              "weak": "Suggests adding more GPUs to clear the backlog, ignoring the fundamental queueing issue."
+            },
+            "probes": [
+              "If we prioritize premium jobs, how do we ensure free jobs don't wait forever?"
+            ],
+            "hints": [
+              "Right now, jobs are processed in the exact order they arrive. How can we distinguish between free and paid jobs?",
+              "If we create a 'fast lane' for premium, how should the scheduler divide its attention?"
+            ],
+            "referenceFix": "Implement separate queues for free and premium tiers, and configure the scheduler to use Weighted Fair Queuing (e.g., 80% capacity to premium, 20% to free) to prioritize paid users without totally starving the free tier.",
+            "misconceptions": [
+              {
+                "id": "queue.strict_priority",
+                "pattern": "Always process premium jobs before free jobs.",
+                "challenge": "If premium users submit a constant stream of jobs, what happens to the free tier jobs? Do they ever run?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "text-to-image/autoscale-lag",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Queue Depth Explodes Due to Autoscaling Lag",
       "minutes": 4,
       "parentAgendaItemId": "deep.capacity",
       "scenario": {
-        "symptoms": "Queue depth hits 400k jobs during marketing launch. New GPU nodes take 12 minutes to provision while users see multi-hour waits.",
-        "interviewerSetup": "Autoscaler watches queue depth but cloud GPU capacity is limited in region; scale-up is slow and there is no admission control."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-api", "type": "systemNode", "position": { "x": 60, "y": 150 }, "data": { "kind": "api-gateway", "label": "Generation API" } },
-          { "id": "node-queue", "type": "systemNode", "position": { "x": 260, "y": 150 }, "data": { "kind": "queue", "label": "Job Queue (400k)" } },
-          { "id": "node-autoscale", "type": "systemNode", "position": { "x": 260, "y": 300 }, "data": { "kind": "metrics", "label": "Autoscaler" } },
-          { "id": "node-gpu", "type": "systemNode", "position": { "x": 480, "y": 150 }, "data": { "kind": "gpu", "label": "GPU Pool (slow add)" } }
-        ],
-        "edges": [
-          { "id": "e-api-queue", "source": "node-api", "target": "node-queue", "label": "Unlimited accept" },
-          { "id": "e-autoscale-gpu", "source": "node-autoscale", "target": "node-gpu", "label": "12m provision" },
-          { "id": "e-queue-gpu", "source": "node-queue", "target": "node-gpu", "label": "Fixed drain rate" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "During a scheduled marketing email blast, the queue depth hits 150,000 jobs. The autoscaler triggers immediately, but wait times still exceed 2 hours for over 15 minutes before recovering.",
+        "interviewerSetup": "The autoscaler provisions new cloud GPUs based on queue depth, but spinning up a GPU instance, downloading the docker image, and loading a 6GB model into VRAM takes 5-10 minutes."
       },
       "incident": {
-        "nodeIds": ["node-queue", "node-autoscale"],
-        "edgeIds": ["e-api-queue"],
-        "headline": "Unbounded enqueue with slow GPU scale-up collapses user-visible capacity"
+        "nodeIds": [
+          "job-q",
+          "gpu-workers"
+        ],
+        "edgeIds": [
+          "e-sched-gpu"
+        ],
+        "headline": "GPU provisioning takes too long to handle sudden spikes"
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_capacity",
-          "stage": "incident",
-          "dimension": "scalability",
-          "weight": 3,
-          "required": true,
-          "goal": "Match ingress to GPU capacity with admission control, pre-warmed pools, and cross-region overflow.",
-          "opener": "Marketing sent traffic faster than we could add GPUs and the queue never recovered. How do you plan capacity for spiky image generation?",
-          "evidence": {
-            "strong": "Queue depth limits with 429/backpressure, pre-warmed GPU baseline, multi-region pools, estimated wait time, tier-based admission, cache popular prompts.",
-            "adequate": "Autoscaler without ingress limits.",
-            "weak": "Accept all jobs regardless of queue."
-          },
-          "misconceptions": [{ "id": "cap.autoscale", "pattern": "Assumes autoscaling is instantaneous.", "challenge": "What happens in minute 1-10 of a spike while GPUs boot?" }],
-          "probes": ["When do you reject new jobs?", "How do users see ETA?"],
-          "hints": ["Backpressure protects the queue.", "Pre-warm before known events."],
-          "referenceFix": "Admission when queue > threshold, pre-scaled pools for launches, regional failover."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 2,
+            "required": true,
+            "goal": "Handle sudden traffic spikes without catastrophic wait times.",
+            "opener": "Our queue backed up to 150,000 jobs during the marketing blast. The autoscaler added nodes, but users still waited hours. What's causing this delay, and how do we handle traffic spikes more gracefully?",
+            "evidence": {
+              "strong": "Identifies that GPU provisioning and model loading is too slow for reactive autoscaling. Proposes a mix of pre-scaling the GPU pool before scheduled events, baking the model into the VM image, and applying admission control to cap queue depth.",
+              "adequate": "Identifies the slow boot time and suggests pre-warming GPUs before the email goes out.",
+              "weak": "Suggests making the autoscaler trigger at a lower queue depth, which doesn't solve the fundamental boot time."
+            },
+            "probes": [
+              "How can we reduce the time it takes for a new GPU node to become ready to serve?",
+              "What should we tell the client if the queue is already beyond our maximum acceptable wait time?"
+            ],
+            "hints": [
+              "Think about what a new GPU node has to do before it can render its first image.",
+              "If we know a marketing blast is happening at 10:00 AM, what can we do at 9:45 AM?"
+            ],
+            "referenceFix": "Pre-scale the GPU fleet before known events, bake model weights directly into the machine image to reduce startup time, and implement admission control to reject low-priority jobs when the queue exceeds capacity.",
+            "misconceptions": [
+              {
+                "id": "autoscale.faster_trigger",
+                "pattern": "Trigger the autoscaler when CPU usage hits 50% instead of 80%.",
+                "challenge": "A sudden burst goes from 10% to 100% in seconds. Will an earlier trigger give the new nodes enough time to boot?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "text-to-image/starvation_low_priority",
-      "title": "Strict Priority Inverts So Low-Priority Jobs Never Run",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.priority",
+      "id": "text-to-image/model-thrashing",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Scheduler Thrashing Drops GPU Utilization",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.scheduling",
       "scenario": {
-        "symptoms": "Background thumbnail jobs age over 24 hours while interactive requests keep arriving. Batch SLA missed for a week during sustained traffic.",
-        "interviewerSetup": "Scheduler always picks highest priority queue; continuous interactive load prevents draining lower queues entirely."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-interactive", "type": "systemNode", "position": { "x": 80, "y": 100 }, "data": { "kind": "queue", "label": "Interactive Queue" } },
-          { "id": "node-batch", "type": "systemNode", "position": { "x": 80, "y": 240 }, "data": { "kind": "queue", "label": "Batch Queue" } },
-          { "id": "node-sched", "type": "systemNode", "position": { "x": 300, "y": 170 }, "data": { "kind": "service", "label": "Strict Priority Scheduler" } },
-          { "id": "node-gpu", "type": "systemNode", "position": { "x": 500, "y": 170 }, "data": { "kind": "gpu", "label": "GPU Workers" } }
-        ],
-        "edges": [
-          { "id": "e-int-sched", "source": "node-interactive", "target": "node-sched", "label": "Always non-empty" },
-          { "id": "e-batch-sched", "source": "node-batch", "target": "node-sched", "label": "Starved" },
-          { "id": "e-sched-gpu", "source": "node-sched", "target": "node-gpu", "label": "Only interactive" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "Overall GPU utilization drops from 95% to 35%. Image generation latency spikes from 5 seconds to 45 seconds. Worker logs show constant spikes in PCIe bandwidth and system RAM usage.",
+        "interviewerSetup": "The system recently introduced multiple models (SD1.5, SDXL, various fine-tunes). The scheduler assigns jobs randomly to available workers, forcing workers to swap out multi-gigabyte models in VRAM for almost every request."
       },
       "incident": {
-        "nodeIds": ["node-sched", "node-batch"],
-        "edgeIds": ["e-batch-sched"],
-        "headline": "Strict priority scheduling starves batch tier under continuous higher-priority load"
+        "nodeIds": [
+          "scheduler",
+          "gpu-workers"
+        ],
+        "edgeIds": [
+          "e-sched-gpu"
+        ],
+        "headline": "Random scheduling forces GPUs to constantly swap models in VRAM"
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_priority_inversion",
-          "stage": "incident",
-          "dimension": "tradeoffs",
-          "weight": 3,
-          "required": true,
-          "goal": "Use weighted fair queuing or capped priority bands so lower tiers make progress.",
-          "opener": "Batch thumbnails haven't run in days because interactive traffic never stops. How do priority classes share GPUs?",
-          "evidence": {
-            "strong": "WFQ across classes, reserved minimum bandwidth for batch, aging boost for old jobs, separate pools for batch vs interactive.",
-            "adequate": "Two queues but strict priority always.",
-            "weak": "Single queue only."
-          },
-          "misconceptions": [{ "id": "pri.strict", "pattern": "Believes strict priority always matches business intent.", "challenge": "If interactive jobs arrive constantly, when does batch run?" }],
-          "probes": ["What minimum share should batch get?", "When does priority increase with wait time?"],
-          "hints": ["Aging prevents starvation.", "Reserved slices beat strict ordering."],
-          "referenceFix": "WFQ with batch minimum 20%, priority aging after 30m wait."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 3,
+            "required": true,
+            "goal": "Ensure GPUs spend time computing, not loading weights.",
+            "opener": "We added new models last week, and now GPU utilization has tanked to 35% while latency shot up to 45 seconds. PCIe bandwidth is saturated. What's happening between the scheduler and the workers, and how do we fix it?",
+            "evidence": {
+              "strong": "Diagnoses VRAM model thrashing. Proposes model-aware scheduling where the scheduler groups jobs by model and routes them to dedicated workers that already hold that model in memory. Adjusts the size of each model's worker pool dynamically based on queue depth per model.",
+              "adequate": "Identifies that models are being swapped too often and suggests keeping dedicated pools of GPUs for each model type.",
+              "weak": "Suggests buying GPUs with more VRAM or caching the models on local SSDs."
+            },
+            "probes": [
+              "How should the scheduler handle a surge in demand for SDXL if all SDXL workers are busy but SD1.5 workers are idle?"
+            ],
+            "hints": [
+              "Why would PCIe bandwidth be saturated during an image generation task?",
+              "If a worker just finished an SDXL job, what kind of job is it best suited to take next?"
+            ],
+            "referenceFix": "Implement model-aware scheduling: maintain dedicated worker pools for each model type so weights stay resident in VRAM, and dynamically resize pools based on the demand for each model.",
+            "misconceptions": [
+              {
+                "id": "model.local_cache",
+                "pattern": "Cache the models on the worker's local NVMe SSD so they load faster.",
+                "challenge": "Loading 6GB from NVMe to VRAM still takes seconds and blocks generation. How can we avoid the load step entirely?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "text-to-image/slow_model_default_path",
-      "title": "Default Path Uses Largest Model for Simple Icons",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.speed",
+      "id": "text-to-image/ghost-jobs-waste-gpu",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Ghost Jobs Waste Expensive GPU Cycles",
+      "minutes": 5,
+      "parentAgendaItemId": "hl.architecture",
       "scenario": {
-        "symptoms": "Simple 256px icon requests take 45s and cost 12x more than necessary. Product analytics show 70% of prompts are short and low resolution.",
-        "interviewerSetup": "API routes all jobs to SDXL full pipeline with 50 steps regardless of requested size or complexity score."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-api", "type": "systemNode", "position": { "x": 60, "y": 150 }, "data": { "kind": "api-gateway", "label": "Generate API" } },
-          { "id": "node-router", "type": "systemNode", "position": { "x": 260, "y": 150 }, "data": { "kind": "service", "label": "Model Router (static)" } },
-          { "id": "node-sdxl", "type": "systemNode", "position": { "x": 480, "y": 150 }, "data": { "kind": "gpu", "label": "SDXL 50-step" } },
-          { "id": "node-fast", "type": "systemNode", "position": { "x": 480, "y": 300 }, "data": { "kind": "gpu", "label": "Fast Model (unused)" } }
-        ],
-        "edges": [
-          { "id": "e-api-router", "source": "node-api", "target": "node-router", "label": "All requests" },
-          { "id": "e-router-sdxl", "source": "node-router", "target": "node-sdxl", "label": "Always SDXL" },
-          { "id": "e-router-fast", "source": "node-router", "target": "node-fast", "label": "Never selected" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "40% of generated images are never fetched by any client. Users who experience UI stutter often refresh and submit the same prompt again, effectively spawning duplicate long-running GPU jobs while they only wait for the latest one.",
+        "interviewerSetup": "The async pipeline has no cancellation mechanism. If a user disconnects their WebSocket or refreshes, the original job continues consuming precious GPU time until completion."
       },
       "incident": {
-        "nodeIds": ["node-router", "node-sdxl"],
-        "edgeIds": ["e-router-sdxl"],
-        "headline": "One-size-fits-all model path wastes GPU time on simple low-res generation requests"
+        "nodeIds": [
+          "ws-svc",
+          "job-db",
+          "gpu-workers"
+        ],
+        "edgeIds": [
+          "e-client-ws",
+          "e-gpu-db"
+        ],
+        "headline": "Disconnected users leave orphaned jobs consuming GPU time"
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_model_routing",
-          "stage": "incident",
-          "dimension": "tradeoffs",
-          "weight": 3,
-          "required": true,
-          "goal": "Route jobs to appropriate model, step count, and resolution based on request attributes and quality targets.",
-          "opener": "Small icon requests take as long as poster-sized art because everything hits SDXL. How do you make generation fast for simple jobs?",
-          "evidence": {
-            "strong": "Router using resolution, step budget, prompt complexity, distilled models for previews, progressive refinement optional, cache common sizes.",
-            "adequate": "Manual model picker in API only.",
-            "weak": "Single model for all workloads."
-          },
-          "misconceptions": [{ "id": "speed.gpu", "pattern": "Assumes only more GPUs improve latency.", "challenge": "Could a smaller model meet quality for 256px icons?" }],
-          "probes": ["When is full quality required?", "How do you validate router decisions?"],
-          "hints": ["Match pipeline to output size.", "Preview fast, refine on demand."],
-          "referenceFix": "Tiered models with automatic routing, lower steps for drafts, upscale optional."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 3,
+            "required": true,
+            "goal": "Abort heavy processing when clients abandon the request.",
+            "opener": "Analytics show that 40% of the images we generate are never viewed. Users are refreshing and resubmitting, but those old jobs are still eating up our GPUs. How do we stop wasting resources on these ghost jobs?",
+            "evidence": {
+              "strong": "Diagnoses the lack of cancellation. Proposes that when the WebSocket drops, the WebSocket service marks the job as 'cancelled' in the database. The GPU workers periodically check the database between diffusion steps and abort execution early if the job is cancelled.",
+              "adequate": "Suggests sending a cancel signal from the client on refresh, and having the scheduler remove it from the queue.",
+              "weak": "Suggests deduplicating prompts so the identical prompt isn't generated twice."
+            },
+            "probes": [
+              "How do we stop a job that has already begun rendering on a GPU worker?",
+              "Checking the database on every one of the 50 diffusion steps could overwhelm it. How can we do this efficiently?"
+            ],
+            "hints": [
+              "If the user closes their browser, which component notices first?",
+              "Once a GPU starts processing, how can it find out that the user has left before it finishes the whole image?"
+            ],
+            "referenceFix": "Detect WebSocket disconnects and mark the job as cancelled in the database. Have GPU workers poll this abort flag every few diffusion steps to halt processing early.",
+            "misconceptions": [
+              {
+                "id": "ghost.cache_results",
+                "pattern": "Cache identical prompts so if they submit it again, it's instant.",
+                "challenge": "Caching doesn't stop the first job from taking up 5 seconds of GPU time if the user abandons it halfway through."
+              },
+              {
+                "id": "ghost.dequeue",
+                "pattern": "Remove the job from the queue when they disconnect.",
+                "challenge": "What if the job has already been assigned to a GPU and is in the middle of being rendered?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

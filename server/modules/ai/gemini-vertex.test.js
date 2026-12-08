@@ -131,3 +131,18 @@ test("a fast primary is used as is", async (t) => {
   assert.equal(end.model, "google/gemini-3.8-flash");
   assert.equal(fetchMock.mock.callCount(), 1);
 });
+
+test("a slow Google sign-in does not count against the model's first-token deadline", async (t) => {
+  // A cold instance can spend seconds getting its first access token. That is not a slow
+  // model: failing over would wait for the same sign-in again and pay for a second call.
+  setTokenClientForTests({ getAccessToken: () => new Promise((resolve) => setTimeout(() => resolve({ token: "ya29.test" }), 600)) });
+  // Like the real fetch, an already-aborted signal rejects before any request is made.
+  const fetchMock = t.mock.method(globalThis, "fetch", async (url, init) => {
+    init.signal.throwIfAborted();
+    return sse(piece("google/gemini-3.8-flash", '{"ok":true}', "stop"));
+  });
+  let end;
+  for await (const event of streamComplete(chatRequest())) if (event.type === "end") end = event;
+  assert.equal(end.model, "google/gemini-3.8-flash");
+  assert.equal(fetchMock.mock.callCount(), 1);
+});

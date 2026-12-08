@@ -1,692 +1,576 @@
 {
+  "schemaVersion": 2,
   "promptId": "llm-inference-platform",
   "packVersion": "pack-47c31d56",
   "inputsFingerprint": "006bb9f725496f19e966f92bcf0cae103f984191ab40dcdb212cd473551ade40",
+  "design": {
+    "summary": "This platform serves LLM inference for both interactive chat and background batch jobs. Traffic routes through an API gateway and an inference router, which separates requests into dedicated queues before they are processed by a GPU engine fleet. The engine loads base model weights and fine-tuned LoRA adapters from storage, while an autoscaler scales the GPU fleet based on telemetry.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-chat",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "client",
+            "label": "Chat App"
+          }
+        },
+        {
+          "id": "c-batch",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {
+            "kind": "batch-job",
+            "label": "Batch Pipeline"
+          }
+        },
+        {
+          "id": "gw",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "router",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "router",
+            "label": "Inference Router"
+          }
+        },
+        {
+          "id": "registry",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "model-registry",
+            "label": "Model Registry"
+          }
+        },
+        {
+          "id": "q-interactive",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "queue",
+            "label": "Interactive Queue"
+          }
+        },
+        {
+          "id": "q-batch",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "queue",
+            "label": "Batch Queue"
+          }
+        },
+        {
+          "id": "autoscaler",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 430
+          },
+          "data": {
+            "kind": "scheduler",
+            "label": "Autoscaler"
+          }
+        },
+        {
+          "id": "engine",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "gpu",
+            "label": "GPU Engine"
+          }
+        },
+        {
+          "id": "metrics",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 430
+          },
+          "data": {
+            "kind": "metrics",
+            "label": "Telemetry"
+          }
+        },
+        {
+          "id": "weights",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 40
+          },
+          "data": {
+            "kind": "storage",
+            "label": "Base Weights"
+          }
+        },
+        {
+          "id": "adapters",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 300
+          },
+          "data": {
+            "kind": "storage",
+            "label": "LoRA Adapters"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "c-chat",
+          "target": "gw",
+          "label": "HTTP /chat"
+        },
+        {
+          "id": "e2",
+          "source": "c-batch",
+          "target": "gw",
+          "label": "HTTP /batch"
+        },
+        {
+          "id": "e3",
+          "source": "gw",
+          "target": "router",
+          "label": "API requests"
+        },
+        {
+          "id": "e4",
+          "source": "router",
+          "target": "q-interactive",
+          "label": "enqueue",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e5",
+          "source": "router",
+          "target": "q-batch",
+          "label": "enqueue",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e6",
+          "source": "router",
+          "target": "registry",
+          "label": "resolve version"
+        },
+        {
+          "id": "e7",
+          "source": "q-interactive",
+          "target": "engine",
+          "label": "poll requests",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e8",
+          "source": "q-batch",
+          "target": "engine",
+          "label": "poll requests",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e9",
+          "source": "engine",
+          "target": "weights",
+          "label": "load base"
+        },
+        {
+          "id": "e10",
+          "source": "engine",
+          "target": "adapters",
+          "label": "load LoRA"
+        },
+        {
+          "id": "e11",
+          "source": "engine",
+          "target": "metrics",
+          "label": "emit TTFT",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e12",
+          "source": "autoscaler",
+          "target": "metrics",
+          "label": "query pressure"
+        },
+        {
+          "id": "e13",
+          "source": "autoscaler",
+          "target": "engine",
+          "label": "scale instances"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "llm-inference-platform/deep-batching",
-      "title": "Dynamic Batching Adds 4s Tail Latency for Chat",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.batching",
+      "id": "llm-inference-platform/missing-token-limit",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Frequent Engine OOM Crashes",
+      "minutes": 3,
+      "parentAgendaItemId": "hl.capacity",
       "scenario": {
-        "symptoms": "Interactive chat P99 latency hits 4s while GPU utilization looks healthy at 85%.",
-        "interviewerSetup": "Scheduler waits up to 200ms to fill batches for throughput, applied to all request classes equally."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-chat",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "client",
-              "label": "Chat Apps"
-            }
-          },
-          {
-            "id": "node-router",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Request Router"
-            }
-          },
-          {
-            "id": "node-gpu",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "GPU Workers"
-            }
-          },
-          {
-            "id": "node-batch",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "stream-processor",
-              "label": "Batch Queue"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-chat",
-            "target": "node-router",
-            "label": "Interactive"
-          },
-          {
-            "id": "e2",
-            "source": "node-router",
-            "target": "node-batch",
-            "label": "Wait fill"
-          },
-          {
-            "id": "e3",
-            "source": "node-batch",
-            "target": "node-gpu",
-            "label": "Infer"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "The engine containers are OOM crashing 10-15 times a day. Telemetry shows this happens exactly when users submit massive documents for summarization.",
+        "interviewerSetup": "The router passes arbitrarily long prompts to the engine. The engine's KV cache exhausts GPU memory because there is no configured cap on input sequence length."
       },
       "incident": {
         "nodeIds": [
-          "node-batch",
-          "node-router"
+          "router",
+          "engine"
         ],
         "edgeIds": [
-          "e2"
+          "e4"
         ],
-        "headline": "Batching wait policy penalizes latency-sensitive interactive traffic"
+        "headline": "GPU engine crashes due to unbounded input lengths"
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_batching",
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Enforce limits on input size to protect GPU memory.",
+            "opener": "The GPU engine is crashing whenever users paste huge documents. Looking at the router and engine, what's missing and how do we fix it?",
+            "evidence": {
+              "strong": "Mentions configuring a max input token limit at the router or gateway, rejecting requests that exceed it with a 400 Bad Request, and ensuring the engine has a bounded KV cache size.",
+              "adequate": "Suggests adding a max token limit or character limit at the gateway.",
+              "weak": "Suggests getting larger GPUs or autoscaling faster."
+            },
+            "probes": [
+              "How should the client experience the rejection?",
+              "How do you size the token limit?"
+            ],
+            "hints": [
+              "What happens to GPU memory when a sequence is extremely long?",
+              "Where is the best place to reject a request that is too large?"
+            ],
+            "referenceFix": "Enforce a maximum input token limit at the router and return a 400 status. Enable a paged KV cache in the engine to bound memory usage and prevent fragmentation.",
+            "misconceptions": [
+              {
+                "id": "scale.gpus",
+                "pattern": "Just add more GPUs",
+                "challenge": "If a single prompt exceeds the memory of one GPU, how does adding more GPUs to the cluster help?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "llm-inference-platform/batch-impacts-interactive",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Nightly Batch Jobs Spike Chat Latency",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.isolation",
+      "scenario": {
+        "symptoms": "At 2 AM UTC every night, chat P99 latency spikes from 1.2s to over 9s. Overall GPU utilization during this time is steady at 92%.",
+        "interviewerSetup": "Batch and interactive queues feed into the same GPU engine pool without priority. Large batch requests fill continuous batching slots, stalling interactive chat requests."
+      },
+      "incident": {
+        "nodeIds": [
+          "q-interactive",
+          "q-batch",
+          "engine"
+        ],
+        "edgeIds": [
+          "e7",
+          "e8"
+        ],
+        "headline": "Interactive latency spikes due to batch backfill interference"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Isolate interactive traffic from batch traffic while maintaining high utilization.",
+            "opener": "We're seeing 9-second tail latencies for chat users at 2 AM, right when our nightly batch jobs run. Looking at the queues and the engine, what's causing this and how do we resolve it?",
+            "evidence": {
+              "strong": "Proposes priority-based continuous batching where interactive sequences can preempt batch sequences, strict admission control giving priority to the interactive queue, or physically separating the GPU pools with batch running on preemptible instances.",
+              "adequate": "Suggests processing batch jobs in a separate, lower-priority queue or throttling batch requests.",
+              "weak": "Suggests running batch jobs only on weekends, or permanently over-provisioning the cluster."
+            },
+            "probes": [
+              "If we separate pools, what happens to idle interactive GPUs?",
+              "How does continuous batching handle mixed priorities?"
+            ],
+            "hints": [
+              "Both queues are feeding into the same engine pool. How does the engine decide what to process next?",
+              "Can we change how batch requests are scheduled when an interactive request arrives?"
+            ],
+            "referenceFix": "Implement strict priority scheduling in the engine, allowing interactive requests to preempt batch sequences, or separate the GPU fleet into dedicated pools with batch jobs routed to spare capacity.",
+            "misconceptions": [
+              {
+                "id": "queue.drop",
+                "pattern": "Drop batch requests if busy",
+                "challenge": "Batch jobs need to complete eventually. How can we ensure they make progress without dropping them?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "llm-inference-platform/lora-memory-exhaustion",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Multi-Tenant Fine-Tunes Exhaust VRAM",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.adapters",
+      "scenario": {
+        "symptoms": "When the 20th enterprise customer fine-tuned model is deployed, the GPU fleet crashes with out-of-memory errors. The models are mostly identical but with customer-specific tweaks.",
+        "interviewerSetup": "The platform treats every fine-tuned model as a completely separate model, loading a full set of base weights plus fine-tuned weights for each customer, quickly exhausting GPU memory."
+      },
+      "incident": {
+        "nodeIds": [
+          "engine",
+          "adapters",
+          "weights"
+        ],
+        "edgeIds": [
+          "e9",
+          "e10"
+        ],
+        "headline": "GPU memory exhausted by loading full replicas for fine-tunes"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Serve multiple fine-tuned models efficiently without duplicating base weights.",
+            "opener": "We've just onboarded our 20th enterprise fine-tune, and the engine is out of memory. Based on how we're loading weights and adapters, what failed and how should we redesign it?",
+            "evidence": {
+              "strong": "Identifies that full models are being duplicated in VRAM. Proposes loading one shared base model and using multi-LoRA serving to batch requests across different adapters, dynamically swapping adapters from CPU to GPU VRAM as needed.",
+              "adequate": "Suggests using LoRA adapters instead of full fine-tunes, or dynamically loading models into memory only when used.",
+              "weak": "Suggests buying GPUs with 80GB VRAM instead of 40GB."
+            },
+            "probes": [
+              "How does the engine handle a batch containing requests for three different adapters?",
+              "What happens if all 20 adapters are requested simultaneously?"
+            ],
+            "hints": [
+              "Look at the separate 'weights' and 'adapters' storage. How much memory does a base model take compared to an adapter?",
+              "Do we need a full copy of the base model for every customer?"
+            ],
+            "referenceFix": "Deploy fine-tunes as LoRA adapters on a single shared base model. Implement multi-adapter serving so the engine can batch requests for different tenants while dynamically paging adapters into VRAM.",
+            "misconceptions": [
+              {
+                "id": "cache.disk",
+                "pattern": "Cache the models on disk",
+                "challenge": "Disk is too slow for real-time inference. How can we share memory for the parts of the model that are identical?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "llm-inference-platform/slow-autoscaling",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Traffic Spike Causes 10-Minute Outage",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.autoscaling",
+      "scenario": {
+        "symptoms": "A marketing push causes a sudden 5x traffic spike. Users get 503 errors for 10 minutes. The autoscaler triggered immediately, but the fleet took 10 minutes to actually start serving traffic.",
+        "interviewerSetup": "The autoscaler scales up immediately, but new GPU nodes must download 70GB model weights from remote storage sequentially, taking 8+ minutes before the engine is ready."
+      },
+      "incident": {
+        "nodeIds": [
+          "autoscaler",
+          "engine",
+          "weights"
+        ],
+        "edgeIds": [
+          "e13",
+          "e9"
+        ],
+        "headline": "New GPU instances take 10 minutes to download weights and start"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
             "stage": "incident",
             "dimension": "scalability",
             "weight": 3,
             "required": true,
-            "goal": "Maximise throughput while protecting latency.",
-            "opener": "How do you keep GPUs busy without making interactive users wait?",
+            "goal": "Minimize cold start time for new GPU inference nodes.",
+            "opener": "We hit a 5x traffic spike. The autoscaler fired right away, but users saw errors for 10 minutes because the new engine nodes weren't ready. What's causing this delay and how do we fix it?",
             "evidence": {
-              "strong": "Continuous batching that adds and removes sequences each step, a paged KV cache to avoid fragmentation, chunked prefill so long prompts don't stall decoding, batch size and admission limits tuned for time to first token, and prefix caching for shared system prompts.",
-              "adequate": "Dynamic batching with a wait window.",
-              "weak": "One request at a time or static batches."
+              "strong": "Identifies the slow download of massive model weights from storage as the bottleneck. Proposes local NVMe weight caching on nodes, maintaining a warm spare pool of GPUs, scaling on leading metrics like KV cache utilization, or using P2P distribution to avoid storage bottlenecks.",
+              "adequate": "Mentions the model size is causing slow downloads, suggests pre-baking weights into the container image or keeping some idle servers.",
+              "weak": "Suggests scaling up faster or changing the autoscaler threshold to 50% CPU."
             },
-            "misconceptions": [
-              {
-                "id": "bat.static",
-                "pattern": "Waits to fill a fixed batch before running.",
-                "challenge": "A batch of sequences finishes at different lengths. What do the GPU slots of finished sequences do?"
-              }
-            ],
             "probes": [
-              "What does a long prompt do to everyone else's decoding?",
-              "How do you trade throughput for latency?"
+              "How can we avoid pulling from remote storage entirely for every new node?",
+              "What metrics should the autoscaler use to trigger a scale-out earlier?"
             ],
             "hints": [
-              "Join and leave the batch every step.",
-              "Split big prefills."
+              "Think about what a new GPU node has to do before it can process its first prompt.",
+              "If base weights are 70GB, how long does that take to download from object storage?"
             ],
-            "referenceFix": "Continuous batching, paged KV cache, chunked prefill, tuned admission and batch limits, and prefix caching."
+            "referenceFix": "Cache model weights on local NVMe storage or pre-bake them into machine images. Implement a warm spare pool and autoscale based on leading signals like KV cache pressure or Time To First Token.",
+            "misconceptions": [
+              {
+                "id": "scale.cpu",
+                "pattern": "Scale on CPU at 50% instead of 80%",
+                "challenge": "If a spike happens in 30 seconds, even scaling at 50% won't hide an 8-minute startup time. How do we reduce the 8 minutes?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "llm-inference-platform/deep-isolation",
-      "title": "Batch Backfill Saturates GPU Shared with Online",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.isolation",
-      "scenario": {
-        "symptoms": "Nightly embedding job colocated on same GPU pool spikes interactive latency 10x at 2am UTC globally.",
-        "interviewerSetup": "Batch and online share GPU pool without priority queues or separate autoscaling groups."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-online",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 120
-            },
-            "data": {
-              "kind": "client",
-              "label": "Online API"
-            }
-          },
-          {
-            "id": "node-batch",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 260
-            },
-            "data": {
-              "kind": "batch-job",
-              "label": "Batch Jobs"
-            }
-          },
-          {
-            "id": "node-sched",
-            "type": "systemNode",
-            "position": {
-              "x": 320,
-              "y": 190
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "GPU Scheduler"
-            }
-          },
-          {
-            "id": "node-gpu",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 190
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "GPU Pool"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-online",
-            "target": "node-sched",
-            "label": "Low latency"
-          },
-          {
-            "id": "e2",
-            "source": "node-batch",
-            "target": "node-sched",
-            "label": "Fill GPU"
-          },
-          {
-            "id": "e3",
-            "source": "node-sched",
-            "target": "node-gpu",
-            "label": "Shared queue"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-sched",
-          "node-gpu"
-        ],
-        "edgeIds": [
-          "e3"
-        ],
-        "headline": "Missing workload isolation lets batch jobs steal GPU from online"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_isolation",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Keep batch work from hurting interactive latency.",
-            "opener": "A large batch job starts and interactive latency spikes. What do you change?",
-            "evidence": {
-              "strong": "Separate pools or priority classes, batch jobs filling idle capacity and preempted or throttled first, admission control based on queue and KV cache pressure, per-team quotas, and latency SLO monitoring per class.",
-              "adequate": "Runs batch at night.",
-              "weak": "No separation."
-            },
-            "misconceptions": [
-              {
-                "id": "iso.night",
-                "pattern": "Relies on running batch jobs at night.",
-                "challenge": "Your users are in many time zones and batch jobs are urgent sometimes. What happens then?"
-              }
-            ],
-            "probes": [
-              "Which work gets preempted?",
-              "How do you know interactive users are suffering?"
-            ],
-            "hints": [
-              "Priorities, not schedules.",
-              "Watch per-class latency."
-            ],
-            "referenceFix": "Priority classes or separate pools, preemptible batch on idle capacity, pressure-based admission control, quotas and per-class SLOs."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "llm-inference-platform/deep-adapters",
-      "title": "30 LoRA Adapters Require 30 Full Model Loads",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.adapters",
-      "scenario": {
-        "symptoms": "GPU memory exhausted serving many fine-tunes; platform loads separate full weights per adapter.",
-        "interviewerSetup": "Each tenant adapter deployed as independent model replica instead of shared base with adapter swap."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-router",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Inference Router"
-            }
-          },
-          {
-            "id": "node-gpu",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "GPU Node"
-            }
-          },
-          {
-            "id": "node-base",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 80
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "Base Weights"
-            }
-          },
-          {
-            "id": "node-adapters",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 220
-            },
-            "data": {
-              "kind": "kv-store",
-              "label": "LoRA Adapters"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-router",
-            "target": "node-gpu",
-            "label": "Route tenant"
-          },
-          {
-            "id": "e2",
-            "source": "node-gpu",
-            "target": "node-base",
-            "label": "Reload full"
-          },
-          {
-            "id": "e3",
-            "source": "node-adapters",
-            "target": "node-gpu",
-            "label": "Unused swap"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-gpu",
-          "node-base"
-        ],
-        "edgeIds": [
-          "e2"
-        ],
-        "headline": "Per-adapter full model replicas exhaust GPU memory"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_adapters",
-            "stage": "incident",
-            "dimension": "data",
-            "weight": 3,
-            "required": true,
-            "goal": "Serve many fine-tuned variants without a copy each.",
-            "opener": "How do you serve thirty fine-tuned variants without thirty copies of the model?",
-            "evidence": {
-              "strong": "Fine-tunes as LoRA adapters on shared base models, an engine that batches requests for different adapters together, adapters loaded on demand from storage with an in-memory cache, routing requests with adapter ids, and a registry tracking adapter versions and their base model.",
-              "adequate": "Merges each fine-tune into a full model.",
-              "weak": "A dedicated GPU per variant."
-            },
-            "misconceptions": [
-              {
-                "id": "ad.copy",
-                "pattern": "Deploys each fine-tune as a separate full model.",
-                "challenge": "Thirty copies of a large model, mostly idle. What does that cost?"
-              }
-            ],
-            "probes": [
-              "What happens when a rarely used adapter gets a request?",
-              "What breaks when the base model is upgraded?"
-            ],
-            "hints": [
-              "Adapters are small.",
-              "Variants depend on their base."
-            ],
-            "referenceFix": "LoRA adapters on shared bases, multi-adapter batching, on-demand loading with caching, adapter-aware routing and versioned registry."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "llm-inference-platform/deep-autoscaling",
-      "title": "Traffic Spike Hits Before Cold GPU Fleet Ready",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.autoscaling",
-      "scenario": {
-        "symptoms": "Product launch causes 503s for 12 minutes while new GPU nodes load 70GB checkpoints sequentially.",
-        "interviewerSetup": "Autoscaler reacts to queue depth but model load takes 8 minutes; no pre-warmed pool or forecast scaling."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-traffic",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "client",
-              "label": "Clients"
-            }
-          },
-          {
-            "id": "node-lb",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 150
-            },
-            "data": {
-              "kind": "load-balancer",
-              "label": "Inference LB"
-            }
-          },
-          {
-            "id": "node-pool",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 150
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "GPU Pool"
-            }
-          },
-          {
-            "id": "node-asg",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 300
-            },
-            "data": {
-              "kind": "deployer",
-              "label": "Autoscaler"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-traffic",
-            "target": "node-lb",
-            "label": "Spike"
-          },
-          {
-            "id": "e2",
-            "source": "node-asg",
-            "target": "node-pool",
-            "label": "Slow scale"
-          },
-          {
-            "id": "e3",
-            "source": "node-lb",
-            "target": "node-pool",
-            "label": "503 overflow"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-asg",
-          "node-pool"
-        ],
-        "edgeIds": [
-          "e2"
-        ],
-        "headline": "Slow model load time makes reactive GPU autoscaling too late"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_autoscaling",
-            "stage": "incident",
-            "dimension": "tradeoffs",
-            "weight": 3,
-            "required": true,
-            "goal": "Scale GPUs ahead of demand despite slow startup.",
-            "opener": "Loading a large model takes several minutes. How does that shape autoscaling?",
-            "evidence": {
-              "strong": "Scales on leading signals (queue depth, KV cache utilisation, time to first token) rather than CPU, keeps warm spare replicas, pre-scales for known daily peaks, caches weights on local disks to speed loading, and scales batch capacity down first.",
-              "adequate": "Scales on GPU utilisation.",
-              "weak": "Scales on CPU."
-            },
-            "misconceptions": [
-              {
-                "id": "as.cpu",
-                "pattern": "Uses CPU utilisation as the scaling signal.",
-                "challenge": "GPUs are saturated and CPUs are idle. What does a CPU-based autoscaler do?"
-              }
-            ],
-            "probes": [
-              "Which metric tells you to scale before users notice?",
-              "How do you make new replicas start faster?"
-            ],
-            "hints": [
-              "Watch queues and cache pressure.",
-              "Keep some capacity warm."
-            ],
-            "referenceFix": "Leading-signal autoscaling, warm spares, scheduled pre-scaling, local weight caches, and shrinking batch capacity first."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "llm-inference-platform/deep-rollout",
-      "title": "Canary Model Swap Regresses All Traffic Instantly",
-      "minutes": 3,
+      "id": "llm-inference-platform/unsafe-canary-rollout",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "New Model Version Causes Gibberish",
+      "minutes": 5,
       "parentAgendaItemId": "deep.rollout",
       "scenario": {
-        "symptoms": "New quantized model promoted to 100% traffic after 5-minute canary with no quality guardrails.",
-        "interviewerSetup": "Rollout controller promotes on schedule timer rather than error rate or eval score regression."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-deploy",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "deployer",
-              "label": "Rollout Controller"
-            }
-          },
-          {
-            "id": "node-canary",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 80
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "Canary Pool"
-            }
-          },
-          {
-            "id": "node-prod",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 220
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "Production Pool"
-            }
-          },
-          {
-            "id": "node-mon",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "monitoring-dashboard",
-              "label": "Quality Metrics"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-deploy",
-            "target": "node-canary",
-            "label": "5% traffic"
-          },
-          {
-            "id": "e2",
-            "source": "node-deploy",
-            "target": "node-prod",
-            "label": "Instant 100%"
-          },
-          {
-            "id": "e3",
-            "source": "node-mon",
-            "target": "node-deploy",
-            "label": "Ignored"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "A new quantized engine version was canaried and promoted to 100% traffic. System latency improved by 20%, but user complaints flooded in because the model was hallucinating gibberish. It took 45 minutes to detect and rollback.",
+        "interviewerSetup": "The rollout controller only monitors system metrics (500s, latency). Quantization degraded generation quality, but since it didn't throw HTTP errors, the rollout succeeded automatically."
       },
       "incident": {
         "nodeIds": [
-          "node-deploy",
-          "node-prod"
+          "registry",
+          "router",
+          "engine"
         ],
         "edgeIds": [
-          "e2"
+          "e6"
         ],
-        "headline": "Timer-based promotion skips quality gates on model rollout"
+        "headline": "Canary promotes degraded model because it only checks system metrics"
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_rollout",
+            "id": "incident.fix",
             "stage": "incident",
             "dimension": "reliability",
             "weight": 3,
             "required": true,
-            "goal": "Release new models and engine versions safely.",
-            "opener": "How do you roll out a new model version or a quantized variant?",
+            "goal": "Ensure model rollouts are gated by generation quality, not just system health.",
+            "opener": "We deployed a new quantized model. Latency dropped, which looked great, but it was outputting total gibberish. We didn't catch it for 45 minutes. Looking at the router, registry, and engine, what broke in our deployment process and how do we fix it?",
             "evidence": {
-              "strong": "Offline eval suite and latency benchmarks on target hardware, shadow traffic, canary percentages with automatic rollback on quality, error or latency thresholds, pinned versions, and keeping the old version warm during rollout.",
-              "adequate": "Blue-green deploys without evals.",
-              "weak": "Replaces models in place."
+              "strong": "Identifies the lack of quality guardrails during rollout. Proposes running shadow traffic through offline evals, using an LLM-as-a-judge to measure output quality during the canary phase, and configuring the registry to automatically rollback if quality scores regress.",
+              "adequate": "Suggests adding automated tests for model accuracy before deploying, or having a human review canary outputs.",
+              "weak": "Suggests looking at the logs to see why the model generated gibberish."
             },
-            "misconceptions": [
-              {
-                "id": "ro.same",
-                "pattern": "Assumes a quantized model behaves the same.",
-                "challenge": "The quantized model is faster but subtly worse at code. Where would that show?"
-              }
-            ],
             "probes": [
-              "What would trigger an automatic rollback?",
-              "How do you test quality before serving users?"
+              "How do you programmatically measure 'gibberish' during a live canary?",
+              "How should the router split traffic to test this safely without impacting users?"
             ],
             "hints": [
-              "Benchmarks and evals before traffic.",
-              "Small slices first."
+              "If the model returns a perfectly formatted HTTP 200 response with a hallucination, how would the deployment pipeline know?",
+              "What kind of metric measures the actual text quality?"
             ],
-            "referenceFix": "Evals and hardware benchmarks, shadow and canary rollouts with automatic rollback, pinned versions and a warm old version."
+            "referenceFix": "Use shadow traffic to run offline evaluations. During canary, stream a sample of responses to an LLM-as-a-judge for real-time quality scoring, and configure automatic rollback in the registry if quality degrades.",
+            "misconceptions": [
+              {
+                "id": "error.rate",
+                "pattern": "Monitor 500 error rates",
+                "challenge": "The model successfully returned a 200 OK with gibberish text. How does tracking 500s help?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

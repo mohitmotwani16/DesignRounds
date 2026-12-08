@@ -1,135 +1,407 @@
 {
+  "schemaVersion": 2,
   "promptId": "gdpr-deletion",
   "packVersion": "pack-3c99abaf",
   "inputsFingerprint": "4bc0c512d1c53a7313ec1f9fe02119ced0f3992abcd742c92d3bda4594db70a0",
+  "design": {
+    "summary": "A central privacy service orchestrates right-to-be-forgotten requests. It tracks request state in a durable workflow, writing completion events to an audit log. Deletion events are broadcast via an event bus to domain services (User, Billing) and a data lake writer to remove personal data across all operational databases, lake files, and analytical catalogs.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "n-admin",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "client",
+            "label": "Privacy Admin"
+          }
+        },
+        {
+          "id": "n-gateway",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "Privacy API"
+          }
+        },
+        {
+          "id": "n-orch",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "orchestrator",
+            "label": "Deletion Workflow"
+          }
+        },
+        {
+          "id": "n-state",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "database",
+            "label": "State DB"
+          }
+        },
+        {
+          "id": "n-audit",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "audit-log",
+            "label": "Compliance Audit"
+          }
+        },
+        {
+          "id": "n-bus",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "topic",
+            "label": "Deletion Events"
+          }
+        },
+        {
+          "id": "n-user-svc",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "service",
+            "label": "User Svc"
+          }
+        },
+        {
+          "id": "n-user-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "database",
+            "label": "User DB"
+          }
+        },
+        {
+          "id": "n-bill-svc",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "service",
+            "label": "Billing Svc"
+          }
+        },
+        {
+          "id": "n-bill-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 430
+          },
+          "data": {
+            "kind": "database",
+            "label": "Billing DB"
+          }
+        },
+        {
+          "id": "n-lake-writer",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 40
+          },
+          "data": {
+            "kind": "batch-processor",
+            "label": "Lake Writer"
+          }
+        },
+        {
+          "id": "n-backup",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 300
+          },
+          "data": {
+            "kind": "db-backup",
+            "label": "Cold Backups"
+          }
+        },
+        {
+          "id": "n-lake",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 40
+          },
+          "data": {
+            "kind": "data-lake",
+            "label": "Iceberg Lake"
+          }
+        },
+        {
+          "id": "n-catalog",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 170
+          },
+          "data": {
+            "kind": "data-catalog",
+            "label": "Data Catalog"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e-ag",
+          "source": "n-admin",
+          "target": "n-gateway",
+          "label": "submit"
+        },
+        {
+          "id": "e-go",
+          "source": "n-gateway",
+          "target": "n-orch",
+          "label": "start"
+        },
+        {
+          "id": "e-os",
+          "source": "n-orch",
+          "target": "n-state",
+          "label": "update"
+        },
+        {
+          "id": "e-oa",
+          "source": "n-orch",
+          "target": "n-audit",
+          "label": "record"
+        },
+        {
+          "id": "e-ob",
+          "source": "n-orch",
+          "target": "n-bus",
+          "label": "publish",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-bu",
+          "source": "n-bus",
+          "target": "n-user-svc",
+          "label": "consume",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-ud",
+          "source": "n-user-svc",
+          "target": "n-user-db",
+          "label": "delete"
+        },
+        {
+          "id": "e-bb",
+          "source": "n-bus",
+          "target": "n-bill-svc",
+          "label": "consume",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-bd",
+          "source": "n-bill-svc",
+          "target": "n-bill-db",
+          "label": "delete"
+        },
+        {
+          "id": "e-ub",
+          "source": "n-user-db",
+          "target": "n-backup",
+          "label": "snapshot",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-bib",
+          "source": "n-bill-db",
+          "target": "n-backup",
+          "label": "snapshot",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-blw",
+          "source": "n-bus",
+          "target": "n-lake-writer",
+          "label": "consume",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-lwl",
+          "source": "n-lake-writer",
+          "target": "n-lake",
+          "label": "rewrite"
+        },
+        {
+          "id": "e-lwc",
+          "source": "n-lake-writer",
+          "target": "n-catalog",
+          "label": "query"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "gdpr-deletion/deep-lake",
-      "title": "User Erasure Request Misses 30-Day SLA on Petabyte Lake",
+      "id": "gdpr-deletion/pii-leak-audit-log",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "PII Leak in Deletion Audit Log",
+      "minutes": 3,
+      "parentAgendaItemId": "deep.proof",
+      "scenario": {
+        "symptoms": "Security scanners alert that 1,200 records in the compliance audit log contain plain-text user emails of accounts that successfully completed their 30-day erasure process.",
+        "interviewerSetup": "The workflow writes the actual email to the audit log to prove who was deleted. Since the log is immutable, this leaves permanent copies of PII."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-audit",
+          "n-orch"
+        ],
+        "edgeIds": [
+          "e-oa"
+        ],
+        "headline": "Raw user emails found in the compliance audit log."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 1,
+            "required": true,
+            "goal": "Prove erasure completion without retaining personal data.",
+            "opener": "Security scans flagged the `Compliance Audit` log. We're storing raw user emails to prove we successfully executed their erasure request, which defeats the purpose. What failed here and how do we fix it?",
+            "evidence": {
+              "strong": "Explains that the workflow must store a hashed identifier (like SHA-256 with a pepper) or a surrogate request ID instead of raw emails. Identifies that the logs themselves now need to be scrubbed.",
+              "adequate": "Proposes replacing the email with a random user ID or request ID in the audit log.",
+              "weak": "Suggests encrypting the logs or deleting the audit log entirely."
+            },
+            "probes": [
+              "How do we prove a specific email was deleted if we don't store it?",
+              "What do we do about the existing logs that have plain-text emails?"
+            ],
+            "hints": [
+              "If you want to verify an email was deleted without knowing the email itself, what cryptographic function is useful?",
+              "Store a hashed version of the user's identifier in the audit log. You can re-hash the email during an audit to prove it matches."
+            ],
+            "referenceFix": "Use a one-way hash (e.g., SHA-256) of the identifier or a UUID request ID in the audit log. Remove the plain-text fields.",
+            "misconceptions": [
+              {
+                "id": "encrypt.logs",
+                "pattern": "Encrypt the audit log so only admins can read the emails.",
+                "challenge": "If a user exercises their right to be forgotten, are we legally allowed to keep their email just because it's encrypted?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "gdpr-deletion/lake-deletion-cost-spike",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Massive Cost Spike from Lake Deletions",
       "minutes": 4,
       "parentAgendaItemId": "deep.lake",
       "scenario": {
-        "symptoms": "Legal reports 12,000 overdue erasure tickets; lake scans rewrite entire Parquet partitions nightly at unsustainable cost.",
-        "interviewerSetup": "Deletion job rewrites every file in the lake for each user request instead of targeted partition pruning."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-ticket",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Erasure Queue"
-            }
-          },
-          {
-            "id": "node-job",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "batch-job",
-              "label": "Lake Rewrite Job"
-            }
-          },
-          {
-            "id": "node-lake",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "data-lake",
-              "label": "Parquet Lake"
-            }
-          },
-          {
-            "id": "node-catalog",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "registry",
-              "label": "Data Catalog"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-ticket",
-            "target": "node-job",
-            "label": "Per-user rewrite"
-          },
-          {
-            "id": "e2",
-            "source": "node-job",
-            "target": "node-lake",
-            "label": "Full scan"
-          },
-          {
-            "id": "e3",
-            "source": "node-catalog",
-            "target": "node-job",
-            "label": "Partition map"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "Finance reports that compute costs for the Lake Writer have spiked by $40,000 this month. CPU utilization is constantly near 100%, even though we only process about 100 erasure requests a day.",
+        "interviewerSetup": "The event bus triggers the lake writer in real-time. For every individual erasure request, the writer rewrites gigabytes or terabytes of Parquet files to remove a single row."
       },
       "incident": {
         "nodeIds": [
-          "node-job",
-          "node-lake"
+          "n-lake-writer",
+          "n-lake"
         ],
         "edgeIds": [
-          "e2"
+          "e-lwl"
         ],
-        "headline": "Whole-lake rewrite strategy cannot meet erasure deadlines at scale"
+        "headline": "Lake writer incurs unsustainable compute costs processing real-time erasure events."
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_lake",
+            "id": "incident.fix",
             "stage": "incident",
             "dimension": "scalability",
-            "weight": 3,
+            "weight": 2,
             "required": true,
-            "goal": "Delete from a petabyte lake of immutable files at reasonable cost within the deadline.",
-            "opener": "How do you delete one user from a lake of immutable Parquet files, and how often do you rewrite files?",
+            "goal": "Process data lake deletions within the SLA at a sustainable compute cost.",
+            "opener": "Finance just pinged us. `Lake Writer` compute costs spiked $40k this month. It looks like it's rewriting entire Parquet partitions every time a single deletion event arrives. What's the trade-off here and how can we optimize it?",
             "evidence": {
-              "strong": "Explains that deleting a row means rewriting files; batches all pending requests (daily or weekly), uses the table format's row-level deletes (merge-on-read delete files, later compaction) and partition pruning via the identity map or an index of which partitions hold each user, completing well within the deadline.",
-              "adequate": "Uses row-level deletes but runs them per request, or doesn't know which partitions to touch.",
-              "weak": "Runs a DELETE per request across the whole lake, or forgets the lake."
+              "strong": "Identifies write amplification from real-time processing of immutable files. Fixes it by batching deletion requests (e.g., weekly), using partition pruning via the catalog, and leveraging row-level deletes (Merge-On-Read) to defer full file rewrites, balancing cost against the 30-day SLA.",
+              "adequate": "Recommends batching the deletion requests daily or weekly so files are rewritten once for many users.",
+              "weak": "Suggests making the files smaller or just paying the cost to ensure immediate compliance."
             },
-            "misconceptions": [
-              {
-                "id": "lake.per_request",
-                "pattern": "Thinks running a delete per request is fine.",
-                "challenge": "Thousands of requests a day, each rewriting files across every date partition: how much data do you rewrite?"
-              }
-            ],
             "probes": [
-              "How do you find which partitions contain a user's rows without scanning everything?",
-              "When does the physical file actually disappear?"
+              "How often should we run this batch job to balance cost and our 30-day legal deadline?",
+              "How can we quickly find which specific files contain the user's data without scanning the whole lake?"
             ],
             "hints": [
-              "Requests can wait a few days and be done together.",
-              "Table formats can record deletes before rewriting files."
+              "We have 30 days to comply. Do we need to rewrite the files the very second the event arrives?",
+              "Group the requests and process them in a weekly batch, rewriting the affected partitions once for all pending users."
             ],
-            "referenceFix": "Batch pending requests and use row-level deletes with partition targeting, then compaction, within the deadline."
+            "referenceFix": "Queue erasure requests and execute them in weekly batches. Use the data catalog to prune partitions, and apply row-level deletes to rewrite files efficiently.",
+            "misconceptions": [
+              {
+                "id": "append.only",
+                "pattern": "Just append a tombstone record to the lake instead of rewriting.",
+                "challenge": "Appending a tombstone hides the data from queries, but does it actually remove the raw PII from the underlying storage within the 30-day window?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -138,134 +410,58 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "gdpr-deletion/deep-snapshots",
-      "title": "Time Travel Still Returns Deleted User Rows",
-      "minutes": 3,
+      "id": "gdpr-deletion/time-travel-resurrects-data",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Time Travel Resurrects Erased Data",
+      "minutes": 4,
       "parentAgendaItemId": "deep.snapshots",
       "scenario": {
-        "symptoms": "Privacy review shows deleted accounts visible via table time travel queries used by support tooling.",
-        "interviewerSetup": "Logical delete flags rows in current snapshot but historical snapshots and manifest files retain raw PII."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-delete",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "batch-job",
-              "label": "Delete Worker"
-            }
-          },
-          {
-            "id": "node-table",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "warehouse",
-              "label": "User Table"
-            }
-          },
-          {
-            "id": "node-snap",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "t-s3",
-              "label": "Snapshot Storage"
-            }
-          },
-          {
-            "id": "node-support",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Support Query UI"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-delete",
-            "target": "node-table",
-            "label": "Soft delete"
-          },
-          {
-            "id": "e2",
-            "source": "node-table",
-            "target": "node-snap",
-            "label": "Retain history"
-          },
-          {
-            "id": "e3",
-            "source": "node-support",
-            "target": "node-table",
-            "label": "Time travel"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "A privacy audit reveals that data scientists can still access erased users' data. The current view of the Iceberg Lake correctly omits the users, but querying with `TIMESTAMP AS OF` from two weeks ago still returns their PII.",
+        "interviewerSetup": "Lake table formats (Iceberg/Delta) use MVCC and retain historical snapshots and manifest files. The logical delete creates a new snapshot without the row, but the old data files still exist."
       },
       "incident": {
         "nodeIds": [
-          "node-snap",
-          "node-table"
+          "n-lake",
+          "n-catalog"
         ],
-        "edgeIds": [
-          "e2"
-        ],
-        "headline": "Snapshot retention preserves PII after delete commits"
+        "edgeIds": [],
+        "headline": "Data scientists can query deleted users using historical snapshots in the lake."
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_snapshots",
+            "id": "incident.fix",
             "stage": "incident",
             "dimension": "data",
-            "weight": 3,
+            "weight": 2,
             "required": true,
-            "goal": "Make sure deleted rows don't survive in old snapshots and file versions.",
-            "opener": "The delete committed, but time travel still shows the user's rows. Why, and what do you do?",
+            "goal": "Ensure old table snapshots do not retain deleted records beyond the SLA.",
+            "opener": "A privacy audit found that data scientists can still query erased users in the `Iceberg Lake` using `TIMESTAMP AS OF` queries. The rows are missing from the current state, but old snapshots retain them. How do we fix this?",
             "evidence": {
-              "strong": "Explains that older snapshots still reference the old files; expires snapshots older than the window after deletes, removes orphan files and object versions, aligns time-travel retention with the deadline, and documents the policy.",
-              "adequate": "Expires snapshots but forgets object-storage versioning or orphan files.",
-              "weak": "Doesn't know old snapshots keep data."
+              "strong": "Understands that modern table formats retain old snapshots. Recommends running a vacuum or snapshot expiration process that hard-deletes unreferenced data files, configuring the retention period to be shorter than the 30-day SLA (e.g., 7-14 days).",
+              "adequate": "Suggests running a cleanup script to physically delete old files that aren't part of the latest table state.",
+              "weak": "Proposes blocking data scientists from running time-travel queries entirely."
             },
-            "misconceptions": [
-              {
-                "id": "snap.delete_done",
-                "pattern": "Believes a committed delete removes the data physically.",
-                "challenge": "Which files does last week's snapshot point to?"
-              }
-            ],
             "probes": [
-              "How long can you keep time travel and still meet the deadline?"
+              "If we expire snapshots after 7 days, how does that impact our ability to recover from accidental table drops?",
+              "What happens to the raw object storage files (in S3/GCS) when a snapshot expires?"
             ],
             "hints": [
-              "A snapshot is a pointer to files that still exist.",
-              "Retention policies decide when old files go."
+              "Iceberg and Delta keep old files around for rollbacks. Is there a maintenance command to clean them up?",
+              "Configure snapshot retention to expire snapshots older than a few days, and run a vacuum job to physically delete the orphaned files."
             ],
-            "referenceFix": "Expire snapshots and remove orphan files and object versions after deletes, with retention inside the deadline."
+            "referenceFix": "Configure table snapshot retention to a window strictly shorter than the 30-day SLA. Run regular vacuum/expire-snapshots maintenance jobs to physically delete orphaned data files.",
+            "misconceptions": [
+              {
+                "id": "disable.time.travel",
+                "pattern": "Turn off time travel for the entire data lake.",
+                "challenge": "Time travel is crucial for reproducibility and rollback. Can we keep the feature but just age out the snapshots within our compliance window?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -274,415 +470,132 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "gdpr-deletion/deep-backups",
-      "title": "DB Restore Resurrects Erased Users",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.backups",
-      "scenario": {
-        "symptoms": "Disaster recovery restore from last week's backup reintroduces 4,000 users who completed GDPR erasure.",
-        "interviewerSetup": "Erasure tombstones live only in primary DB; backups and replicas are restored without replaying delete ledger."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-primary",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "database",
-              "label": "Primary DB"
-            }
-          },
-          {
-            "id": "node-backup",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "t-s3",
-              "label": "Backup Vault"
-            }
-          },
-          {
-            "id": "node-ledger",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "kv-store",
-              "label": "Delete Ledger"
-            }
-          },
-          {
-            "id": "node-restore",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "batch-job",
-              "label": "Restore Job"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-primary",
-            "target": "node-backup",
-            "label": "Nightly backup"
-          },
-          {
-            "id": "e2",
-            "source": "node-ledger",
-            "target": "node-primary",
-            "label": "Not in backup"
-          },
-          {
-            "id": "e3",
-            "source": "node-restore",
-            "target": "node-backup",
-            "label": "Full restore"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-restore",
-          "node-ledger"
-        ],
-        "edgeIds": [
-          "e3"
-        ],
-        "headline": "Backup restore without delete ledger replay resurrects erased users"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_backups",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Stop backups, replays and re-ingestion from bringing deleted users back.",
-            "opener": "You restore a database from last week's backup. How do deleted users stay deleted?",
-            "evidence": {
-              "strong": "Lets backups age out within the deadline rather than editing them, keeps a suppression list of deleted ids (hashed) that is re-applied after any restore, replay or backfill, and makes ingestion pipelines drop records for suppressed ids.",
-              "adequate": "Lets backups expire but has no plan for restores or backfills.",
-              "weak": "Doesn't consider backups."
-            },
-            "misconceptions": [
-              {
-                "id": "back.edit",
-                "pattern": "Thinks you must edit every backup to delete the user.",
-                "challenge": "Backups are immutable and kept for weeks. Is rewriting each one practical, and is it needed?"
-              }
-            ],
-            "probes": [
-              "What stops a backfill from the raw zone re-creating the user?"
-            ],
-            "hints": [
-              "Backups can expire; restores must re-apply what happened since.",
-              "Keep a list of who must stay deleted."
-            ],
-            "referenceFix": "Let backups expire, keep a hashed suppression list re-applied after restores and backfills, and filter ingestion."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "gdpr-deletion/deep-shred",
-      "title": "Cold Archive Makes Crypto-Shred the Only Option",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.shred",
-      "scenario": {
-        "symptoms": "Erasure team cannot rewrite immutable glacier archives within regulatory window; legal asks for cryptographic deletion.",
-        "interviewerSetup": "Years of backups are WORM-locked; per-row rewrite is impossible within 30 days."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-app",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "App Tier"
-            }
-          },
-          {
-            "id": "node-kms",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "secrets-platform",
-              "label": "Key Management"
-            }
-          },
-          {
-            "id": "node-archive",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "t-s3",
-              "label": "Immutable Archive"
-            }
-          },
-          {
-            "id": "node-erase",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "batch-job",
-              "label": "Erasure Orchestrator"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-app",
-            "target": "node-archive",
-            "label": "Encrypted blobs"
-          },
-          {
-            "id": "e2",
-            "source": "node-kms",
-            "target": "node-app",
-            "label": "DEK per user"
-          },
-          {
-            "id": "e3",
-            "source": "node-erase",
-            "target": "node-kms",
-            "label": "Revoke keys"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-archive",
-          "node-kms"
-        ],
-        "edgeIds": [
-          "e3"
-        ],
-        "headline": "Immutable archives require crypto-shred rather than physical rewrite"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_shred",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Use encryption or pseudonymisation where rewriting data is impractical.",
-            "opener": "Where would you avoid rewriting data altogether, and how?",
-            "evidence": {
-              "strong": "Encrypts personal fields with per-user keys (envelope encryption, keys in a key store) so destroying the key makes all copies unreadable, including archives and backups; replaces user ids with pseudonymous ids in analytics so deleting one mapping row unlinks the data; notes key-management cost and that aggregates may need no change.",
-              "adequate": "Mentions encryption but not per-user keys or the cost of managing them.",
-              "weak": "Doesn't consider alternatives to rewriting."
-            },
-            "misconceptions": [
-              {
-                "id": "shred.one_key",
-                "pattern": "Thinks encrypting the whole dataset with one key helps per-user deletion.",
-                "challenge": "Destroying that one key deletes whom?"
-              }
-            ],
-            "probes": [
-              "How many keys would you need, and where do they live?"
-            ],
-            "hints": [
-              "Destroying a key can make data unreadable everywhere at once.",
-              "Analytics rarely needs the real identity."
-            ],
-            "referenceFix": "Per-user keys for personal fields (crypto-shredding) and pseudonymous ids in analytics avoid most rewrites."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "gdpr-deletion/deep-retain",
-      "title": "Invoice Retention Keeps Deleted User PII",
-      "minutes": 3,
+      "id": "gdpr-deletion/revenue-drop-cascading-erasure",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Revenue Drop from Cascading Erasure",
+      "minutes": 5,
       "parentAgendaItemId": "deep.retain",
       "scenario": {
-        "symptoms": "Finance compliance requires 7-year invoices but erasure pipeline deletes entire customer records including billing artifacts.",
-        "interviewerSetup": "Deletion job cascades to invoices table without pseudonymizing legally retained fields."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-erase",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "batch-job",
-              "label": "GDPR Worker"
-            }
-          },
-          {
-            "id": "node-users",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 120
-            },
-            "data": {
-              "kind": "database",
-              "label": "Users DB"
-            }
-          },
-          {
-            "id": "node-inv",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 260
-            },
-            "data": {
-              "kind": "database",
-              "label": "Invoices DB"
-            }
-          },
-          {
-            "id": "node-legal",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 190
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Retention Policy"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-erase",
-            "target": "node-users",
-            "label": "Hard delete"
-          },
-          {
-            "id": "e2",
-            "source": "node-erase",
-            "target": "node-inv",
-            "label": "Cascade delete"
-          },
-          {
-            "id": "e3",
-            "source": "node-legal",
-            "target": "node-inv",
-            "label": "7yr retain rule"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "Finance reports that aggregate historical revenue dropped by 4% in last month's reports. Investigations show that when a user requests erasure, their historical invoices disappear from the Billing DB entirely.",
+        "interviewerSetup": "The billing service implements a hard cascade delete. However, financial regulations require retaining invoices for 7 years. Deleting them violates tax law and breaks financial reporting."
       },
       "incident": {
         "nodeIds": [
-          "node-erase",
-          "node-inv"
+          "n-bill-svc",
+          "n-bill-db"
         ],
         "edgeIds": [
-          "e2"
+          "e-bd"
         ],
-        "headline": "Blanket delete violates finance retention while keeping PII on invoices"
+        "headline": "Billing service deletes historical invoices during erasure, violating tax laws."
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_retain",
+            "id": "incident.fix",
             "stage": "incident",
-            "dimension": "data",
+            "dimension": "requirements",
             "weight": 3,
             "required": true,
-            "goal": "Keep legally required records without keeping the person.",
-            "opener": "Finance must keep invoices for years. How do you keep them without keeping the person?",
+            "goal": "Honour erasure requests without violating legal data retention requirements.",
+            "opener": "Finance noticed a historical revenue drop in the `Billing DB`. The `Billing Svc` is deleting entire customer records, including past invoices, when an erasure event arrives. How do we balance privacy laws with tax compliance?",
             "evidence": {
-              "strong": "Separates what the law requires (amounts, dates, tax ids of the business) from identifying fields, removes or tokenises names, emails and addresses where allowed, restricts access to what must stay, and records the legal basis; legal holds pause deletion until released.",
-              "adequate": "Keeps invoices untouched because they're exempt.",
-              "weak": "Deletes invoices anyway, or ignores holds."
+              "strong": "Identifies the conflict between erasure and legal retention. Proposes separating identifying PII (names, emails) from transaction data. Fixes it by having the billing service nullify or tokenise PII on invoices while retaining amounts, dates, and surrogate IDs, strictly logging the legal basis for retention.",
+              "adequate": "Suggests keeping the invoices but replacing the user's name and email with 'Deleted User' so the financial amounts stay intact.",
+              "weak": "Suggests ignoring the erasure request if they have an invoice, or moving the invoices to a hidden table."
             },
-            "misconceptions": [
-              {
-                "id": "retain.all_exempt",
-                "pattern": "Believes exempt records can be kept in full.",
-                "challenge": "Does tax law require the customer's browsing history attached to the invoice?"
-              }
-            ],
             "probes": [
-              "What happens to a request for an account under legal hold?"
+              "How do we prevent downstream analytics from breaking if the user ID on the invoice points to a missing user?",
+              "What if legal issues a 'legal hold' on a specific user due to an active lawsuit?"
             ],
             "hints": [
-              "Keep only what the law actually requires.",
-              "A hold delays deletion; it doesn't cancel it."
+              "Tax authorities care about the transaction amount and date, not necessarily the person's plain-text email.",
+              "Update the billing service to perform a partial update: redact the PII fields (pseudonymization) but keep the financial columns intact."
             ],
-            "referenceFix": "Keep only legally required fields, strip or tokenise the rest, restrict access and honour holds."
+            "referenceFix": "Modify the billing deletion handler to pseudonymise or redact PII fields (name, email) from invoices while retaining the financial data required for tax compliance. Implement legal hold checks before processing.",
+            "misconceptions": [
+              {
+                "id": "pause.gdpr",
+                "pattern": "Reject the right-to-be-forgotten request because we have a legal obligation to keep invoices.",
+                "challenge": "We have a legal obligation to keep the *financial record*, but do we need to keep their home address and plain-text email attached to it?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
+    },
+    {
+      "id": "gdpr-deletion/restore-resurrects-users",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Database Restore Resurrects Erased Users",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.backups",
+      "scenario": {
+        "symptoms": "Following a major incident, the User DB was restored from a 14-day-old backup. A week later, 3,000 users who had previously completed their erasure requests received automated marketing emails.",
+        "interviewerSetup": "Backups are immutable. Restoring a backup brings back any data that was present at the time, undoing any deletions that happened between the backup time and the present."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-backup",
+          "n-user-db",
+          "n-user-svc"
+        ],
+        "edgeIds": [
+          "e-ub"
+        ],
+        "headline": "Restoring from backup brings back users who were legally erased."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 3,
+            "required": true,
+            "goal": "Ensure disaster recovery procedures do not violate privacy guarantees.",
+            "opener": "We had an outage and restored `User DB` from a 14-day-old backup. A week later, legal got complaints that users who had completed their erasure requests received marketing emails. The backup re-introduced them. How do we prevent this?",
+            "evidence": {
+              "strong": "Explains that editing immutable backups is impractical. Recommends maintaining a durable suppression list (using hashed identifiers). During or immediately after any restore or backfill, the system must filter out or re-delete any records matching the suppression list. Backups simply age out naturally within 30 days.",
+              "adequate": "Proposes keeping a list of deleted user IDs and running a script to delete them again after any database restore.",
+              "weak": "Suggests opening the backup files and deleting the users from the backups as soon as the request comes in."
+            },
+            "probes": [
+              "If we use a suppression list, how do we handle a user wanting to sign up again with the same email?",
+              "Where should this suppression list live so that it survives the very database failure we are recovering from?"
+            ],
+            "hints": [
+              "It's easier to let cold backups expire naturally at 30 days. But if we restore one, we need to remember who was deleted in the meantime.",
+              "Keep a separate, highly durable 'suppression list'. After a restore, cross-reference the DB against this list and re-delete them."
+            ],
+            "referenceFix": "Maintain a highly durable suppression list of hashed identifiers. Let backups age out naturally at 30 days. After any database restore, automatically re-apply the suppression list to remove resurrected records.",
+            "misconceptions": [
+              {
+                "id": "edit.backups",
+                "pattern": "Update the backup files directly when a deletion event occurs.",
+                "challenge": "Backups are usually immutable, cold storage (like S3 Glacier). Rewriting them daily breaks their integrity guarantees and is incredibly expensive. What else can we do?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
     }
   ]
 }

@@ -5,7 +5,8 @@ import { HttpError, createLimiter, parse, route } from "../http.js";
 import { deleteInterviewAudioForSession } from "../object-storage.js";
 import { requireUser } from "./identity.js";
 import { briefFor, canAccessRound, promptById } from "./rounds.js";
-import { getNugget, pickNugget, publicNuggetSummary } from "./nuggets/index.js";
+import { getNugget, nextNuggetInLadder, pickNugget, publicNuggetSummary } from "./nuggets/index.js";
+import { DIFFICULTIES } from "./nuggets/schema.js";
 import { maybeUpgradeScaffoldParent } from "./nuggets/live.js";
 
 const CHECKPOINT_INTERVAL_MS = 5 * 60_000;
@@ -85,8 +86,8 @@ const diagramSchema = z.object({
 const fullStartBody = z.object({ promptId: z.string().max(80), interviewMode: z.enum(["guided", "realistic"]).optional() });
 const nuggetStartBody = z.union([
   z.object({ nuggetId: z.string().max(120) }),
-  z.object({ parentPromptId: z.string().max(80), pick: z.literal("random_nugget") }),
-  z.object({ pick: z.literal("random_nugget") }),
+  z.object({ parentPromptId: z.string().max(80), pick: z.literal("random_nugget"), difficulty: z.enum(DIFFICULTIES).optional() }),
+  z.object({ pick: z.literal("random_nugget"), difficulty: z.enum(DIFFICULTIES).optional() }),
 ]);
 const createBody = z.union([fullStartBody, nuggetStartBody]);
 const saveBody = z.object({ version: z.number().int().min(0), diagram: diagramSchema });
@@ -115,11 +116,13 @@ function toSummary(row) {
 function nuggetPayload(nuggetId) {
   const nugget = getNugget(nuggetId);
   if (!nugget) return null;
+  const next = nextNuggetInLadder(nugget);
   return {
     ...publicNuggetSummary(nugget),
     symptoms: nugget.scenario.symptoms,
     incident: nugget.incident,
     minutes: nugget.minutes,
+    next: next ? { id: next.id, title: next.title, difficulty: next.difficulty, level: next.level } : null,
   };
 }
 
@@ -193,8 +196,8 @@ practiceRouter.post("/sessions", route(async (req, res) => {
   let nugget;
   try {
     if ("nuggetId" in body) nugget = pickNugget(req.user, { nuggetId: body.nuggetId });
-    else if ("parentPromptId" in body) nugget = pickNugget(req.user, { parentPromptId: body.parentPromptId, random: true });
-    else nugget = pickNugget(req.user, { random: true });
+    else if ("parentPromptId" in body) nugget = pickNugget(req.user, { parentPromptId: body.parentPromptId, random: true, difficulty: body.difficulty });
+    else nugget = pickNugget(req.user, { random: true, difficulty: body.difficulty });
   } catch (error) {
     pickError(error);
   }

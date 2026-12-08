@@ -21,12 +21,14 @@ function renderBrief(brief) {
 }
 
 /** Incident nugget drills: scenario only — no parent-round requirements list. */
-export function renderIncidentBrief(nugget, parent) {
+export function renderIncidentBrief(nugget, parent, { difficulty = "", design = "" } = {}) {
   return [
     "<brief>",
     `Incident drill: ${line(nugget.title)}.`,
     parent?.title ? `Related design question: ${line(parent.title)}.` : "",
     `Time: ${nugget.minutes} minutes.`,
+    difficulty ? `Difficulty: ${line(difficulty)}` : "",
+    design ? `The design on the canvas (already built, not the candidate's work): ${line(design)}` : "",
     `Scenario (what the candidate sees): ${line(nugget.scenario.symptoms)}`,
     `Private context (do not read aloud verbatim): ${line(nugget.scenario.interviewerSetup)}`,
     "This is a short incident drill on the diagram already on the canvas. Do not run a full system design interview.",

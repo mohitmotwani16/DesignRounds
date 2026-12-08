@@ -1,261 +1,621 @@
 {
+  "schemaVersion": 2,
   "promptId": "video-streaming",
   "packVersion": "pack-79043531",
   "inputsFingerprint": "bfc2b173d339c1d8f59a16ea05d5c33d4095a9b98156d53916987ac64d7ef96c",
+  "design": {
+    "summary": "This architecture supports global video streaming by decoupling video ingestion from playback. Creators upload raw files directly to origin storage via presigned URLs, which triggers async transcoding pipelines to generate multiple bitrate renditions. Players fetch adaptive bitrate manifests from a caching layer and stream video segments strictly through a global CDN to ensure low latency and origin protection.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "n-player",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "client",
+            "label": "Video Player"
+          }
+        },
+        {
+          "id": "n-uploader",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {
+            "kind": "client",
+            "label": "Uploader App"
+          }
+        },
+        {
+          "id": "n-cdn",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "cdn",
+            "label": "Global CDN"
+          }
+        },
+        {
+          "id": "n-gateway",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "Playback API"
+          }
+        },
+        {
+          "id": "n-ingest-gw",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 300
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "Ingest API"
+          }
+        },
+        {
+          "id": "n-playback-svc",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "service",
+            "label": "Playback Service"
+          }
+        },
+        {
+          "id": "n-telemetry-svc",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "service",
+            "label": "Telemetry Service"
+          }
+        },
+        {
+          "id": "n-upload-svc",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "service",
+            "label": "Upload Service"
+          }
+        },
+        {
+          "id": "n-manifest-cache",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "cache",
+            "label": "Manifest Cache"
+          }
+        },
+        {
+          "id": "n-telemetry-stream",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "stream",
+            "label": "Telemetry Stream"
+          }
+        },
+        {
+          "id": "n-transcode-queue",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "queue",
+            "label": "Transcode Queue"
+          }
+        },
+        {
+          "id": "n-origin-storage",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "block-storage",
+            "label": "Origin Storage"
+          }
+        },
+        {
+          "id": "n-video-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "database",
+            "label": "Video Metadata DB"
+          }
+        },
+        {
+          "id": "n-transcoder",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "transcoder",
+            "label": "Transcoder Pool"
+          }
+        },
+        {
+          "id": "n-warehouse",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "warehouse",
+            "label": "Analytics Warehouse"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e-play-cdn",
+          "source": "n-player",
+          "target": "n-cdn",
+          "label": "Fetch segments"
+        },
+        {
+          "id": "e-play-api",
+          "source": "n-player",
+          "target": "n-gateway",
+          "label": "Request playback"
+        },
+        {
+          "id": "e-cdn-origin",
+          "source": "n-cdn",
+          "target": "n-origin-storage",
+          "label": "Cache miss"
+        },
+        {
+          "id": "e-gw-playback",
+          "source": "n-gateway",
+          "target": "n-playback-svc",
+          "label": "Route"
+        },
+        {
+          "id": "e-play-cache",
+          "source": "n-playback-svc",
+          "target": "n-manifest-cache",
+          "label": "Read manifest"
+        },
+        {
+          "id": "e-play-db",
+          "source": "n-playback-svc",
+          "target": "n-video-db",
+          "label": "Read metadata"
+        },
+        {
+          "id": "e-play-telemetry",
+          "source": "n-player",
+          "target": "n-telemetry-svc",
+          "label": "Send QoE"
+        },
+        {
+          "id": "e-tel-stream",
+          "source": "n-telemetry-svc",
+          "target": "n-telemetry-stream",
+          "label": "Publish",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-stream-wh",
+          "source": "n-telemetry-stream",
+          "target": "n-warehouse",
+          "label": "Ingest",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-up-gw",
+          "source": "n-uploader",
+          "target": "n-ingest-gw",
+          "label": "Upload request"
+        },
+        {
+          "id": "e-gw-up",
+          "source": "n-ingest-gw",
+          "target": "n-upload-svc",
+          "label": "Route"
+        },
+        {
+          "id": "e-up-s3",
+          "source": "n-uploader",
+          "target": "n-origin-storage",
+          "label": "Presigned upload"
+        },
+        {
+          "id": "e-up-queue",
+          "source": "n-upload-svc",
+          "target": "n-transcode-queue",
+          "label": "Enqueue job",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-q-trans",
+          "source": "n-transcode-queue",
+          "target": "n-transcoder",
+          "label": "Consume",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-trans-s3",
+          "source": "n-transcoder",
+          "target": "n-origin-storage",
+          "label": "Write segments"
+        },
+        {
+          "id": "e-trans-db",
+          "source": "n-transcoder",
+          "target": "n-video-db",
+          "label": "Update status"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "video-streaming/transcode_backlog_launch",
-      "title": "Launch Day Transcode Backlog Blocks New 4K Titles",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.transcoding",
+      "id": "video-streaming/default-4k-egress",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Egress Budget Burned Over Night",
+      "minutes": 2,
+      "parentAgendaItemId": "deep.cost",
       "scenario": {
-        "symptoms": "Major series premiere shows 'format unavailable' on TV apps for 6 hours. Transcode queue depth exceeds 50k jobs while only SD renditions exist.",
-        "interviewerSetup": "Single FIFO transcode pool without priority for launch titles or pre-warming; mezzanine uploaded 30 minutes before go-live."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-ingest", "type": "systemNode", "position": { "x": 60, "y": 150 }, "data": { "kind": "ingestion", "label": "Mezzanine Upload" } },
-          { "id": "node-queue", "type": "systemNode", "position": { "x": 260, "y": 150 }, "data": { "kind": "queue", "label": "Transcode Queue" } },
-          { "id": "node-workers", "type": "systemNode", "position": { "x": 460, "y": 150 }, "data": { "kind": "gpu", "label": "Transcode Workers" } },
-          { "id": "node-cdn", "type": "systemNode", "position": { "x": 460, "y": 300 }, "data": { "kind": "cdn", "label": "CDN Origin" } }
-        ],
-        "edges": [
-          { "id": "e-ingest-queue", "source": "node-ingest", "target": "node-queue", "label": "Late submit" },
-          { "id": "e-queue-workers", "source": "node-queue", "target": "node-workers", "label": "Backlog" },
-          { "id": "e-workers-cdn", "source": "node-workers", "target": "node-cdn", "label": "Missing renditions" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "Daily CDN egress bandwidth jumped 35% yesterday immediately following a mobile app UI update. Mobile users on cellular connections are also seeing their initial rebuffer rate spike by 400%.",
+        "interviewerSetup": "A new version of the video player accidentally hardcoded the starting segment request to the highest resolution (4K) available in the manifest, ignoring network conditions. Mobile users download heavy segments before adapting down, burning egress and stalling playback."
       },
       "incident": {
-        "nodeIds": ["node-queue", "node-workers"],
-        "edgeIds": ["e-ingest-queue"],
-        "headline": "Under-provisioned transcoding with no launch priority leaves premiere titles undeliverable"
+        "nodeIds": [
+          "n-player"
+        ],
+        "edgeIds": [
+          "e-play-cdn"
+        ],
+        "headline": "Massive egress spike and mobile rebuffering after player update"
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_transcode_scale",
-          "stage": "incident",
-          "dimension": "scalability",
-          "weight": 3,
-          "required": true,
-          "goal": "Scale transcoding with priority lanes, pre-warm before release, and parallel profiles per title.",
-          "opener": "Our big premiere wasn't playable in 4K for hours because transcodes weren't ready. How does transcoding keep up with catalog and launches?",
-          "evidence": {
-            "strong": "Priority queues for launch windows, autoscale transcode fleet, pre-transcode mezzanine early, parallel ladder generation, SLA alerts on queue depth.",
-            "adequate": "More workers without priority.",
-            "weak": "On-demand transcode at playback time only."
-          },
-          "misconceptions": [{ "id": "tx.play", "pattern": "Assumes transcode can always happen at play click.", "challenge": "Can you generate all ABR rungs in seconds at request time?" }],
-          "probes": ["When must mezzanine arrive before release?", "Which renditions are mandatory at go-live?"],
-          "hints": ["Pre-warm before marketing push.", "Priority beats FIFO for launches."],
-          "referenceFix": "Launch priority queue, pre-scale workers, block go-live until required rungs exist."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "tradeoffs",
+            "weight": 1,
+            "required": true,
+            "goal": "Identify the misconfigured client default and update the player to start at a conservative bitrate.",
+            "opener": "Our daily CDN egress bill just jumped 35% and mobile rebuffering is through the roof. Looking at the player and the CDN link, what do you think broke and how do we fix it?",
+            "evidence": {
+              "strong": "Instantly recognizes that the player is starting at the top of the ABR ladder. Recommends defaulting to a cellular-aware lower bitrate (e.g., 480p or 720p) for the first segment and letting the ABR algorithm scale up based on measured bandwidth.",
+              "adequate": "Identifies that the player is pulling too much data at the start. Suggests fixing the player to pick a lower quality default.",
+              "weak": "Blames the CDN for serving too much data or suggests compressing the videos more without addressing the player's initial request logic."
+            },
+            "probes": [
+              "How should the player determine which resolution to request for the very first segment?"
+            ],
+            "hints": [
+              "Think about what resolution the player requests before it has time to measure the user's actual download speed.",
+              "If a mobile app on a 3G connection tries to download the 4K segment first, what happens to bandwidth and buffering?"
+            ],
+            "referenceFix": "Configure the player to default to a conservative starting bitrate (e.g., 720p) on Wi-Fi and 480p on cellular networks, allowing the ABR algorithm to scale up after measuring actual throughput.",
+            "misconceptions": [
+              {
+                "id": "cdn.rate_limit",
+                "pattern": "Rate limit the CDN so mobile users can't download too fast.",
+                "challenge": "If we rate-limit the CDN, how does the player react when it's trying to download a 4K segment over a constrained connection?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "video-streaming/abr_buffer_stall_live",
-      "title": "ABR Algorithm Oscillates Quality on Live Sports",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.abr",
-      "scenario": {
-        "symptoms": "Live match viewers see quality ping-pong between 1080p and 360p every 10 seconds with frequent rebuffering on stable 50 Mbps links.",
-        "interviewerSetup": "Player uses throughput-only ABR without buffer occupancy target; CDN token bucket throttling misread as network drop."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-player", "type": "systemNode", "position": { "x": 60, "y": 150 }, "data": { "kind": "client", "label": "Video Player" } },
-          { "id": "node-abr", "type": "systemNode", "position": { "x": 260, "y": 150 }, "data": { "kind": "service", "label": "ABR Controller" } },
-          { "id": "node-cdn", "type": "systemNode", "position": { "x": 460, "y": 150 }, "data": { "kind": "cdn", "label": "CDN Edge" } }
-        ],
-        "edges": [
-          { "id": "e-player-abr", "source": "node-player", "target": "node-abr", "label": "Switch rung" },
-          { "id": "e-abr-cdn", "source": "node-abr", "target": "node-cdn", "label": "Aggressive downgrade" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
-      },
-      "incident": {
-        "nodeIds": ["node-abr", "node-player"],
-        "edgeIds": ["e-player-abr"],
-        "headline": "Naive throughput-based ABR causes quality oscillation and rebuffer on live streams"
-      },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_abr",
-          "stage": "incident",
-          "dimension": "tradeoffs",
-          "weight": 3,
-          "required": true,
-          "goal": "Use buffer-based ABR with hysteresis, live latency target, and CDN-aware throughput estimation.",
-          "opener": "Viewers on fast Wi-Fi still see quality bouncing during live sports. How does your player pick bitrates?",
-          "evidence": {
-            "strong": "Buffer occupancy target (BOLA/LL), hysteresis to prevent oscillation, separate live ladder, cap max ramp speed, consider segment download time variance.",
-            "adequate": "Throughput estimate with fixed safety margin only.",
-            "weak": "Always max quality until buffer empty."
-          },
-          "misconceptions": [{ "id": "abr.tp", "pattern": "Uses last segment throughput as sole signal.", "challenge": "What if CDN briefly delivers faster than sustainable rate?" }],
-          "probes": ["How do you handle live low-latency targets?", "What prevents up-down ping-pong?"],
-          "hints": ["Buffer level predicts stalls better than last throughput.", "Add hysteresis when switching up."],
-          "referenceFix": "Buffer-based ABR with live-tuned parameters and oscillation damping."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "video-streaming/cdn_origin_thundering_herd",
-      "title": "Cache Miss Storm Melts Origin During Viral Clip",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.cdn",
-      "scenario": {
-        "symptoms": "Viral clip triggers 900 Gbps origin egress; origin error rate 40% while edges show low hit ratio on new URL variants with unique query params.",
-        "interviewerSetup": "Players request segments with per-session cache-busting query strings preventing CDN cache key reuse."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-viewers", "type": "systemNode", "position": { "x": 60, "y": 150 }, "data": { "kind": "user", "label": "Viewers" } },
-          { "id": "node-edge", "type": "systemNode", "position": { "x": 260, "y": 150 }, "data": { "kind": "cdn", "label": "CDN Edge" } },
-          { "id": "node-origin", "type": "systemNode", "position": { "x": 460, "y": 150 }, "data": { "kind": "object-storage", "label": "Origin Storage" } }
-        ],
-        "edges": [
-          { "id": "e-view-edge", "source": "node-viewers", "target": "node-edge", "label": "Unique URLs" },
-          { "id": "e-edge-origin", "source": "node-edge", "target": "node-origin", "label": "Miss storm" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
-      },
-      "incident": {
-        "nodeIds": ["node-edge", "node-origin"],
-        "edgeIds": ["e-edge-origin"],
-        "headline": "Cache key fragmentation causes thundering herd on origin during viral traffic"
-      },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_cdn_caching",
-          "stage": "incident",
-          "dimension": "scalability",
-          "weight": 3,
-          "required": true,
-          "goal": "Maximize edge hit ratio with stable cache keys, prefetch, shield origin, and signed URLs without busting cache.",
-          "opener": "A viral clip melted our origin despite having a CDN. Why weren't segments cached at the edge?",
-          "evidence": {
-            "strong": "Cache-friendly URLs, strip auth to cookie/header, origin shield, prefetch hot titles, tiered storage near origin, monitor hit ratio per title.",
-            "adequate": "CDN enabled but unique query params per user.",
-            "weak": "Origin serves every segment request."
-          },
-          "misconceptions": [{ "id": "cdn.auto", "pattern": "Assumes adding CDN guarantees cache hits.", "challenge": "If every URL is unique, what is the hit ratio?" }],
-          "probes": ["What belongs in cache key vs auth header?", "How do you warm cache for a launch?"],
-          "hints": ["Auth should not fragment segment keys.", "Origin shield collapses fetches."],
-          "referenceFix": "Normalize cache keys, signed cookies, prefetch viral content, alert on hit ratio drop."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "video-streaming/qoe_beacon_loss",
-      "title": "Missing QoE Beacons Blind Playback Failure Analysis",
+      "id": "video-streaming/qoe-beacon-loss",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Silent Playback Failures",
       "minutes": 3,
       "parentAgendaItemId": "deep.analytics",
       "scenario": {
-        "symptoms": "Support hears playback complaints but dashboards show 99.9% success. Client QoE beacons dropped on ad blocker and batch flush failures during background mobile.",
-        "interviewerSetup": "Analytics relies on client-side batch POST without server-side CDN log correlation or session heartbeat."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-player", "type": "systemNode", "position": { "x": 60, "y": 150 }, "data": { "kind": "client", "label": "Player SDK" } },
-          { "id": "node-beacon", "type": "systemNode", "position": { "x": 260, "y": 150 }, "data": { "kind": "ingestion", "label": "QoE Beacon API" } },
-          { "id": "node-dash", "type": "systemNode", "position": { "x": 460, "y": 150 }, "data": { "kind": "metrics", "label": "Success Dashboard" } },
-          { "id": "node-cdn", "type": "systemNode", "position": { "x": 260, "y": 300 }, "data": { "kind": "cdn", "label": "CDN Logs (unused)" } }
-        ],
-        "edges": [
-          { "id": "e-player-beacon", "source": "node-player", "target": "node-beacon", "label": "Dropped events" },
-          { "id": "e-beacon-dash", "source": "node-beacon", "target": "node-dash", "label": "Incomplete" },
-          { "id": "e-cdn-skip", "source": "node-cdn", "target": "node-dash", "label": "Not joined" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "Customer support queues are overwhelmed with complaints about playback freezing. However, the telemetry dashboard shows a 99.9% playback success rate, and throughput on the Telemetry Stream has dropped 20% in the last 24 hours.",
+        "interviewerSetup": "The player was updated to batch Quality of Experience (QoE) events and only flush them to the telemetry service when playback ends or the app is backgrounded. Mobile OSes are killing the background process before the flush completes, or ad blockers are dropping the batched POST requests, blinding the analytics."
       },
       "incident": {
-        "nodeIds": ["node-beacon", "node-cdn"],
-        "edgeIds": ["e-player-beacon"],
-        "headline": "Client-only QoE pipeline under-reports playback failures visible to users"
+        "nodeIds": [
+          "n-player",
+          "n-telemetry-svc"
+        ],
+        "edgeIds": [
+          "e-play-telemetry"
+        ],
+        "headline": "Support tickets spike while telemetry reports near-perfect playback"
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_streaming_analytics",
-          "stage": "incident",
-          "dimension": "requirements",
-          "weight": 3,
-          "required": true,
-          "goal": "Measure QoE with reliable beacons plus CDN/server logs joined by session id.",
-          "opener": "Users complain about buffering but metrics look fine. How do you know real playback quality?",
-          "evidence": {
-            "strong": "Dual collection client+CDN, session id in URLs, retry beacons, RUM sampling, rebuffer and startup metrics, join in warehouse.",
-            "adequate": "Client beacons only with retry.",
-            "weak": "Server 200 OK as success proxy."
-          },
-          "misconceptions": [{ "id": "an.ok", "pattern": "Equates segment HTTP 200 with good UX.", "challenge": "Can player stall while segments return 200?" }],
-          "probes": ["What if beacons are blocked?", "Which metrics define a bad session?"],
-          "hints": ["CDN logs see every segment.", "Session id links client and edge."],
-          "referenceFix": "Join client QoE with CDN access logs; alert on rebuffer rate not just errors."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Explain why client-side batching leads to lost analytics during failures and propose periodic heartbeats.",
+            "opener": "Support is drowning in freeze complaints, but our telemetry service shows 99.9% success and a drop in overall events. Look at the player and telemetry service—what's causing this blind spot and how do we fix it?",
+            "evidence": {
+              "strong": "Understands that batched client telemetry is inherently unreliable during fatal errors or app backgrounding. Proposes sending periodic heartbeats (e.g., every 10 seconds) during playback and correlating these with CDN access logs to detect when a session abruptly stops.",
+              "adequate": "Guesses that the events aren't reaching the server because the app crashes or network drops. Suggests sending events more often.",
+              "weak": "Suggests checking if the database is down, ignoring that the player and telemetry service are the highlighted components."
+            },
+            "probes": [
+              "If a user gets frustrated by a freeze and force-quits the app, what happens to their un-sent telemetry?",
+              "How can we minimize the network overhead while still knowing if a stream is actively playing?"
+            ],
+            "hints": [
+              "Consider when the player decides to send its playback statistics to the telemetry service.",
+              "If we wait until the end of a video to send a single large analytics payload, what happens if the app crashes mid-video?"
+            ],
+            "referenceFix": "Shift from end-of-session batching to periodic heartbeats (e.g., every 10 seconds) so fatal errors and abandonments are captured. Supplement client data by joining session IDs with CDN access logs.",
+            "misconceptions": [
+              {
+                "id": "telemetry.retry",
+                "pattern": "Just add retries to the telemetry flush.",
+                "challenge": "If the mobile OS kills the app entirely when the user forces it closed after a freeze, when does the retry happen?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "video-streaming/egress_cost_4k_default",
-      "title": "Default 4K Autoplay Burns Egress Budget",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.cost",
+      "id": "video-streaming/transcode-fifo-backlog",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Launch Day 4K Missing",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.transcoding",
       "scenario": {
-        "symptoms": "Monthly CDN egress bill jumps 35% after UI change defaults mobile autoplay to highest rung. Most phones never switch down on cellular.",
-        "interviewerSetup": "Player starts at top bitrate in ladder without data-saver policy or device-aware cap."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-ui", "type": "systemNode", "position": { "x": 60, "y": 150 }, "data": { "kind": "mobile", "label": "Mobile App" } },
-          { "id": "node-player", "type": "systemNode", "position": { "x": 260, "y": 150 }, "data": { "kind": "client", "label": "Player (4K default)" } },
-          { "id": "node-cdn", "type": "systemNode", "position": { "x": 460, "y": 150 }, "data": { "kind": "cdn", "label": "CDN Egress" } }
-        ],
-        "edges": [
-          { "id": "e-ui-player", "source": "node-ui", "target": "node-player", "label": "Autoplay" },
-          { "id": "e-player-cdn", "source": "node-player", "target": "node-cdn", "label": "Max bitrate" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "A highly anticipated movie premiered 2 hours ago, but viewers only see 480p on their TVs. The transcode queue depth is at 150,000 jobs, primarily filled by standard user uploads. Transcoder CPU utilization is pegged at 100%.",
+        "interviewerSetup": "The transcode queue is a single FIFO structure. A surge of generic user uploads has filled the queue, causing the newly uploaded premium launch title to get stuck waiting for hours. The transcoder pool is processing effectively but in the wrong order."
       },
       "incident": {
-        "nodeIds": ["node-player", "node-cdn"],
-        "edgeIds": ["e-player-cdn"],
-        "headline": "Aggressive default bitrate selection inflates CDN egress without quality benefit on small screens"
+        "nodeIds": [
+          "n-transcode-queue",
+          "n-transcoder"
+        ],
+        "edgeIds": [
+          "e-q-trans"
+        ],
+        "headline": "Premium content stuck in SD while transcoder pool churns through backlog"
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_streaming_cost",
-          "stage": "incident",
-          "dimension": "tradeoffs",
-          "weight": 3,
-          "required": true,
-          "goal": "Control cost with device-aware defaults, capped ladders, and efficient codecs while preserving QoE targets.",
-          "opener": "CDN costs spiked after we defaulted everyone to 4K on mobile. How do you balance quality and egress spend?",
-          "evidence": {
-            "strong": "Start on middle rung, cap cellular bitrate, AV1/HEVC where supported, per-title encoding optimization, data saver setting, monitor cost per stream hour.",
-            "adequate": "ABR without caps relies on algorithm alone.",
-            "weak": "Always serve highest rung."
-          },
-          "misconceptions": [{ "id": "cost.quality", "pattern": "Assumes highest bitrate always means better UX on mobile.", "challenge": "Can users see 4K on a 6-inch screen?" }],
-          "probes": ["What default rung on cellular?", "How does codec choice affect bill?"],
-          "hints": ["Device class should cap ladder.", "Per-title encoding saves bits."],
-          "referenceFix": "Cellular-aware defaults, optimized ladders, monitor egress per cohort."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Identify the FIFO bottleneck and design a priority-based routing and processing system.",
+            "opener": "Our new blockbuster is stuck in 480p while the transcode queue is overflowing with 150k generic jobs. Looking at the queue and worker pool, what failed here and how do we resolve it?",
+            "evidence": {
+              "strong": "Identifies the single FIFO queue as the flaw. Recommends implementing multiple priority queues (e.g., premium, standard, low) and configuring the transcoder workers to pull from higher priority queues first. Mentions auto-scaling the worker pool based on queue depth.",
+              "adequate": "Suggests making a VIP queue for important movies so they skip the line, and adding more transcode servers.",
+              "weak": "Suggests deleting the user uploads from the queue or bypassing the queue entirely to send directly to workers."
+            },
+            "probes": [
+              "How do you prevent lower priority user uploads from completely starving if premium content is constantly uploaded?",
+              "How should the transcoder pool decide which queue to pull from?"
+            ],
+            "hints": [
+              "If there's only one line, the most important movie has to wait behind 150,000 cat videos.",
+              "How can we separate the traffic so premium titles skip to the front, and workers know what to process next?"
+            ],
+            "referenceFix": "Replace the single FIFO queue with priority queues. Configure a dedicated pool of workers for high-priority jobs, or have workers always drain the premium queue before touching the standard queue.",
+            "misconceptions": [
+              {
+                "id": "transcoder.scale_only",
+                "pattern": "Just auto-scale the transcoders to 1000 instances so the queue empties.",
+                "challenge": "Auto-scaling takes time and costs money. How do we ensure the premium movie is transcoded in the next 5 minutes, even while the new instances are booting up?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
+    },
+    {
+      "id": "video-streaming/origin-thundering-herd",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Cache Miss Storm Melts Origin",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.origin_shield",
+      "scenario": {
+        "symptoms": "A 10-second viral clip triggers a massive 900 Gbps egress spike from the Origin Storage. The origin error rate hits 40%. The CDN reports a 5% cache hit ratio for this video's segments.",
+        "interviewerSetup": "The player was updated to append unique, per-session tracking query parameters to every segment URL. Because the CDN cache key includes the query string by default, every user request looks like a unique file, bypassing the cache and causing a thundering herd that takes down the origin."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-player",
+          "n-cdn",
+          "n-origin-storage"
+        ],
+        "edgeIds": [
+          "e-play-cdn",
+          "e-cdn-origin"
+        ],
+        "headline": "Viral clip causes origin overload and near-zero CDN cache hit ratio"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 3,
+            "required": true,
+            "goal": "Identify the cache-busting query strings, fix the CDN cache key configuration, and implement request collapsing.",
+            "opener": "A viral clip is melting our origin storage with a 900 Gbps spike. The CDN hit ratio for it is only 5%. Look at the player, CDN, and origin. What is breaking the caching and how do we fix it safely?",
+            "evidence": {
+              "strong": "Identifies that something about the client request (like unique query parameters or tokens) is busting the CDN cache key. Fixes it by normalizing the cache key at the CDN edge (stripping tracking params). Also introduces Origin Shielding / Request Collapsing so concurrent misses for the same segment only result in one origin request.",
+              "adequate": "Realizes the URLs must be unique per user. Suggests removing the tracking params so the CDN can cache properly. Suggests making the origin bigger.",
+              "weak": "Suggests increasing the TTL on the CDN or putting a Redis cache in front of the origin."
+            },
+            "probes": [
+              "If 100,000 users request the exact same missing segment at the exact same millisecond, what happens to the origin even after we fix the cache key?",
+              "How do we pass tracking data from the player without altering the segment URL?"
+            ],
+            "hints": [
+              "If every user is asking the CDN for the exact same video file, why does the CDN think they are asking for different files?",
+              "Look at how the player requests files. If a URL has '?session_id=123', how does a default CDN cache handle that?"
+            ],
+            "referenceFix": "Configure the CDN to ignore dynamic query parameters when generating the cache key. Enable request collapsing (origin shielding) at the CDN so concurrent requests for a missing segment wait on a single origin fetch.",
+            "misconceptions": [
+              {
+                "id": "origin.scale_up",
+                "pattern": "Scale up the Origin Storage to handle 900 Gbps.",
+                "challenge": "Origin egress is incredibly expensive and slow compared to edge delivery. How do we stop the traffic from reaching the origin in the first place?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "video-streaming/abr-oscillation-live",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Quality Ping-Pong on Live Sports",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.abr",
+      "scenario": {
+        "symptoms": "During a live sporting event, viewers on stable 50 Mbps connections are complaining that video quality rapidly ping-pongs between 1080p and 360p every 10 seconds, causing noticeable stutter. Playback service metrics show no errors.",
+        "interviewerSetup": "The player's Adaptive Bitrate (ABR) algorithm relies purely on instantaneous throughput measurement. When it requests a high-bitrate segment, the CDN bursts the delivery, then throttles. The player sees the throttle, assumes network drop, switches down to 360p, sees high speed again, and switches back up. This oscillation ruins the experience."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-player",
+          "n-cdn",
+          "n-manifest-cache"
+        ],
+        "edgeIds": [
+          "e-play-cdn"
+        ],
+        "headline": "Video quality rapidly oscillates between 1080p and 360p on stable connections"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 3,
+            "required": true,
+            "goal": "Identify ABR oscillation caused by throughput-only estimation and switch to a buffer-based algorithm with damping.",
+            "opener": "Viewers on fast, stable connections are seeing quality flip between 1080p and 360p every 10 seconds during the live match. Look at the player, CDN, and manifest cache—what's causing this oscillation and how do we stabilize it?",
+            "evidence": {
+              "strong": "Identifies that a purely throughput-based ABR algorithm is misinterpreting CDN burst/throttle behavior or micro-fluctuations as network instability. Proposes switching to a buffer-based ABR (like BOLA) which uses internal video buffer occupancy to make bitrate decisions, alongside oscillation damping rules.",
+              "adequate": "Realizes the player is switching resolutions too eagerly based on slight speed changes. Suggests adding a delay or smoothing out the speed calculation before dropping quality.",
+              "weak": "Suggests serving only one resolution for live events, or blames the CDN for being too slow."
+            },
+            "probes": [
+              "Why would an algorithm based solely on 'download time of the last segment' fail when CDNs use token-bucket throttling?",
+              "If we stop looking at network speed entirely, what other internal metric can the player use to safely pick a bitrate?"
+            ],
+            "hints": [
+              "Think about how the player decides to switch qualities. It measures the download speed of the last chunk.",
+              "If a chunk downloads very fast, it switches up. If the next chunk downloads slowly (because of CDN throttling or chunk size), it panics and switches down."
+            ],
+            "referenceFix": "Implement a buffer-based ABR algorithm that selects bitrates based on target buffer occupancy rather than pure instantaneous throughput. Add a damping factor to prevent switching resolutions more than once per minute unless a stall is imminent.",
+            "misconceptions": [
+              {
+                "id": "cdn.faster",
+                "pattern": "Pay for a faster CDN tier so the network is always maxed out.",
+                "challenge": "If the user only has a 50 Mbps connection, and video only needs 10 Mbps, the connection will always have idle time. How does the player algorithm handle bursts of data followed by idle time?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
     }
   ]
 }

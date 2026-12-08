@@ -1,0 +1,484 @@
+{
+  "schemaVersion": 2,
+  "promptId": "webhook-service",
+  "inputsFingerprint": "7a69a785736e305127031229787cc4683fbc76c4ef5ca3a747126e68c92a5a60",
+  "design": {
+    "summary": "Partners send webhook events to the Load Balancer, which routes them to the Webhook Receiver. The receiver validates the payload signature using keys from the Secret Manager, durably enqueues the event into the Event Queue, and immediately returns a 200 OK. Asynchronously, the Event Processor consumes events, checks the Idempotency Store to prevent duplicate processing, updates the Main Database, and routes failed events to a Dead Letter Queue.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "partner",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "partner",
+            "label": "Partner Webhooks"
+          }
+        },
+        {
+          "id": "lb",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "load-balancer",
+            "label": "Load Balancer"
+          }
+        },
+        {
+          "id": "receiver",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "service",
+            "label": "Webhook Receiver"
+          }
+        },
+        {
+          "id": "secrets",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "secrets",
+            "label": "Secret Manager"
+          }
+        },
+        {
+          "id": "queue",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "queue",
+            "label": "Event Queue"
+          }
+        },
+        {
+          "id": "processor",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "worker",
+            "label": "Event Processor"
+          }
+        },
+        {
+          "id": "idemp-store",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 40
+          },
+          "data": {
+            "kind": "kv-store",
+            "label": "Idempotency Store"
+          }
+        },
+        {
+          "id": "db",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "database",
+            "label": "Main Database"
+          }
+        },
+        {
+          "id": "dlq",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 300
+          },
+          "data": {
+            "kind": "dlq",
+            "label": "Dead Letter Queue"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "partner",
+          "target": "lb",
+          "label": "Webhooks"
+        },
+        {
+          "id": "e2",
+          "source": "lb",
+          "target": "receiver",
+          "label": "Forward"
+        },
+        {
+          "id": "e3",
+          "source": "receiver",
+          "target": "secrets",
+          "label": "Keys"
+        },
+        {
+          "id": "e4",
+          "source": "receiver",
+          "target": "queue",
+          "label": "Enqueue"
+        },
+        {
+          "id": "e5",
+          "source": "queue",
+          "target": "processor",
+          "label": "Consume",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e6",
+          "source": "processor",
+          "target": "idemp-store",
+          "label": "Check/Set"
+        },
+        {
+          "id": "e7",
+          "source": "processor",
+          "target": "db",
+          "label": "Write"
+        },
+        {
+          "id": "e8",
+          "source": "processor",
+          "target": "dlq",
+          "label": "Failures"
+        }
+      ]
+    }
+  },
+  "nuggets": [
+    {
+      "id": "webhook-service/secret-manager-bottleneck",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Secret Manager Throttling",
+      "minutes": 2,
+      "scenario": {
+        "symptoms": "During a traffic spike to 500 webhooks/sec, the Webhook Receiver's latency jumps from 50ms to over 3 seconds. The Secret Manager API metrics show aggressive rate-limiting, and partners report 20% timeout failures.",
+        "interviewerSetup": "The receiver fetches the signature verification secret from the Secret Manager synchronously on every single request. During a spike, it hits the rate limit of the Secret Manager."
+      },
+      "incident": {
+        "nodeIds": [
+          "receiver",
+          "secrets"
+        ],
+        "edgeIds": [
+          "e3"
+        ],
+        "headline": "Receiver latency spikes due to Secret Manager rate limits"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 1,
+            "required": true,
+            "goal": "Reduce calls to the Secret Manager by caching the secret locally.",
+            "opener": "The Webhook Receiver is timing out because calls to the Secret Manager are being throttled. What's causing this bottleneck, and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that the secret is being fetched on every request. Proposes an in-memory cache with a reasonable TTL (e.g., 5-15 minutes) or fetching the secret on startup and refreshing it periodically in the background.",
+              "adequate": "Suggests caching the secret locally but doesn't mention TTLs or cache invalidation.",
+              "weak": "Suggests increasing the rate limit on the Secret Manager or adding more receiver instances."
+            },
+            "probes": [
+              "How do we handle key rotation if we cache the secret locally?"
+            ],
+            "hints": [
+              "Are webhook verification keys changing on every request?",
+              "If the key rarely changes, do we need to make a network call to the Secret Manager every time?"
+            ],
+            "referenceFix": "Cache the verification secret in the receiver's local memory with a TTL (e.g., 5 minutes) to avoid redundant network calls, allowing the receiver to validate signatures instantly.",
+            "misconceptions": [
+              {
+                "id": "scale.secrets",
+                "pattern": "Just increase the rate limits or provision a larger Secret Manager.",
+                "challenge": "If traffic scales 100x, we'll hit the limits again and pay a lot more. How can we avoid making the network call entirely?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "webhook-service/poison-pill-blocking",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Blocked Event Queue",
+      "minutes": 3,
+      "scenario": {
+        "symptoms": "A partner sends a malformed payload. The Webhook Receiver accepts it and enqueues it, but the Event Processor's lag starts growing rapidly. Processor logs show a continuous loop of deserialization errors for the exact same message ID.",
+        "interviewerSetup": "The processor attempts to process a bad message, fails, and the message goes back to the queue. Because there is no retry limit or DLQ configured, it creates a poison pill that blocks the queue."
+      },
+      "incident": {
+        "nodeIds": [
+          "queue",
+          "processor"
+        ],
+        "edgeIds": [
+          "e5"
+        ],
+        "headline": "Event processing halted by a malformed payload loop"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Prevent bad messages from blocking the queue by using limits and a DLQ.",
+            "opener": "Our processor lag is skyrocketing, and the logs show it's failing on the same message over and over. What went wrong here, and how can we keep the queue moving?",
+            "evidence": {
+              "strong": "Identifies the poison pill issue. Recommends configuring a maximum delivery attempt limit (e.g., 3 retries) and routing messages that exceed this limit to the Dead Letter Queue (DLQ).",
+              "adequate": "Suggests sending bad messages to the DLQ but forgets to mention configuring a retry threshold.",
+              "weak": "Suggests skipping validation, catching the error and ignoring it, or manually deleting the message from the queue."
+            },
+            "probes": [
+              "What should we do with the messages once they end up in the DLQ?"
+            ],
+            "hints": [
+              "What happens to a message in the queue if the processor crashes or throws an error?",
+              "How can we stop retrying a failing message forever without losing it completely?"
+            ],
+            "referenceFix": "Configure a maximum retry limit on the Event Queue consumer. If a message fails beyond the threshold, automatically route it to the Dead Letter Queue for manual inspection.",
+            "misconceptions": [
+              {
+                "id": "error.ignore",
+                "pattern": "Catch the deserialization exception and return success so the queue deletes it.",
+                "challenge": "If we return success and delete it, how do we investigate the malformed payload later?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "webhook-service/false-positive-delivery",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Dropped Events on Crash",
+      "minutes": 4,
+      "scenario": {
+        "symptoms": "During a rolling restart of the Webhook Receiver, a partner dashboard reports 1,000 successful webhook deliveries, but only 950 made it to the Event Queue. 50 events are completely missing from our system.",
+        "interviewerSetup": "The receiver accepts the HTTP request, immediately returns 200 OK, and then asynchronously attempts to push the event to the queue. When the instance shuts down, in-memory events are lost."
+      },
+      "incident": {
+        "nodeIds": [
+          "receiver",
+          "queue"
+        ],
+        "edgeIds": [
+          "e4"
+        ],
+        "headline": "Webhooks lost during receiver restarts despite returning 200 OK"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Ensure events are durably stored before acknowledging success to the partner.",
+            "opener": "We're losing events during restarts, but the partner thinks they were delivered successfully. Looking at the receiver and the queue, what's causing this data loss and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that the receiver is acknowledging the webhook before durable storage. Proposes making the enqueue operation synchronous on the critical path, only returning 200 OK after receiving an ACK from the Event Queue. Acknowledges the trade-off of slightly higher latency.",
+              "adequate": "Suggests waiting for the queue to save the message before returning 200, but doesn't discuss the latency trade-off.",
+              "weak": "Suggests graceful shutdowns or adding more memory to the receiver."
+            },
+            "probes": [
+              "How does making the enqueue synchronous affect our receiver's throughput and latency?"
+            ],
+            "hints": [
+              "When exactly is the Webhook Receiver sending the 200 OK response back to the partner?",
+              "If the receiver crashes after sending the 200 OK but before talking to the queue, what happens to the event?"
+            ],
+            "referenceFix": "Make the enqueue operation synchronous. The receiver must wait for the Event Queue to durably persist the message and return an ACK before sending the 200 OK response to the partner.",
+            "misconceptions": [
+              {
+                "id": "graceful.shutdown",
+                "pattern": "Implement graceful shutdown so the receiver finishes flushing its buffer before exiting.",
+                "challenge": "Graceful shutdown helps during deployments, but what happens if the instance crashes unexpectedly or loses power?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "webhook-service/concurrent-duplicate-processing",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Idempotency Race Condition",
+      "minutes": 4,
+      "scenario": {
+        "symptoms": "Financial reports show duplicate credits applied to user accounts. Processor logs reveal that for a few specific webhooks, the processing logic ran twice at the exact same millisecond.",
+        "interviewerSetup": "The processor checks the Idempotency Store (GET), processes the event, and then updates the store (SET). Concurrent deliveries of the same webhook pass the check simultaneously."
+      },
+      "incident": {
+        "nodeIds": [
+          "processor",
+          "idemp-store",
+          "db"
+        ],
+        "edgeIds": [
+          "e6",
+          "e7"
+        ],
+        "headline": "Duplicate processing due to race conditions in idempotency checks"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Implement atomic idempotency checks to handle concurrent duplicate webhooks.",
+            "opener": "We're processing some webhooks twice at the exact same time, applying duplicate credits. Why is our idempotency store failing to catch these, and how do we make it concurrent-safe?",
+            "evidence": {
+              "strong": "Identifies the check-then-act race condition. Proposes using an atomic operation like SETNX (Set if Not Exists) in Redis, or a unique constraint in the database, to lock or record the event ID before applying the business logic.",
+              "adequate": "Recognizes the race condition and suggests using database locks or unique constraints.",
+              "weak": "Suggests checking the database again right before writing, or adding a small sleep."
+            },
+            "probes": [
+              "If the processor crashes after acquiring the idempotency lock but before updating the database, how does the system recover?"
+            ],
+            "hints": [
+              "What happens if two threads read from the Idempotency Store at the exact same millisecond?",
+              "How can we check if an event exists and claim it in a single atomic operation?"
+            ],
+            "referenceFix": "Use an atomic SETNX (Set if Not Exists) command in the Idempotency Store with a TTL. The processor must acquire this lock before executing any business logic. Alternatively, use a unique constraint on the event ID in the Main Database.",
+            "misconceptions": [
+              {
+                "id": "check.twice",
+                "pattern": "Check the idempotency store again right before updating the database.",
+                "challenge": "Even with a second check, two threads could still execute the second check at the same time. How do we make the check and the reservation a single step?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "webhook-service/out-of-order-delivery",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Out-of-Order Webhooks",
+      "minutes": 5,
+      "scenario": {
+        "symptoms": "A `subscription.updated` event fails because the corresponding subscription record isn't in the database yet. It goes to the DLQ. Minutes later, the `subscription.created` event arrives and succeeds, but the system is left with stale subscription data.",
+        "interviewerSetup": "Partners guarantee at-least-once delivery but not strict ordering. Network jitter causes the update event to arrive before the creation event. The system assumes strict temporal ordering."
+      },
+      "incident": {
+        "nodeIds": [
+          "processor",
+          "db",
+          "dlq"
+        ],
+        "edgeIds": [
+          "e7",
+          "e8"
+        ],
+        "headline": "Data corruption from out-of-order webhook delivery"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "requirements",
+            "weight": 3,
+            "required": true,
+            "goal": "Make processing order-independent so out-of-order events don't corrupt state.",
+            "opener": "We're failing to process updates because they sometimes arrive before the creation events, leaving our database in a stale state. What broke, and how do we design our processor to handle out-of-order webhooks safely?",
+            "evidence": {
+              "strong": "Identifies that network latency or partner retries can reorder events. Proposes making processing order-independent by using upserts, comparing event timestamps to ignore older updates, or saving unprocessed future events in a staging table until their prerequisites are met.",
+              "adequate": "Recognizes the ordering issue and suggests using upserts instead of strict inserts and updates, but misses handling timestamps to prevent overwriting new data with old.",
+              "weak": "Suggests relying on the Event Queue to sort the messages, or asking the partner to guarantee order."
+            },
+            "probes": [
+              "If we use an upsert for the update event, what happens when the creation event finally arrives? How do we avoid overwriting the new updated state?"
+            ],
+            "hints": [
+              "Can we guarantee the partner will always deliver the creation event before the update event?",
+              "If we receive an update for a record that doesn't exist, should we fail it, or can we store it temporarily?"
+            ],
+            "referenceFix": "Implement order-independent processing. Use upserts with a `last_updated_at` timestamp. If an update arrives first, create a skeleton record with the new data. When the creation event arrives later, only apply fields that are older than the skeleton record's timestamp.",
+            "misconceptions": [
+              {
+                "id": "queue.sort",
+                "pattern": "Use a FIFO queue like SQS FIFO or Kafka to guarantee ordering.",
+                "challenge": "FIFO queues maintain the order they received messages. If the partner's network sends the update before the creation reaches our load balancer, a FIFO queue won't fix it. How do we handle this at the data level?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    }
+  ]
+}

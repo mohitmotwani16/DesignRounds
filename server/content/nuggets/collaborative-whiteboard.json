@@ -1,102 +1,470 @@
 {
+  "schemaVersion": 2,
   "promptId": "collaborative-whiteboard",
   "packVersion": "pack-ce0512a3",
   "inputsFingerprint": "bc45fd0cfa7f213c0d0cc9cb34d132816eea2acd6d2137321b6385391adf51cd",
+  "design": {
+    "summary": "This whiteboard architecture supports real-time collaboration with offline resilience. Clients connect via WebSockets to sync state, while a local IndexedDB caches offline work. A Sync Engine manages CRDT operations, appending them to a persistent Op Log, while a background worker periodically compacts the log into full board snapshots.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "user-browser",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "client",
+            "label": "Web & Desktop Client"
+          }
+        },
+        {
+          "id": "local-idb",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "local-cache",
+            "label": "IndexedDB Buffer"
+          }
+        },
+        {
+          "id": "lb",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "load-balancer",
+            "label": "Load Balancer"
+          }
+        },
+        {
+          "id": "ws-servers",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "websocket",
+            "label": "WebSocket Fleet"
+          }
+        },
+        {
+          "id": "sync-engine",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "service",
+            "label": "Sync Engine"
+          }
+        },
+        {
+          "id": "presence-redis",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "distributed-cache",
+            "label": "Presence Cache"
+          }
+        },
+        {
+          "id": "pubsub",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "topic",
+            "label": "Ops Event Bus"
+          }
+        },
+        {
+          "id": "snapshot-worker",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "worker",
+            "label": "Snapshot Worker"
+          }
+        },
+        {
+          "id": "op-log-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 40
+          },
+          "data": {
+            "kind": "document-db",
+            "label": "Op Log DB"
+          }
+        },
+        {
+          "id": "snapshot-store",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "storage",
+            "label": "Snapshot Store"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "user-browser",
+          "target": "lb",
+          "label": "WSS traffic"
+        },
+        {
+          "id": "e2",
+          "source": "user-browser",
+          "target": "local-idb",
+          "label": "buffer offline ops"
+        },
+        {
+          "id": "e3",
+          "source": "lb",
+          "target": "ws-servers",
+          "label": "route connections"
+        },
+        {
+          "id": "e4",
+          "source": "ws-servers",
+          "target": "sync-engine",
+          "label": "forward ops"
+        },
+        {
+          "id": "e5",
+          "source": "sync-engine",
+          "target": "presence-redis",
+          "label": "update cursors"
+        },
+        {
+          "id": "e6",
+          "source": "sync-engine",
+          "target": "pubsub",
+          "label": "broadcast ops",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e7",
+          "source": "pubsub",
+          "target": "sync-engine",
+          "label": "remote ops",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e8",
+          "source": "sync-engine",
+          "target": "op-log-db",
+          "label": "append log"
+        },
+        {
+          "id": "e9",
+          "source": "snapshot-worker",
+          "target": "op-log-db",
+          "label": "read history"
+        },
+        {
+          "id": "e10",
+          "source": "snapshot-worker",
+          "target": "snapshot-store",
+          "label": "write compacted state"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "collaborative-whiteboard/criss-cross-strokes-lost",
-      "title": "Crossing strokes disappear for remote users",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.conflict",
+      "id": "collaborative-whiteboard/ghost-cursors",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Ghost cursors linger after users leave",
+      "minutes": 2,
+      "parentAgendaItemId": "deep.presence",
       "scenario": {
-        "symptoms": "Design review boards lose ink when two people draw overlapping lines. Remote clients see gaps while the local author still sees their stroke.",
-        "interviewerSetup": "CRDT layer uses last-writer-wins on bounding boxes instead of stroke-level merge; ordering depends on wall clock."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-a",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 100
-            },
-            "data": {
-              "kind": "tablet",
-              "label": "Tablet A"
-            }
-          },
-          {
-            "id": "n-b",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 220
-            },
-            "data": {
-              "kind": "desktop",
-              "label": "Desktop B"
-            }
-          },
-          {
-            "id": "n-realtime",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 160
-            },
-            "data": {
-              "kind": "websocket",
-              "label": "Realtime hub"
-            }
-          },
-          {
-            "id": "n-crdt",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 160
-            },
-            "data": {
-              "kind": "service",
-              "label": "Stroke CRDT"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-a",
-            "target": "n-realtime",
-            "label": "Stroke ops"
-          },
-          {
-            "id": "e2",
-            "source": "n-b",
-            "target": "n-realtime",
-            "label": "Stroke ops"
-          },
-          {
-            "id": "e3",
-            "source": "n-realtime",
-            "target": "n-crdt",
-            "label": "LWW merge"
-          }
-        ]
+        "symptoms": "Workshops show 30+ cursors though only 8 people are connected. Presence badges confuse facilitators about who is active.",
+        "interviewerSetup": "Redis is storing cursors persistently without expiry. Dropped websocket connections don't explicitly clear the keys, so they accumulate."
       },
       "incident": {
         "nodeIds": [
-          "n-crdt"
+          "presence-redis"
+        ],
+        "edgeIds": [],
+        "headline": "Abandoned cursor coordinates piling up in presence cache"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Ensure ephemeral presence data cleans itself up reliably.",
+            "opener": "Users are reporting boards littered with dozens of idle cursors from people who already left. Looking at the highlighted presence cache, what's failing and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that presence data lacks an expiration. Fixes by setting a short TTL (e.g., 30s) on Redis keys, relying on client heartbeats to keep them alive. Adds an explicit WebSocket close hook to delete the key immediately on graceful disconnect.",
+              "adequate": "Proposes clearing the cache when a user disconnects, but relies entirely on the websocket 'onclose' event without a safety TTL.",
+              "weak": "Suggests restarting Redis or manually deleting cursors via an admin panel."
+            },
+            "probes": [
+              "How do we handle dirty disconnects where the server never receives a close frame?"
+            ],
+            "hints": [
+              "What happens to a user's cursor record in the cache if their laptop battery dies suddenly?",
+              "If the disconnect event isn't reliable, what built-in cache feature can automatically clean up stale records?"
+            ],
+            "referenceFix": "Set a short 30-second TTL on the presence keys in Redis and refresh it on every client heartbeat.",
+            "misconceptions": [
+              {
+                "id": "presence.manual_delete_only",
+                "pattern": "Rely entirely on the websocket 'onclose' event.",
+                "challenge": "What if the websocket server crashes or the user's laptop loses power instantly and the close event never fires?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "collaborative-whiteboard/tab-crash-loss",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Hours of work lost on tab crash",
+      "minutes": 3,
+      "parentAgendaItemId": "deep.persistence",
+      "scenario": {
+        "symptoms": "Teachers report losing entire lesson boards when Chrome crashes unexpectedly. Autosaves to the server happen every 5 minutes, but recovery fails.",
+        "interviewerSetup": "The application stores drawn strokes only in JS memory until the periodic server sync. If the tab dies, un-synced ops are lost."
+      },
+      "incident": {
+        "nodeIds": [
+          "local-idb"
+        ],
+        "edgeIds": [],
+        "headline": "Client state loss due to missing local write-ahead log"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 1,
+            "required": true,
+            "goal": "Prevent data loss between server syncs by buffering local operations.",
+            "opener": "Teachers are losing entire lesson boards when Chrome crashes unexpectedly. Autosaves to the server happen every 5 minutes, but local recovery fails. Looking at the highlighted local DB, what's missing and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies the lack of a local write-ahead log. Fixes by synchronously appending all drawing operations to IndexedDB before sending them to the WebSocket. On app load, the client replays un-ACKed ops from IndexedDB.",
+              "adequate": "Suggests saving the board to IndexedDB but doesn't specify an operation log, potentially suggesting expensive full-state saves.",
+              "weak": "Suggests increasing the server autosave frequency to every 1 second, ignoring network overhead and still risking data loss."
+            },
+            "probes": [
+              "How do we know which local operations have already been safely saved to the server?"
+            ],
+            "hints": [
+              "Right now, drawing paths exist only in RAM until the network accepts them. Where could we store them immediately?",
+              "Instead of saving the whole board, what small pieces of data could we append to local storage as the user draws?"
+            ],
+            "referenceFix": "Implement a write-through buffer: save operations to IndexedDB locally before attempting to sync them over the network, and clear them once ACKed.",
+            "misconceptions": [
+              {
+                "id": "idb.full_snapshot",
+                "pattern": "Save the entire board state to IndexedDB on every keystroke.",
+                "challenge": "Serializing and writing a 50MB board state to IndexedDB every 16ms will freeze the main browser thread. Is there a lighter approach?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "collaborative-whiteboard/mass-update-disconnects",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Board disconnects on mass selections",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.mass_updates",
+      "scenario": {
+        "symptoms": "When a facilitator selects 5,000 sticky notes and drags them across the canvas, every user on the board briefly disconnects and reconnects.",
+        "interviewerSetup": "Moving 5k items sends 5k individual WS messages. The WS server CPU spikes, the event bus gets flooded, and ping/pong heartbeats time out."
+      },
+      "incident": {
+        "nodeIds": [
+          "user-browser",
+          "ws-servers"
         ],
         "edgeIds": [
-          "e3"
+          "e1"
         ],
-        "headline": "Last-writer-wins drops concurrent stroke segments"
+        "headline": "Message amplification flooding the WebSocket layer"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 2,
+            "required": true,
+            "goal": "Prevent massive operation bursts from flooding the network while keeping the UI responsive.",
+            "opener": "When a user selects and moves 5,000 sticky notes at once, everyone on the board briefly disconnects. Looking at the client and WebSocket servers, what's causing this network drop, and how can we prevent it?",
+            "evidence": {
+              "strong": "Identifies an operation flooding issue. Recommends grouping the 5,000 updates into a single 'batch' or 'group transform' payload. Discusses the trade-off of introducing slight client-side batching latency (e.g., 50ms) to guarantee network stability.",
+              "adequate": "Suggests debouncing the network updates so it only sends the final position of the shapes, but misses the need to batch the payload itself.",
+              "weak": "Suggests upgrading the WebSocket servers to have more CPU."
+            },
+            "probes": [
+              "How does a batching approach affect the real-time 'feel' for other users watching the shapes move?",
+              "What happens if the grouped payload exceeds the maximum WebSocket frame size?"
+            ],
+            "hints": [
+              "If a user moves 5,000 shapes by 10 pixels, how many messages is the client sending over the socket?",
+              "How could we represent 'move these 5,000 shapes' as a single network message?"
+            ],
+            "referenceFix": "Batch mass updates into a single 'grouped transform' operation payload on the client to prevent overwhelming the websocket and pub/sub.",
+            "misconceptions": [
+              {
+                "id": "ws.increase_limits",
+                "pattern": "Increase WebSocket frame size and rate limits.",
+                "challenge": "If we just allow more throughput, what happens to mobile clients on 3G trying to download 5,000 shape updates a second?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "collaborative-whiteboard/sleep-reconnect-blank",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Blank board after laptop sleep",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.reconnection",
+      "scenario": {
+        "symptoms": "Users returning from an hour of laptop sleep see a blank canvas instead of the board. Console logs show a 404 error when requesting missing operations.",
+        "interviewerSetup": "Op logs are regularly compacted into snapshots and old ops deleted. Sleeping clients wake up requesting an old sequence ID that no longer exists in the DB, resulting in an unhandled error."
+      },
+      "incident": {
+        "nodeIds": [
+          "user-browser",
+          "sync-engine",
+          "op-log-db"
+        ],
+        "edgeIds": [
+          "e4",
+          "e8"
+        ],
+        "headline": "Reconnection sequence ID falls behind garbage collection"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Recover gracefully when a client's local sequence ID is too old for the server's retained operation log.",
+            "opener": "Users returning from laptop sleep see a blank canvas, and console logs show a 404 error when fetching missing ops. Looking at the client, sync engine, and Op Log DB, why is the sync failing, and how do we handle this gracefully?",
+            "evidence": {
+              "strong": "Identifies that the requested operations have been compacted and garbage collected. Fixes by catching the out-of-bounds error on the client, gracefully falling back to downloading the latest full snapshot, and resetting the client's version vector. Discusses the trade-off of snapshot bandwidth vs unbounded op log storage.",
+              "adequate": "Suggests fetching the full snapshot if the op fetch fails, but doesn't explain how the version IDs get out of sync in the first place.",
+              "weak": "Suggests never deleting operations from the Op Log DB."
+            },
+            "probes": [
+              "How do we know exactly when it is safe to delete an operation from the Op Log DB?"
+            ],
+            "hints": [
+              "The background worker periodically bundles older operations into a snapshot. What happens to those operations in the DB afterwards?",
+              "If the client asks for operation #1000, but the DB only has operations #5000 and newer, what must the client do to catch up?"
+            ],
+            "referenceFix": "Implement a fallback mechanism: if the requested operation sequence is too old (garbage collected), force the client to fetch the latest full snapshot and reset its state.",
+            "misconceptions": [
+              {
+                "id": "oplog.keep_forever",
+                "pattern": "Keep the entire operation history in the Op Log DB forever.",
+                "challenge": "If a board has been heavily active for 3 years, downloading and replaying millions of operations will take minutes. How can we bound this cost?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "collaborative-whiteboard/concurrent-edits-loss",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Crossing strokes disappear on concurrent edit",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.conflict",
+      "scenario": {
+        "symptoms": "During brainstorming sessions, users complain that their drawings or sticky notes randomly disappear when someone else edits nearby at the exact same time.",
+        "interviewerSetup": "The app uses Last-Writer-Wins (LWW) based on wall-clock time at the whole-board or bounding-box level. When two users edit simultaneously, the later clock overrides the other."
+      },
+      "incident": {
+        "nodeIds": [
+          "user-browser",
+          "sync-engine"
+        ],
+        "edgeIds": [
+          "e4"
+        ],
+        "headline": "Wall-clock Last-Writer-Wins causing data loss on concurrent mutation"
       },
       "miniPack": {
         "agenda": [
@@ -106,588 +474,43 @@
             "dimension": "tradeoffs",
             "weight": 3,
             "required": true,
-            "goal": "Resolve concurrent mutations reliably without tearing the document state.",
-            "opener": "Overlapping drawing caused missing ink—the CRDT merge path is highlighted. How do you fix convergence for strokes?",
+            "goal": "Resolve concurrent edits without data loss using conflict-free data types.",
+            "opener": "During brainstorming sessions, overlapping drawings randomly disappear when someone else edits nearby at the same time. Looking at the client and sync engine, what distributed state flaw is causing this, and how do we redesign it?",
             "evidence": {
-              "strong": "Evaluates Operational Transformation (OT) against Conflict-free Replicated Data Types (CRDTs), understanding that CRDTs allow peer merging while OT relies on server sequence.",
-              "adequate": "Proposes a Last-Writer-Wins (LWW) mechanism using timestamps or server-assigned sequence numbers.",
-              "weak": "Assumes events will just arrive in order or locks the entire shape during editing."
+              "strong": "Identifies wall-clock Last-Writer-Wins (LWW) and coarse-grained locking as the root cause of the data loss. Proposes a CRDT (Conflict-free Replicated Data Type) or Operational Transformation (OT) using logical clocks (Lamport timestamps) at the granular stroke/object level. Clearly addresses the trade-off of memory overhead (keeping tombstones for deleted shapes) versus data co",
+              "adequate": "Suggests switching from wall-clock time to logical clocks and moving away from bounding-box overwrites, but struggles to explain how a CRDT merge handles the tombstones.",
+              "weak": "Suggests locking the screen region while a user is drawing."
             },
-            "misconceptions": [
-              {
-                "id": "conflict.locking",
-                "pattern": "Using pessimistic locking on shapes.",
-                "challenge": "If a user goes offline immediately after locking a shape, how do other users interact with it?"
-              }
-            ],
             "probes": [
-              "What happens if one user's clock is minutes ahead of another user's clock?",
-              "How does the server enforce a consistent ordering of events?"
+              "If a user deletes a shape offline, and another user modifies it online, how does your CRDT handle the merge when they reconnect?",
+              "How do we prevent the memory usage of CRDT tombstones from growing infinitely over time?"
             ],
             "hints": [
-              "Client timestamps are notoriously unreliable.",
-              "Look into data structures designed specifically for concurrent decentralized updates."
+              "If Client A sends a new stroke, and Client B sends a different new stroke, why might the sync engine discard one of them?",
+              "Instead of replacing the whole drawing area based on a timestamp, how could the data structure mathematically guarantee that both strokes are preserved regardless of order?"
             ],
-            "referenceFix": "Stroke-id CRDT with causal ordering, lamport clocks, retain tombstones until all peers ack, and visual merge tests for overlapping paths."
+            "referenceFix": "Replace coarse-grained LWW with an object-level CRDT (or OT) utilizing Lamport logical clocks to deterministically merge concurrent inserts and deletes.",
+            "misconceptions": [
+              {
+                "id": "conflict.lock",
+                "pattern": "Lock the shape or board region when a user starts drawing.",
+                "challenge": "What happens to a user's lock if their internet connection drops mid-stroke? Does the board remain frozen for everyone else?"
+              },
+              {
+                "id": "conflict.ntp",
+                "pattern": "Just use a highly accurate NTP time sync on all clients.",
+                "challenge": "Even with perfect atomic clocks, if two users legitimately draw in the same area at the exact same millisecond, how does the system merge the strokes instead of overwriting one?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "collaborative-whiteboard/frame-drop-thousand-strokes",
-      "title": "Board freezes when importing a dense PDF overlay",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.rendering",
-      "scenario": {
-        "symptoms": "Importing a 200-page PDF to the whiteboard drops client FPS to 2 and WebGL context crashes on mid-tier laptops.",
-        "interviewerSetup": "Renderer draws every vector stroke each frame with no tiling, level-of-detail, or GPU batching; PDF vectors converted to individual paths."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-client",
-            "type": "systemNode",
-            "position": {
-              "x": 40,
-              "y": 140
-            },
-            "data": {
-              "kind": "desktop",
-              "label": "Browser client"
-            }
-          },
-          {
-            "id": "n-canvas",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Render engine"
-            }
-          },
-          {
-            "id": "n-tile",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 80
-            },
-            "data": {
-              "kind": "cache",
-              "label": "Tile cache"
-            }
-          },
-          {
-            "id": "n-store",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 220
-            },
-            "data": {
-              "kind": "storage",
-              "label": "PDF assets"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-client",
-            "target": "n-canvas",
-            "label": "Draw all strokes"
-          },
-          {
-            "id": "e2",
-            "source": "n-canvas",
-            "target": "n-store",
-            "label": "Load vectors"
-          },
-          {
-            "id": "e3",
-            "source": "n-canvas",
-            "target": "n-tile",
-            "label": "Skip tiling"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-client",
-          "n-canvas"
-        ],
-        "edgeIds": [
-          "e1",
-          "e2"
-        ],
-        "headline": "Full-scene redraw without tiling overloads the client"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "scalability",
-            "weight": 3,
-            "required": true,
-            "goal": "Design a rendering pipeline that prevents the browser from freezing on massive boards.",
-            "opener": "PDF import killed performance—the render pipeline is highlighted. How would you keep pan/zoom smooth?",
-            "evidence": {
-              "strong": "Chooses Canvas or WebGL over DOM/SVG. Implements a spatial index (like an R-tree or quadtree) for viewport culling, and batches redraws using requestAnimationFrame.",
-              "adequate": "Mentions using Canvas API instead of DOM elements, but lacks a spatial indexing strategy for culling.",
-              "weak": "Renders each shape as a separate DOM or SVG element, which will bottleneck browser layout."
-            },
-            "misconceptions": [
-              {
-                "id": "render.dom",
-                "pattern": "Using React to render tens of thousands of SVG nodes.",
-                "challenge": "How will the browser's layout engine perform when updating the position of a massive number of separate DOM elements at 60 frames per second?"
-              }
-            ],
-            "probes": [
-              "If only a small fraction of the total shapes are visible on the screen, do we need to process the rest?",
-              "How do you quickly find which shapes intersect with the user's current viewport?"
-            ],
-            "hints": [
-              "The DOM is too slow for thousands of animated nodes. What lower-level APIs exist in the browser?",
-              "Think about data structures used in game engines to partition 2D space."
-            ],
-            "referenceFix": "Tile-based rendering with LOD, rasterize static PDF layer to textures, batch strokes in GPU buffers, and progressively load offscreen content."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "collaborative-whiteboard/ghost-cursors-after-leave",
-      "title": "Ghost cursors linger after users leave the board",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.presence",
-      "scenario": {
-        "symptoms": "Workshops show 30+ cursors though only eight people are connected. Presence badges confuse facilitators about who is active.",
-        "interviewerSetup": "Presence heartbeats expire slowly and disconnect events are missed when tabs sleep; no server-side sweep on websocket close."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-users",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "users",
-              "label": "Participants"
-            }
-          },
-          {
-            "id": "n-ws",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 140
-            },
-            "data": {
-              "kind": "websocket",
-              "label": "Board gateway"
-            }
-          },
-          {
-            "id": "n-pres",
-            "type": "systemNode",
-            "position": {
-              "x": 460,
-              "y": 140
-            },
-            "data": {
-              "kind": "session-store",
-              "label": "Presence store"
-            }
-          },
-          {
-            "id": "n-bcast",
-            "type": "systemNode",
-            "position": {
-              "x": 660,
-              "y": 140
-            },
-            "data": {
-              "kind": "t-pubsub",
-              "label": "Presence fanout"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-users",
-            "target": "n-ws",
-            "label": "Heartbeats"
-          },
-          {
-            "id": "e2",
-            "source": "n-ws",
-            "target": "n-pres",
-            "label": "Update cursor"
-          },
-          {
-            "id": "e3",
-            "source": "n-pres",
-            "target": "n-bcast",
-            "label": "Stale entries"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-pres",
-          "n-bcast"
-        ],
-        "edgeIds": [
-          "e2",
-          "e3"
-        ],
-        "headline": "Stale presence entries never expire on missed disconnect"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "architecture",
-            "weight": 3,
-            "required": true,
-            "goal": "Handle high-frequency, ephemeral data separately from durable state.",
-            "opener": "Facilitators see ghost cursors—the presence channel is highlighted. How do you keep presence accurate?",
-            "evidence": {
-              "strong": "Treats presence as ephemeral, non-persisted data. Throttles cursor updates on the client and drops stale cursor events without impacting the durable document.",
-              "adequate": "Transmits cursor events over the same WebSocket but doesn't explicitly throttle or separate them from database writes.",
-              "weak": "Writes cursor movements to the persistent database or operation log."
-            },
-            "misconceptions": [
-              {
-                "id": "presence.persist",
-                "pattern": "Saving cursor positions to the primary database.",
-                "challenge": "If dozens of users move their mice constantly, generating multiple events per second each, what happens to our database write capacity?"
-              }
-            ],
-            "probes": [
-              "Do we care about a cursor's position from several seconds ago?",
-              "How often should a client send its cursor position over the network?"
-            ],
-            "hints": [
-              "Cursor movements are high volume but low value.",
-              "If an event is lost, does it corrupt the whiteboard state?"
-            ],
-            "referenceFix": "Short TTL with websocket close hooks, server sweeper, versioned presence epoch on reconnect, and debounced broadcast diffs."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "collaborative-whiteboard/board-blank-after-resume",
-      "title": "Board appears empty after laptop sleep",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.reconnection",
-      "scenario": {
-        "symptoms": "Users returning from sleep see a blank canvas until hard refresh. Console shows websocket reconnected but snapshot fetch 404 on stale revision token.",
-        "interviewerSetup": "Client reconnect uses old revision cookie while server compacted history; fallback fetch not implemented."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-client",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "desktop",
-              "label": "Client"
-            }
-          },
-          {
-            "id": "n-ws",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 140
-            },
-            "data": {
-              "kind": "websocket",
-              "label": "Gateway"
-            }
-          },
-          {
-            "id": "n-snap",
-            "type": "systemNode",
-            "position": {
-              "x": 460,
-              "y": 140
-            },
-            "data": {
-              "kind": "storage",
-              "label": "Board snapshots"
-            }
-          },
-          {
-            "id": "n-op",
-            "type": "systemNode",
-            "position": {
-              "x": 460,
-              "y": 260
-            },
-            "data": {
-              "kind": "stream",
-              "label": "Op stream"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-client",
-            "target": "n-ws",
-            "label": "Reconnect"
-          },
-          {
-            "id": "e2",
-            "source": "n-ws",
-            "target": "n-snap",
-            "label": "Fetch stale rev"
-          },
-          {
-            "id": "e3",
-            "source": "n-ws",
-            "target": "n-op",
-            "label": "Missing catch-up"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-client",
-          "n-snap"
-        ],
-        "edgeIds": [
-          "e2"
-        ],
-        "headline": "Client cannot catch up after snapshot compaction"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Handle offline buffering and catch-up syncing seamlessly.",
-            "opener": "After sleep the board is empty—the reconnect and snapshot path is highlighted. What should happen on resume?",
-            "evidence": {
-              "strong": "Buffers local operations using IndexedDB. On reconnect, requests missing server operations via a version vector or last-known sequence, applies them, and flushes the local buffer.",
-              "adequate": "Queues operations in memory and sends them on reconnection, but struggles with interleaving server updates.",
-              "weak": "Requires the user to refresh the page, losing their offline work."
-            },
-            "misconceptions": [
-              {
-                "id": "reconnect.fullfetch",
-                "pattern": "Downloading the entire board state again on every brief disconnect.",
-                "challenge": "If a user flickers offline for a couple of seconds, do we want to download a heavy board payload again?"
-              }
-            ],
-            "probes": [
-              "How does the client know which events it missed while offline?",
-              "Where are the user's offline strokes stored so they survive an accidental page refresh?"
-            ],
-            "hints": [
-              "The client needs a way to tell the server what the last known state was.",
-              "Consider using browser storage mechanisms like IndexedDB for local persistence."
-            ],
-            "referenceFix": "Negotiate revision on reconnect, stream ops since last ack or send latest checkpoint, keep bounded op log per board, and client-side backoff with full reload fallback."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "collaborative-whiteboard/autosave-lost-on-tab-crash",
-      "title": "Hours of whiteboard work lost when browser tab crashes",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.persistence",
-      "scenario": {
-        "symptoms": "Teachers report entire lessons missing after Chrome killed a tab. Autosave metrics show last successful persist was 45 minutes before crash.",
-        "interviewerSetup": "Persistence batches to server every 30 minutes; local IndexedDB buffer disabled to reduce complexity."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-client",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "client",
-              "label": "Browser"
-            }
-          },
-          {
-            "id": "n-local",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 260
-            },
-            "data": {
-              "kind": "t-sqlite",
-              "label": "Local buffer"
-            }
-          },
-          {
-            "id": "n-api",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 140
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Save API"
-            }
-          },
-          {
-            "id": "n-store",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "storage",
-              "label": "Board archive"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-client",
-            "target": "n-api",
-            "label": "30-min batch"
-          },
-          {
-            "id": "e2",
-            "source": "n-client",
-            "target": "n-local",
-            "label": "Disabled"
-          },
-          {
-            "id": "e3",
-            "source": "n-api",
-            "target": "n-store",
-            "label": "Write"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-client",
-          "n-api"
-        ],
-        "edgeIds": [
-          "e1"
-        ],
-        "headline": "Infrequent server autosave with no local durability"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "data",
-            "weight": 3,
-            "required": true,
-            "goal": "Efficiently save the board state to survive server restarts without overwhelming the database.",
-            "opener": "A tab crash wiped the board—the persistence path is highlighted. How do you bound data loss?",
-            "evidence": {
-              "strong": "Combines an append-only operation log for recent changes with periodic board snapshots stored in object storage or a document DB.",
-              "adequate": "Saves every single shape update directly to a relational database table.",
-              "weak": "Relies entirely on the in-memory state of the WebSocket server."
-            },
-            "misconceptions": [
-              {
-                "id": "persistence.relational",
-                "pattern": "Updating a row in a SQL database for every single shape movement.",
-                "challenge": "If multiple users are dragging shapes simultaneously, can the database handle that write throughput efficiently?"
-              }
-            ],
-            "probes": [
-              "If a board has been running for a year, do we need to replay a year's worth of operations to load it?",
-              "How frequently do you save the board to durable storage?"
-            ],
-            "hints": [
-              "Loading a massive amount of past operations is slow. How can we speed up the initial load?",
-              "Think about how Redis combines log appending with periodic snapshots."
-            ],
-            "referenceFix": "Enable IndexedDB write-through, debounced server saves every few seconds, op log tail on crash recovery, and visible save status for users."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

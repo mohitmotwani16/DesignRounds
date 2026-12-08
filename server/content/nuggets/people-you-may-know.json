@@ -1,137 +1,621 @@
 {
+  "schemaVersion": 2,
   "promptId": "people-you-may-know",
+  "packVersion": "pack-87c4ceba",
+  "inputsFingerprint": "89ba6ed04d539fe265ee150bd6ff00e09bcdac176cdb1bd0200cf820d840eadb",
+  "design": {
+    "summary": "The architecture centers on a daily batch pipeline that traverses the social graph to generate hundreds of candidate suggestions per member, storing them in a low-latency KV store. At serve time, the PYMK service fetches these candidates, ranks them using an ML model, and applies strict privacy and block filters before returning the feed. A real-time stream processor captures new connections instantly to update the graph and inject fresh candidates between daily batch runs.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "client",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "mobile",
+            "label": "Mobile App"
+          }
+        },
+        {
+          "id": "gateway",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "pymk-service",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "microservice",
+            "label": "PYMK Service"
+          }
+        },
+        {
+          "id": "experiment-engine",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "experiment",
+            "label": "Experiment Engine"
+          }
+        },
+        {
+          "id": "connection-service",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "microservice",
+            "label": "Connection Service"
+          }
+        },
+        {
+          "id": "ranking-service",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "model-serving",
+            "label": "Ranking Service"
+          }
+        },
+        {
+          "id": "privacy-filter",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "microservice",
+            "label": "Privacy Filter"
+          }
+        },
+        {
+          "id": "event-stream",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "stream",
+            "label": "Connection Events"
+          }
+        },
+        {
+          "id": "candidate-store",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "kv-store",
+            "label": "Candidate Store"
+          }
+        },
+        {
+          "id": "block-store",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "kv-store",
+            "label": "Block Store"
+          }
+        },
+        {
+          "id": "realtime-updater",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "stream-processor",
+            "label": "Real-time Updater"
+          }
+        },
+        {
+          "id": "feature-store",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 40
+          },
+          "data": {
+            "kind": "feature-store",
+            "label": "Feature Store"
+          }
+        },
+        {
+          "id": "batch-pipeline",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "batch-processor",
+            "label": "Batch Pipeline"
+          }
+        },
+        {
+          "id": "graph-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 300
+          },
+          "data": {
+            "kind": "graph-db",
+            "label": "Social Graph"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "client",
+          "target": "gateway",
+          "label": "HTTP"
+        },
+        {
+          "id": "e2",
+          "source": "gateway",
+          "target": "pymk-service",
+          "label": "Get PYMK"
+        },
+        {
+          "id": "e3",
+          "source": "gateway",
+          "target": "connection-service",
+          "label": "Accept invite"
+        },
+        {
+          "id": "e4",
+          "source": "pymk-service",
+          "target": "experiment-engine",
+          "label": "Get variant"
+        },
+        {
+          "id": "e5",
+          "source": "pymk-service",
+          "target": "candidate-store",
+          "label": "Fetch candidates"
+        },
+        {
+          "id": "e6",
+          "source": "pymk-service",
+          "target": "ranking-service",
+          "label": "Rank candidates"
+        },
+        {
+          "id": "e7",
+          "source": "ranking-service",
+          "target": "feature-store",
+          "label": "Fetch features"
+        },
+        {
+          "id": "e8",
+          "source": "pymk-service",
+          "target": "privacy-filter",
+          "label": "Check blocks"
+        },
+        {
+          "id": "e9",
+          "source": "privacy-filter",
+          "target": "block-store",
+          "label": "Get deny list"
+        },
+        {
+          "id": "e10",
+          "source": "connection-service",
+          "target": "event-stream",
+          "label": "Connection event",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e11",
+          "source": "event-stream",
+          "target": "realtime-updater",
+          "label": "Consume events",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e12",
+          "source": "realtime-updater",
+          "target": "candidate-store",
+          "label": "Update candidates"
+        },
+        {
+          "id": "e13",
+          "source": "realtime-updater",
+          "target": "graph-db",
+          "label": "Update graph"
+        },
+        {
+          "id": "e14",
+          "source": "batch-pipeline",
+          "target": "graph-db",
+          "label": "Read snapshot"
+        },
+        {
+          "id": "e15",
+          "source": "batch-pipeline",
+          "target": "candidate-store",
+          "label": "Write candidates"
+        },
+        {
+          "id": "e16",
+          "source": "batch-pipeline",
+          "target": "feature-store",
+          "label": "Write features"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "people-you-may-know/stale-graph-batch",
-      "title": "PYMK shows deleted contacts",
+      "id": "people-you-may-know/batch-celebrity-stall",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Batch pipeline stalls on celebrities",
       "minutes": 3,
-      "parentAgendaItemId": "deep.batch",
+      "parentAgendaItemId": "hl.candidates",
       "scenario": {
-        "symptoms": "Users see friend suggestions for people they unfriended months ago. The daily graph feature batch finished 36 hours late and serving still reads yesterday’s precomputed lists.",
-        "interviewerSetup": "Online serving reads static batch outputs from object storage without versioning tied to graph snapshot time. Incremental friendship deletes are not applied until the next full batch."
+        "symptoms": "The daily PYMK batch job usually finishes in 6 hours, but today it has been running for 24 hours and is stuck at 80%. Memory usage on a few workers is pinned at 100% until they OOM and restart.",
+        "interviewerSetup": "The 2-hop friend-of-friend traversal explodes when it hits a celebrity node with millions of connections. The fix is to cap the maximum degree of nodes expanded."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-events", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "event-bus", "label": "Social graph events" } },
-          { "id": "n-batch", "type": "systemNode", "position": { "x": 280, "y": 120 }, "data": { "kind": "worker", "label": "Daily PYMK batch" } },
-          { "id": "n-store", "type": "systemNode", "position": { "x": 520, "y": 120 }, "data": { "kind": "object-store", "label": "Precomputed lists" } },
-          { "id": "n-api", "type": "systemNode", "position": { "x": 760, "y": 120 }, "data": { "kind": "service", "label": "PYMK API" } }
+      "incident": {
+        "nodeIds": [
+          "batch-pipeline",
+          "graph-db"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-events", "target": "n-batch", "label": "Delayed consume" },
-          { "id": "e2", "source": "n-batch", "target": "n-store", "label": "Stale snapshot" },
-          { "id": "e3", "source": "n-api", "target": "n-store", "label": "Serve old lists" }
-        ]
+        "edgeIds": [
+          "e14"
+        ],
+        "headline": "Batch pipeline stuck expanding high-degree nodes"
       },
-      "incident": { "nodeIds": ["n-batch", "n-store"], "edgeIds": ["e2", "e3"], "headline": "Serving stale batch recommendations after delayed graph pipeline" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "data", "weight": 3, "required": true,
-          "goal": "Keep PYMK lists fresh despite heavy batch computation.",
-          "opener": "Suggestions include people users unfriended—how do batch and online paths stay consistent?",
-          "evidence": {
-            "strong": "Hybrid batch + incremental updates, snapshot versioning, filter deletes on read, SLA alerts on batch lag.",
-            "adequate": "Faster batch only without online corrections.",
-            "weak": "Daily batch as sole source with no invalidation."
-          },
-          "misconceptions": [],
-          "probes": ["Which signals must be real-time vs batch?", "How do you merge incremental deletes into cached lists?"],
-          "hints": ["Apply negative filters from a realtime blocklist.", "Expose snapshot timestamp to serving."],
-          "referenceFix": "Publish batch lists with version timestamps, maintain realtime unfriend/block filter at serve time, and fall back to on-demand small graph lookups when batch lag exceeds SLA."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 1,
+            "required": true,
+            "goal": "Prevent high-degree nodes from causing a combinatorial explosion during batch candidate generation.",
+            "opener": "The daily batch pipeline is OOMing and stuck at 80%. It's trying to read the graph DB. What broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that high-degree nodes (celebrities) cause an explosion in the 2-hop traversal. Fixes it by capping the maximum degree of nodes expanded (e.g., only expanding nodes with fewer than 5,000 connections).",
+              "adequate": "Suggests adding more memory to the workers or hardcoding filters to ignore specific known celebrities.",
+              "weak": "Suggests migrating to a faster graph database or moving entirely to a real-time system."
+            },
+            "probes": [
+              "How does the time complexity of a 2-hop traversal change when we hit a node with 10 million connections?",
+              "Are people with millions of connections actually useful for finding people *I* know personally?"
+            ],
+            "hints": [
+              "Think about the difference in connection count between an average user and a celebrity.",
+              "What happens to a friends-of-friends traversal when one of those intermediate friends has 5 million connections?"
+            ],
+            "referenceFix": "Apply a degree cap in the traversal: when generating friends-of-friends, ignore intermediate nodes that have more than a configured number of connections (e.g., 5,000).",
+            "misconceptions": [
+              {
+                "id": "scale.up",
+                "pattern": "Just increase the memory on the batch workers so they don't OOM.",
+                "challenge": "If a user has 10 million followers, exploring their friends-of-friends yields 100 trillion edges. Will any amount of RAM save us?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "people-you-may-know/privacy-leak-suggestion",
-      "title": "Blocked user appears in PYMK",
+      "id": "people-you-may-know/ranking-latency-spikes",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Ranking latency spikes",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.graphfeatures",
+      "scenario": {
+        "symptoms": "P99 latency for the PYMK feed is over 2 seconds, causing frequent timeouts on the client. Distributed traces show Ranking Service spends 1.8 seconds waiting on calls to Feature Store.",
+        "interviewerSetup": "The ranking service receives 500 candidates and makes sequential or small-chunk requests to the feature store for each candidate's features. The fix is to use batch fetching (mget)."
+      },
+      "incident": {
+        "nodeIds": [
+          "ranking-service",
+          "feature-store"
+        ],
+        "edgeIds": [
+          "e7"
+        ],
+        "headline": "N+1 queries between ranking and feature store"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Reduce ranking latency by batching feature store lookups.",
+            "opener": "P99 latency is crossing 2 seconds, and traces point directly at the connection between the ranking service and the feature store. What's causing this delay and how should we fix it?",
+            "evidence": {
+              "strong": "Identifies the N+1 query problem where features are fetched individually for hundreds of candidates. Fixes it by batching requests (mget) to the feature store, and explicitly manages the trade-off involving payload size limits and partial failure handling.",
+              "adequate": "Identifies the N+1 issue and suggests batching, but misses trade-offs like request size limits or partial feature retrieval.",
+              "weak": "Suggests caching all user features in the ranking service's memory to avoid network calls entirely."
+            },
+            "probes": [
+              "How many network round trips are we making if we evaluate 500 candidates sequentially?",
+              "If we switch to a single batch request, what new failure modes do we need to handle?",
+              "What is the trade-off between sending one massive batch request versus several medium-sized chunks concurrently?"
+            ],
+            "hints": [
+              "If we need to score 500 candidates, how many separate times are we calling the feature store over the network?",
+              "Network latency adds up quickly. How can we fetch features for all 500 candidates in fewer round trips?"
+            ],
+            "referenceFix": "Implement batch fetching (mget) in the ranking service to retrieve features for all candidates in a few parallel, chunked requests, ensuring sensible timeouts and fallback strategies for partial failures.",
+            "misconceptions": [
+              {
+                "id": "cache.everything",
+                "pattern": "Cache all user features in the ranking service's memory.",
+                "challenge": "With a billion users and hundreds of floating-point features each, how much memory would the ranking service need?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "people-you-may-know/privacy-filter-fails-open",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Blocked users appear in suggestions",
       "minutes": 4,
       "parentAgendaItemId": "deep.privacy",
       "scenario": {
-        "symptoms": "A user who blocked their ex still received a ‘people you may know’ card with that person’s photo. Support escalations cite harassment concerns.",
-        "interviewerSetup": "Candidate generation uses mutual friends but does not subtract block/mute edges before ranking. Privacy filters run only in messaging, not recommendations."
+        "symptoms": "Several users escalated to support that they are seeing abusive ex-partners in their PYMK suggestions. Metrics show the Privacy Filter had a brief latency spike at the exact same time.",
+        "interviewerSetup": "The PYMK service calls the privacy filter with a short timeout. When the block store is slow, the call times out and the fallback logic fails open (returns 'not blocked') to preserve feed availability. Privacy checks must fail closed."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-gen", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "service", "label": "Candidate generator" } },
-          { "id": "n-rank", "type": "systemNode", "position": { "x": 280, "y": 120 }, "data": { "kind": "service", "label": "Ranker" } },
-          { "id": "n-block", "type": "systemNode", "position": { "x": 280, "y": 240 }, "data": { "kind": "database", "label": "Block list (unused)" } },
-          { "id": "n-ui", "type": "systemNode", "position": { "x": 520, "y": 120 }, "data": { "kind": "client", "label": "App feed" } }
+      "incident": {
+        "nodeIds": [
+          "pymk-service",
+          "privacy-filter",
+          "block-store"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-gen", "target": "n-rank", "label": "Includes blocked ids" },
-          { "id": "e2", "source": "n-rank", "target": "n-ui" },
-          { "id": "e3", "source": "n-block", "target": "n-rank", "label": "Not applied" }
-        ]
+        "edgeIds": [
+          "e8",
+          "e9"
+        ],
+        "headline": "Privacy filter fails open during latency spikes"
       },
-      "incident": { "nodeIds": ["n-gen", "n-rank"], "edgeIds": ["e3"], "headline": "Block graph edges omitted from PYMK filtering" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "requirements", "weight": 3, "required": true,
-          "goal": "Never recommend users across block or privacy boundaries.",
-          "opener": "A blocked person showed up in PYMK—where must privacy filters run?",
-          "evidence": {
-            "strong": "Filter blocked/muted/deleted accounts before rank and after batch merge, with tests and audit logs.",
-            "adequate": "Client-side hide only.",
-            "weak": "Ignore block graph in recommendations."
-          },
-          "misconceptions": [{ "id": "privacy.client", "pattern": "Hiding suggestions only in the UI.", "challenge": "Can a API client or notification still expose the blocked profile?" }],
-          "probes": ["Does block apply bidirectionally?", "How do you filter at batch scale efficiently?"],
-          "hints": ["Treat block list as hard constraint, not ranking feature.", "Join block bitmap early in candidate generation."],
-          "referenceFix": "Apply block/mute/deactivated filters in candidate generation and final rerank, store per-user deny sets in low-latency store, and add compliance tests for blocked pairs."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "tradeoffs",
+            "weight": 2,
+            "required": true,
+            "goal": "Ensure privacy and safety filters fail closed, prioritizing user safety over suggestion availability.",
+            "opener": "Users are reporting they see people they have explicitly blocked. The privacy filter had a latency spike right when this happened. What broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that the privacy check timed out and the fallback logic failed open to preserve availability. Fixes it by failing closed (dropping the candidate or failing the whole request) and discusses the trade-off between user safety and feed uptime.",
+              "adequate": "Suggests the timeout was too short and that we should block the candidate on timeout, but doesn't explicitly name the availability vs safety trade-off.",
+              "weak": "Suggests removing the timeout entirely or retrying indefinitely."
+            },
+            "probes": [
+              "Why would a latency spike cause a blocked user to slip through the filter?",
+              "If the privacy service is completely down, what should the PYMK service return to the user?",
+              "How do we balance the requirement for a fast-loading feed with the absolute requirement for user safety?"
+            ],
+            "hints": [
+              "Think about what happens in the PYMK service code when the call to the privacy filter times out.",
+              "If we catch a timeout exception, we have to decide whether to treat the candidate as blocked or not blocked. Which did the system choose?"
+            ],
+            "referenceFix": "Change the fallback logic for privacy and block checks to fail closed. If the privacy filter times out or errors, the candidate must be discarded. User safety overrides availability.",
+            "misconceptions": [
+              {
+                "id": "retry.forever",
+                "pattern": "Just increase the timeout to 5 seconds or retry until it succeeds.",
+                "challenge": "If the block store is genuinely struggling, what happens to the PYMK service's thread pool if every single request pauses for 5 seconds?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "people-you-may-know/graph-feature-skew",
-      "title": "Realtime graph features lag social actions",
-      "minutes": 3,
+      "id": "people-you-may-know/stale-candidates-persist",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Unfriended users remain in PYMK",
+      "minutes": 5,
       "parentAgendaItemId": "deep.realtime",
       "scenario": {
-        "symptoms": "New users see empty PYMK for 48 hours while veterans get instant suggestions. Realtime friend accept events queue behind a backlog, so online features miss fresh edges.",
-        "interviewerSetup": "Streaming feature updater shares Kafka consumer group with heavy batch backfill jobs that starve realtime partition consumption."
+        "symptoms": "Users complain they are seeing suggestions for people they unfriended weeks ago. The Real-time Updater successfully consumes unfriend events and updates the graph DB, but the suggestions persist in the feed.",
+        "interviewerSetup": "The real-time updater removes the edge in the graph DB but doesn't delete the precomputed candidate from the candidate store. The batch pipeline does daily upserts/merges, leaving old candidates in the KV store forever if they drop out of the top rankings."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-kafka", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "t-kafka", "label": "Graph events" } },
-          { "id": "n-rt", "type": "systemNode", "position": { "x": 280, "y": 80 }, "data": { "kind": "stream-processor", "label": "Realtime updater" } },
-          { "id": "n-backfill", "type": "systemNode", "position": { "x": 280, "y": 200 }, "data": { "kind": "worker", "label": "Backfill job" } },
-          { "id": "n-fstore", "type": "systemNode", "position": { "x": 520, "y": 120 }, "data": { "kind": "cache", "label": "Online features" } }
+      "incident": {
+        "nodeIds": [
+          "batch-pipeline",
+          "candidate-store",
+          "realtime-updater"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-kafka", "target": "n-rt", "label": "Starved lag" },
-          { "id": "e2", "source": "n-kafka", "target": "n-backfill", "label": "Competing consumers" },
-          { "id": "e3", "source": "n-rt", "target": "n-fstore", "label": "Stale edges" }
-        ]
+        "edgeIds": [
+          "e12",
+          "e15"
+        ],
+        "headline": "Stale candidates persist in KV store without invalidation"
       },
-      "incident": { "nodeIds": ["n-rt", "n-backfill"], "edgeIds": ["e1", "e2"], "headline": "Backfill competes with realtime graph feature updates" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "scalability", "weight": 3, "required": true,
-          "goal": "Update PYMK features within minutes of new social graph actions.",
-          "opener": "New friendships take days to affect PYMK—what pipeline issue causes that lag?",
-          "evidence": {
-            "strong": "Separate consumer groups/topics for backfill vs realtime, priority processing, lag alerts, and cold-start fallback heuristics.",
-            "adequate": "Scale consumers without isolating backfill.",
-            "weak": "Batch-only graph features for everyone."
-          },
-          "misconceptions": [],
-          "probes": ["How do you bootstrap features for brand-new users?", "What SLA do you target for accept-friend events?"],
-          "hints": ["Never share one consumer group between backfill and live.", "Cold-start can use profile/contact imports."],
-          "referenceFix": "Isolate realtime graph updater with dedicated partitions, throttle backfill separately, alert on consumer lag, and serve heuristic PYMK until features warm."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 3,
+            "required": true,
+            "goal": "Ensure candidates are correctly invalidated in the candidate store when graph edges are removed.",
+            "opener": "Users are seeing people they unfriended weeks ago. The real-time updater correctly updates the graph DB, but the old suggestions are still showing up. What's missing and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies two missing invalidation paths: the real-time updater doesn't tombstone candidates in the KV store upon unfriend, and the batch pipeline does a dirty upsert without deleting old keys. Fixes it by having real-time emit deletes to the store, and batch writing to a versioned key space that atomic-swaps.",
+              "adequate": "Suggests adding a generic TTL to the candidate store, or having the batch pipeline delete everything before writing.",
+              "weak": "Suggests running the batch pipeline more frequently to catch up faster."
+            },
+            "probes": [
+              "If the batch job only writes the top 200 candidates today, what happens to the 201st candidate from yesterday that is already in the KV store?",
+              "How can the real-time updater immediately remove a suggestion when an unfriend event happens?",
+              "How can the batch pipeline replace a user's entire candidate list atomically without risking an empty feed?"
+            ],
+            "hints": [
+              "The batch pipeline writes the latest top candidates every day, but it only updates the keys it knows about. What happens to the old keys?",
+              "If I unfriend someone, the real-time updater changes the graph DB, but does it push that deletion to the candidate store?"
+            ],
+            "referenceFix": "Update the real-time updater to actively delete/tombstone suggestions from the candidate store on unfriend. Change the batch pipeline to write to a new versioned key suffix (e.g., `user:123:v2`) and update an alias, allowing old stale keys to expire cleanly.",
+            "misconceptions": [
+              {
+                "id": "batch.delete_all",
+                "pattern": "Have the batch job delete all records for a user before writing the new ones.",
+                "challenge": "If a user opens the app in the exact millisecond between the delete and the write, what do they see?"
+              },
+              {
+                "id": "just.ttl",
+                "pattern": "Add a 24-hour TTL to the candidate store.",
+                "challenge": "If the batch job fails and is delayed by 6 hours, all candidates expire and the feed goes completely empty globally. Is there a safer way?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
+    },
+    {
+      "id": "people-you-may-know/ab-test-network-effects",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "A/B test overstates impact",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.eval",
+      "scenario": {
+        "symptoms": "A new ranking model showed a 15% increase in accepted connections during a 10% A/B test. However, after rolling the model out to 100% of users, the global accepted connection rate only went up 3%.",
+        "interviewerSetup": "Standard user-level A/B testing suffers from network interference in social graphs. Treatment users send more invites, cannibalizing the control group's organic growth. The fix is cluster-based randomization."
+      },
+      "incident": {
+        "nodeIds": [
+          "experiment-engine",
+          "ranking-service"
+        ],
+        "edgeIds": [
+          "e4",
+          "e6"
+        ],
+        "headline": "Network effects cannibalize control group in A/B test"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "requirements",
+            "weight": 3,
+            "required": true,
+            "goal": "Design an evaluation strategy that accounts for network effects and interference between treatment and control groups.",
+            "opener": "Our A/B test for the new ranking model promised a 15% lift, but the 100% rollout only gave us 3%. The model code is identical and performance is stable. What went wrong with the experiment and how do we measure it correctly?",
+            "evidence": {
+              "strong": "Identifies network effects and interference: treatment users interact with control users, artificially altering the control group's baseline (cannibalization or spillover). Recommends graph-cluster randomization or switchback testing to isolate variants.",
+              "adequate": "Realizes that users affect each other in a social network, but struggles to name a rigorous testing method like cluster randomization.",
+              "weak": "Suggests the model was overfit to the 10% sample, or that the ranking service couldn't handle the load at 100%."
+            },
+            "probes": [
+              "In a standard A/B test, we assume the control group's behavior is independent of the treatment group. Is that true on a social network?",
+              "If a treatment user gets better suggestions and sends more invites, who receives those invites?",
+              "How can we split users so that treatment users mostly interact with other treatment users?"
+            ],
+            "hints": [
+              "Think about what happens when a user in the treatment group receives a great suggestion and sends an invite.",
+              "If the recipient of that invite is in the control group, they just got a new connection. How does that affect the control group's baseline metric?"
+            ],
+            "referenceFix": "Switch from individual user randomization to graph-cluster randomization. Group tightly connected users into clusters, and assign entire clusters to either treatment or control to minimize spillover and accurately measure network-level lift.",
+            "misconceptions": [
+              {
+                "id": "model.overfit",
+                "pattern": "The model was overfit to the 10% of users in the treatment group.",
+                "challenge": "The model was trained offline on all users; the 10% just determined who saw the new model in production. Why would the global average drop so drastically at rollout?"
+              },
+              {
+                "id": "load.issue",
+                "pattern": "The ranking service got slower at 100% rollout, which hurt the metrics.",
+                "challenge": "Assume latency metrics remained completely flat during the 100% rollout. What fundamental property of a social network breaks standard A/B testing?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
     }
   ]
 }

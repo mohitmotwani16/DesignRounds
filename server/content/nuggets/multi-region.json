@@ -1,138 +1,551 @@
 {
+  "schemaVersion": 2,
   "promptId": "multi-region",
+  "packVersion": "pack-a0a0d292",
+  "inputsFingerprint": "135aa11e3ca0a6df0cb42b9f8977da67ec2e90c29d2d2b9250e06d8d468ac160",
+  "design": {
+    "summary": "This is an Active-Passive multi-region architecture. Region A serves all primary traffic, while Region B sits in standby. Data asynchronously replicates to Region B, and a global DNS routes traffic based on health checks.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-users",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {
+            "kind": "users",
+            "label": "End Users"
+          }
+        },
+        {
+          "id": "c-dns",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 300
+          },
+          "data": {
+            "kind": "dns",
+            "label": "Global DNS"
+          }
+        },
+        {
+          "id": "c-health",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "health-check",
+            "label": "Health Monitor"
+          }
+        },
+        {
+          "id": "c-gw-a",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "Region A Gateway"
+          }
+        },
+        {
+          "id": "c-gw-b",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 430
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "Region B Gateway"
+          }
+        },
+        {
+          "id": "c-auth-global",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "iam",
+            "label": "Global Auth Service"
+          }
+        },
+        {
+          "id": "c-app-a",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "service",
+            "label": "Region A App"
+          }
+        },
+        {
+          "id": "c-app-b",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 430
+          },
+          "data": {
+            "kind": "service",
+            "label": "Region B App"
+          }
+        },
+        {
+          "id": "c-db-a",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "database",
+            "label": "Primary DB"
+          }
+        },
+        {
+          "id": "c-db-b",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 430
+          },
+          "data": {
+            "kind": "replica",
+            "label": "Standby Replica"
+          }
+        },
+        {
+          "id": "c-backup",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "db-backup",
+            "label": "Snapshot Storage"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e-u-dns",
+          "source": "c-users",
+          "target": "c-dns",
+          "label": "Lookup"
+        },
+        {
+          "id": "e-dns-gwa",
+          "source": "c-dns",
+          "target": "c-gw-a",
+          "label": "Traffic A"
+        },
+        {
+          "id": "e-dns-gwb",
+          "source": "c-dns",
+          "target": "c-gw-b",
+          "label": "Traffic B"
+        },
+        {
+          "id": "e-h-gwa",
+          "source": "c-health",
+          "target": "c-gw-a",
+          "label": "Ping"
+        },
+        {
+          "id": "e-h-gwb",
+          "source": "c-health",
+          "target": "c-gw-b",
+          "label": "Ping"
+        },
+        {
+          "id": "e-gwa-appa",
+          "source": "c-gw-a",
+          "target": "c-app-a",
+          "label": "API Call"
+        },
+        {
+          "id": "e-gwb-appb",
+          "source": "c-gw-b",
+          "target": "c-app-b",
+          "label": "API Call"
+        },
+        {
+          "id": "e-appa-auth",
+          "source": "c-app-a",
+          "target": "c-auth-global",
+          "label": "Verify Token"
+        },
+        {
+          "id": "e-appb-auth",
+          "source": "c-app-b",
+          "target": "c-auth-global",
+          "label": "Verify Token"
+        },
+        {
+          "id": "e-appa-db",
+          "source": "c-app-a",
+          "target": "c-db-a",
+          "label": "Query"
+        },
+        {
+          "id": "e-appb-db",
+          "source": "c-app-b",
+          "target": "c-db-b",
+          "label": "Query"
+        },
+        {
+          "id": "e-db-repl",
+          "source": "c-db-a",
+          "target": "c-db-b",
+          "label": "Replicate",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-db-back",
+          "source": "c-db-a",
+          "target": "c-backup",
+          "label": "Archive",
+          "data": {
+            "style": "async"
+          }
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "multi-region/split-brain-writes",
-      "title": "Split-brain writes after network partition",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.fencing_split_brain",
+      "id": "multi-region/high-dns-ttl",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Traffic Stuck During Failover",
+      "minutes": 2,
+      "parentAgendaItemId": "hl.dns_routing",
       "scenario": {
-        "symptoms": "After a cross-region network blip, two regions both accepted write traffic for 90 seconds. Order IDs collided and inventory counts diverged by 1,200 units.",
-        "interviewerSetup": "Active-active deployment uses async replication with last-writer-wins. Failover detection relied on heartbeat timeouts without fencing tokens, so both regions believed they were primary."
+        "symptoms": "Region A went offline. The team updated Route53 to point 100% of traffic to Region B. Four hours later, 80% of customer requests are still failing with connection timeouts, trying to reach Region A's IPs.",
+        "interviewerSetup": "The DNS TTL on the primary A-record was left at its default of 24 hours. Client browsers and ISPs are caching the dead IPs and ignoring the failover record."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-us", "type": "systemNode", "position": { "x": 40, "y": 80 }, "data": { "kind": "service", "label": "Region US (primary?)" } },
-          { "id": "n-eu", "type": "systemNode", "position": { "x": 40, "y": 200 }, "data": { "kind": "service", "label": "Region EU (primary?)" } },
-          { "id": "n-db-us", "type": "systemNode", "position": { "x": 280, "y": 80 }, "data": { "kind": "database", "label": "US DB writer" } },
-          { "id": "n-db-eu", "type": "systemNode", "position": { "x": 280, "y": 200 }, "data": { "kind": "database", "label": "EU DB writer" } },
-          { "id": "n-clients", "type": "systemNode", "position": { "x": 520, "y": 140 }, "data": { "kind": "client", "label": "Global clients" } }
+      "incident": {
+        "nodeIds": [
+          "c-dns",
+          "c-users"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-us", "target": "n-db-us", "label": "Writes during partition" },
-          { "id": "e2", "source": "n-eu", "target": "n-db-eu", "label": "Writes during partition" },
-          { "id": "e3", "source": "n-clients", "target": "n-us" },
-          { "id": "e4", "source": "n-clients", "target": "n-eu" }
-        ]
+        "edgeIds": [
+          "e-u-dns",
+          "e-dns-gwa"
+        ],
+        "headline": "Failover traffic stuck in failed region."
       },
-      "incident": { "nodeIds": ["n-db-us", "n-db-eu"], "edgeIds": ["e1", "e2"], "headline": "Both regions accepted writes without fencing after partition healed" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "reliability", "weight": 3, "required": true,
-          "goal": "Prevent dual-primary writes and reconcile safely after partitions.",
-          "opener": "Inventory diverged after a short network split—how did split brain happen and how do you prevent it?",
-          "evidence": {
-            "strong": "Single writer via consensus or primary lease with fencing tokens, sticky routing during failover, and conflict repair playbook.",
-            "adequate": "Mentions primary/secondary failover but not fencing or write quarantine during ambiguity.",
-            "weak": "Active-active LWW on all rows without merge semantics."
-          },
-          "misconceptions": [{ "id": "mr.both_primary", "pattern": "Running two writable primaries for availability.", "challenge": "What happens to uniqueness constraints when both sides mint IDs?" }],
-          "probes": ["How do you fence the old primary when failover promotes EU?", "Which workloads can be active-active vs single-writer?"],
-          "hints": ["Leases need monotonic fencing tokens checked by storage.", "Ambiguous epochs should reject writes."],
-          "referenceFix": "Use a global primary with lease + fencing, route writes through a control plane that revokes old primaries, queue cross-region reads, and run deterministic merge jobs for the conflict window."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Identify DNS caching as the culprit and lower the TTL to enable rapid failover.",
+            "opener": "We updated the DNS record to point to Region B four hours ago, but most traffic is still dying at Region A's gateway. Look at the highlighted components. What broke and how do we fix it?",
+            "evidence": {
+              "strong": "Instantly points out the high DNS TTL causing ISP and client-side caching. Recommends proactively keeping the TTL low (e.g., 60 seconds) for disaster recovery DNS records.",
+              "adequate": "Recognizes that DNS is caching the old IP. Suggests changing the TTL, though might not mention doing it before an outage happens.",
+              "weak": "Suggests restarting the client's routers or load balancers, failing to pinpoint DNS TTL as the standard mechanism."
+            },
+            "probes": [
+              "If we lower the TTL to 60 seconds, does that guarantee every client cuts over in one minute?"
+            ],
+            "hints": [
+              "Why would a browser ignore our new DNS routing rule?",
+              "Look at how long standard DNS records are cached. How do we tell clients to fetch updates more frequently?"
+            ],
+            "referenceFix": "Set the DNS TTL for the entry-point records to a low value (e.g., 60 seconds) permanently so that during a failover, client caches expire quickly.",
+            "misconceptions": [
+              {
+                "id": "dns.push_update",
+                "pattern": "Assuming we can force-push DNS updates to ISPs to clear their caches.",
+                "challenge": "ISPs manage their own caches independently. How can we instruct them in advance not to cache our records for too long?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "multi-region/stale-read-failover",
-      "title": "Stale reads right after regional failover",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.failover_detection",
-      "scenario": {
-        "symptoms": "Failover to the secondary region succeeded in DNS, but users saw account balances from six hours ago for 20 minutes. Payment retries caused duplicate holds.",
-        "interviewerSetup": "Read replicas in the DR region lagged behind the former primary. Traffic was shifted as soon as the health check on the app layer passed, before replication caught up."
-      },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-dns", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "dns", "label": "Global DNS" } },
-          { "id": "n-dr-app", "type": "systemNode", "position": { "x": 260, "y": 120 }, "data": { "kind": "service", "label": "DR app region" } },
-          { "id": "n-replica", "type": "systemNode", "position": { "x": 480, "y": 120 }, "data": { "kind": "database", "label": "Async replica (lagging)" } },
-          { "id": "n-primary", "type": "systemNode", "position": { "x": 480, "y": 240 }, "data": { "kind": "database", "label": "Failed primary" } }
-        ],
-        "edges": [
-          { "id": "e1", "source": "n-dns", "target": "n-dr-app", "label": "Failover flip" },
-          { "id": "e2", "source": "n-dr-app", "target": "n-replica", "label": "Reads" },
-          { "id": "e3", "source": "n-primary", "target": "n-replica", "label": "6h replication lag" }
-        ]
-      },
-      "incident": { "nodeIds": ["n-replica", "n-dns"], "edgeIds": ["e1", "e2"], "headline": "Traffic routed to DR before replica caught up with last primary writes" },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "reliability", "weight": 3, "required": true,
-          "goal": "Fail over reads and writes only after data safety criteria are met.",
-          "opener": "Users saw stale balances immediately after failover—what signal should have blocked traffic shift?",
-          "evidence": {
-            "strong": "Checks replication lag / LSN catch-up, promotes replica only after quorum, uses read-only mode until consistent, and idempotent payment APIs.",
-            "adequate": "Mentions replication lag metric but no gating on DNS flip.",
-            "weak": "Flips DNS when app health passes regardless of data lag."
-          },
-          "misconceptions": [{ "id": "failover.app_only", "pattern": "Treating app health as sufficient for failover.", "challenge": "App can be up while database is hours stale—what do users read?" }],
-          "probes": ["What replication metric do you watch before serving writes in DR?", "How do clients retry safely during ambiguity?"],
-          "hints": ["Promotion and traffic shift are separate steps.", "Idempotency keys prevent duplicate financial side effects."],
-          "referenceFix": "Gate failover on replica lag below RPO, keep DR read-only until caught up or promoted cleanly, then shift DNS; enforce idempotent money APIs through the transition."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "multi-region/cross-region-dependency",
-      "title": "DR region still calls failed primary",
+      "id": "multi-region/shared-auth-outage",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "DR Region Fails Authentication",
       "minutes": 3,
       "parentAgendaItemId": "deep.dependencies",
       "scenario": {
-        "symptoms": "Regional failover appeared successful, but checkout still failed because the DR stack synchronously called an identity service that remained pinned to the down region.",
-        "interviewerSetup": "Hard-coded regional endpoints and a shared control plane in us-east-1 meant DR apps could not authenticate users after the primary region outage."
+        "symptoms": "The failover to Region B completed successfully. The DB is promoted and DNS routing works. However, checkout flows are failing with 100% `401 Unauthorized` errors and latencies of 30 seconds.",
+        "interviewerSetup": "The `auth-global` service is physically hosted in Region A. When Region A went down, Region B's synchronous calls to auth began timing out. It is a single point of failure."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-dr", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "service", "label": "Checkout (DR)" } },
-          { "id": "n-id-down", "type": "systemNode", "position": { "x": 300, "y": 40 }, "data": { "kind": "service", "label": "Identity (us-east-1)" } },
-          { "id": "n-id-dr", "type": "systemNode", "position": { "x": 300, "y": 200 }, "data": { "kind": "service", "label": "Identity replica (unused)" } },
-          { "id": "n-cp", "type": "systemNode", "position": { "x": 560, "y": 120 }, "data": { "kind": "service", "label": "Regional config" } }
+      "incident": {
+        "nodeIds": [
+          "c-app-b",
+          "c-auth-global"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-dr", "target": "n-id-down", "label": "Hard-coded RPC" },
-          { "id": "e2", "source": "n-cp", "target": "n-dr", "label": "Static endpoints" }
-        ]
+        "edgeIds": [
+          "e-appb-auth"
+        ],
+        "headline": "DR region fails to authenticate users."
       },
-      "incident": { "nodeIds": ["n-dr", "n-id-down"], "edgeIds": ["e1"], "headline": "DR checkout depends on identity service in the failed region" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "requirements", "weight": 3, "required": true,
-          "goal": "Make regional failover work end-to-end including dependencies.",
-          "opener": "App failover succeeded but checkout still errors—what dependency did we miss?",
-          "evidence": {
-            "strong": "Regional service discovery, dependency maps, active/passive pairs per critical service, and failover drills that test auth/payments not just edge apps.",
-            "adequate": "Lists dependencies but keeps single-region shared services without HA story.",
-            "weak": "Assumes only the main app tier needs multi-region."
-          },
-          "misconceptions": [],
-          "probes": ["Which dependencies must be multi-homed vs globally shared?", "How does config propagate local endpoints during failover?"],
-          "hints": ["Draw a dependency graph before designing failover.", "Shared control planes are a common hidden single point of failure."],
-          "referenceFix": "Run critical dependencies in each region with health-aware discovery, eliminate hard-coded region URLs, and automate config flip as part of the failover runbook."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 1,
+            "required": true,
+            "goal": "Identify the shared global dependency as a single point of failure and replicate it.",
+            "opener": "Traffic is flowing to Region B, but every single request is failing authentication. Look at the highlighted components. What failed and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that the global auth service is hard-pinned to the offline region. Fixes it by deploying an auth instance locally in Region B and using region-local discovery.",
+              "adequate": "Recognizes Region A's auth is down. Suggests moving auth to Region B during failover.",
+              "weak": "Suggests disabling authentication entirely or caching credentials infinitely."
+            },
+            "probes": [
+              "If we deploy auth in Region B, how do we keep the users' passwords in sync between regions?"
+            ],
+            "hints": [
+              "Where does the 'Global Auth Service' actually live physically?",
+              "If Region A's infrastructure goes up in smoke, what happens to the global dependencies hosted there?"
+            ],
+            "referenceFix": "Deploy the Auth Service to every active and standby region. Ensure Region B calls its local Auth service, and rely on async DB replication for IAM data.",
+            "misconceptions": [
+              {
+                "id": "auth.cache",
+                "pattern": "Caching all user tokens in Region B so it doesn't need to call auth.",
+                "challenge": "Token validation often requires checking revocation lists. What if an attacker tries to use a stolen, revoked token during an outage?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
+    },
+    {
+      "id": "multi-region/replicated-data-corruption",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Dropped Table Replicated",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.data_corruption",
+      "scenario": {
+        "symptoms": "A rogue migration script accidentally dropped the `user_profiles` table in the primary DB. An engineer immediately triggered a failover to Region B to save the site, but Region B's database is also missing the table.",
+        "interviewerSetup": "Async replication blindly replicates all commits, including destructive ones (logical corruption). Replication does not protect against human error."
+      },
+      "incident": {
+        "nodeIds": [
+          "c-db-a",
+          "c-db-b",
+          "c-backup"
+        ],
+        "edgeIds": [
+          "e-db-repl"
+        ],
+        "headline": "Dropped table replicated to standby."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Differentiate between replication and backups, and propose Point-in-Time Recovery (PITR) to fix logical corruption.",
+            "opener": "We failed over right after the migration destroyed the primary table, hoping the DR region would save us. But the table is gone in Region B too. What happened and how do we recover?",
+            "evidence": {
+              "strong": "Explains that async replication immediately propagated the DROP TABLE command. To fix, relies on PITR from snapshots or continuous archive logs, accepting the recovery time objective (RTO) hit.",
+              "adequate": "Understands the replica copied the mistake. Suggests restoring from the snapshot backup.",
+              "weak": "Thinks Region B was just unlucky, or suggests stopping replication after the fact."
+            },
+            "probes": [
+              "Restoring from a snapshot takes hours. Is there a way we could architect Region B to survive logical corruption instantly?"
+            ],
+            "hints": [
+              "What exactly does the replication link copy over from Primary to Replica?",
+              "If a developer deletes data by mistake, is that an infrastructure failure or a data failure?"
+            ],
+            "referenceFix": "Use Point-in-Time Recovery (PITR) from the backup archive to restore the database to the second before the drop. For faster RTO, maintain a 'delayed replica' that stays 12 hours behind production.",
+            "misconceptions": [
+              {
+                "id": "repl.undo",
+                "pattern": "Assuming we can just 'undo' the replication event on the replica.",
+                "challenge": "Database replication usually applies an immutable stream of write-ahead logs. How exactly do we 'undo' a committed transaction on a standard relational replica?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "multi-region/stale-reads-post-failover",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Stale Data After DR Promotion",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.replication",
+      "scenario": {
+        "symptoms": "Failover to Region B succeeded in DNS. However, for the first 15 minutes, users complained about missing recent orders and seeing old account balances. Several payment retries caused duplicate charges.",
+        "interviewerSetup": "Region B's async replica was lagging 15 minutes behind Region A when it crashed. DNS was shifted immediately before giving the replica time to apply its backlog."
+      },
+      "incident": {
+        "nodeIds": [
+          "c-gw-b",
+          "c-app-b",
+          "c-db-b"
+        ],
+        "edgeIds": [
+          "e-dns-gwb",
+          "e-appb-db"
+        ],
+        "headline": "Users see stale data after DR promotion."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "tradeoffs",
+            "weight": 2,
+            "required": true,
+            "goal": "Acknowledge replication lag in async setups and design a cutover that enforces RPO or guarantees idempotency.",
+            "opener": "Region B is taking traffic, but customers are complaining their recent transactions completely vanished. What broke and how do we fix it?",
+            "evidence": {
+              "strong": "Names async replication lag as the root cause. Trades off RPO and RTO: suggests pausing DNS cutover until lag drains, or implementing strict idempotency keys so client retries are safe even if state is lost.",
+              "adequate": "Understands the data hasn't arrived yet. Suggests using synchronous replication (though misses the massive latency cost).",
+              "weak": "Suggests caching the missing data in the API gateway."
+            },
+            "probes": [
+              "If Region A's datacenter burned down and the lag data was permanently lost, how do we prevent duplicate charges when users retry?"
+            ],
+            "hints": [
+              "Look at the replication edge. Does 'async' mean the data arrives instantaneously?",
+              "If we flip DNS to Region B while it's still processing a backlog of transactions, what will the database return for a read?"
+            ],
+            "referenceFix": "Automate failover to check replica lag against the RPO budget before promoting the DB. Ensure client APIs enforce idempotency keys to safely reject duplicate retries.",
+            "misconceptions": [
+              {
+                "id": "repl.sync",
+                "pattern": "Always use synchronous cross-region replication so data is never lost.",
+                "challenge": "If regions are 3,000 miles apart, what happens to the latency of every single `INSERT` in Region A?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "multi-region/split-brain-network-partition",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Split-Brain During Network Blip",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.fencing_split_brain",
+      "scenario": {
+        "symptoms": "A cross-region network cable was cut. Two hours later, we discover Region A and Region B have both accepted thousands of conflicting database writes for the same user accounts.",
+        "interviewerSetup": "The health checker could not reach Region A, assumed it was dead, and promoted Region B. But Region A was still online for half the world's ISPs. Without fencing, split-brain occurred."
+      },
+      "incident": {
+        "nodeIds": [
+          "c-health",
+          "c-db-a",
+          "c-db-b",
+          "c-dns"
+        ],
+        "edgeIds": [
+          "e-h-gwa",
+          "e-h-gwb"
+        ],
+        "headline": "Split-brain writes during network partition."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 3,
+            "required": true,
+            "goal": "Diagnose split-brain and design a fencing mechanism (STONITH, epoch tokens, or quorum) to isolate primary writers.",
+            "opener": "Both regions were taking writes for two hours! Our health checker just assumed Region A was dead because of a network blip. What failed here and how do we fix it?",
+            "evidence": {
+              "strong": "Diagnoses a split-brain. Proposes a global lease or fencing tokens (epoch numbers) checked by the database to reject writes from the old primary. Explains a deterministic offline merge process to resolve the 2 hours of conflicts.",
+              "adequate": "Diagnoses split-brain. Suggests stopping Region A manually. Needs nudging on how to prevent it programmatically.",
+              "weak": "Suggests having Region A and Region B just sync up their databases automatically."
+            },
+            "probes": [
+              "How do you guarantee Region A stops taking writes if the network is completely severed and the health checker can't talk to it?",
+              "Now that we have two diverged datasets, how do we reconcile the accounts?"
+            ],
+            "hints": [
+              "If you can't reach a region, does that mean clients can't reach it?",
+              "If both databases think they are the leader, how can we use a 'token' or 'epoch number' to make sure only the true leader's writes are accepted?"
+            ],
+            "referenceFix": "Implement a control plane that issues fencing tokens. Before Region B is promoted, the epoch is incremented. Region A's DB must validate the token on write, failing immediately once its lease expires.",
+            "misconceptions": [
+              {
+                "id": "split.auto_merge",
+                "pattern": "Assuming standard relational databases can automatically merge conflicting updates for the same row.",
+                "challenge": "If User 1 updated their address in Region A, and User 2 updated User 1's phone number in Region B, how does a standard SQL database resolve the conflicting row versions?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
     }
   ]
 }

@@ -1,267 +1,606 @@
 {
+  "schemaVersion": 2,
   "promptId": "service-discovery",
   "packVersion": "pack-ad2711ac",
   "inputsFingerprint": "6398bce2e83d50edecc181e027ac28a2a15c2657373a04203832e880c6ab434e",
+  "design": {
+    "summary": "This architecture enables dynamic service discovery for a growing fleet. Services like Service A use a local proxy (Sidecar A) to route traffic to Service B instances. Sidecars register with and receive endpoint updates from a distributed registry cluster (Consul), while legacy clients resolve endpoints via a DNS facade.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "n-legacy-client",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "legacy",
+            "label": "Legacy Client"
+          }
+        },
+        {
+          "id": "n-service-a",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "microservice",
+            "label": "Service A"
+          }
+        },
+        {
+          "id": "n-dns-facade",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "dns",
+            "label": "DNS Facade"
+          }
+        },
+        {
+          "id": "n-sidecar-a",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-envoy",
+            "label": "Sidecar A"
+          }
+        },
+        {
+          "id": "n-registry-leader",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-consul",
+            "label": "Registry Leader"
+          }
+        },
+        {
+          "id": "n-registry-follower-1",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-consul",
+            "label": "Registry Follower 1"
+          }
+        },
+        {
+          "id": "n-registry-follower-2",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "t-consul",
+            "label": "Registry Follower 2"
+          }
+        },
+        {
+          "id": "n-sidecar-b1",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-envoy",
+            "label": "Sidecar B1"
+          }
+        },
+        {
+          "id": "n-sidecar-b2",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-envoy",
+            "label": "Sidecar B2"
+          }
+        },
+        {
+          "id": "n-service-b1",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "microservice",
+            "label": "Service B1"
+          }
+        },
+        {
+          "id": "n-service-b2",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "microservice",
+            "label": "Service B2"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e-legacy-dns",
+          "source": "n-legacy-client",
+          "target": "n-dns-facade",
+          "label": "resolve"
+        },
+        {
+          "id": "e-dns-reg",
+          "source": "n-dns-facade",
+          "target": "n-registry-leader",
+          "label": "query"
+        },
+        {
+          "id": "e-svca-proxy",
+          "source": "n-service-a",
+          "target": "n-sidecar-a",
+          "label": "request"
+        },
+        {
+          "id": "e-proxya-reg",
+          "source": "n-sidecar-a",
+          "target": "n-registry-leader",
+          "label": "watch",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-proxya-proxyb1",
+          "source": "n-sidecar-a",
+          "target": "n-sidecar-b1",
+          "label": "traffic"
+        },
+        {
+          "id": "e-proxya-proxyb2",
+          "source": "n-sidecar-a",
+          "target": "n-sidecar-b2",
+          "label": "traffic"
+        },
+        {
+          "id": "e-proxyb1-reg",
+          "source": "n-sidecar-b1",
+          "target": "n-registry-leader",
+          "label": "heartbeat",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-proxyb2-reg",
+          "source": "n-sidecar-b2",
+          "target": "n-registry-leader",
+          "label": "heartbeat",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-proxyb1-svcb1",
+          "source": "n-sidecar-b1",
+          "target": "n-service-b1",
+          "label": "local"
+        },
+        {
+          "id": "e-proxyb2-svcb2",
+          "source": "n-sidecar-b2",
+          "target": "n-service-b2",
+          "label": "local"
+        },
+        {
+          "id": "e-reg-sync1",
+          "source": "n-registry-leader",
+          "target": "n-registry-follower-1",
+          "label": "replicate"
+        },
+        {
+          "id": "e-reg-sync2",
+          "source": "n-registry-leader",
+          "target": "n-registry-follower-2",
+          "label": "replicate"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "service-discovery/stale_client_cache_503",
-      "title": "Stale Instance List Routes Traffic to Drained Nodes",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.caching",
+      "id": "service-discovery/long-dns-ttl",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Legacy Clients Hit Dead IPs",
+      "minutes": 2,
+      "parentAgendaItemId": "deep.dns_integration",
       "scenario": {
-        "symptoms": "After a deploy, 18% of checkout requests return HTTP 503 for 4 minutes. Clients still call pod IPs removed from the registry but cached locally.",
-        "interviewerSetup": "SDK caches the full instance list for 30 seconds without push updates. Old pods were SIGTERM'd immediately while the cache TTL had not expired."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-client", "type": "systemNode", "position": { "x": 60, "y": 150 }, "data": { "kind": "client", "label": "Calling Service" } },
-          { "id": "node-sdk", "type": "systemNode", "position": { "x": 260, "y": 150 }, "data": { "kind": "service-mesh", "label": "Discovery SDK Cache" } },
-          { "id": "node-registry", "type": "systemNode", "position": { "x": 460, "y": 150 }, "data": { "kind": "registry", "label": "Service Registry" } },
-          { "id": "node-dead", "type": "systemNode", "position": { "x": 460, "y": 300 }, "data": { "kind": "microservice", "label": "Drained Pods" } }
-        ],
-        "edges": [
-          { "id": "e-client-sdk", "source": "node-client", "target": "node-sdk", "label": "Pick instance" },
-          { "id": "e-sdk-dead", "source": "node-sdk", "target": "node-dead", "label": "Stale IP list" },
-          { "id": "e-sdk-reg", "source": "node-sdk", "target": "node-registry", "label": "Poll every 30s" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "After Service B scales down, legacy clients continue to send requests to decommissioned IPs for 15 minutes, resulting in a 12% spike in 502 Bad Gateway errors.",
+        "interviewerSetup": "The DNS facade serves records with a high default TTL (e.g., 900 or 1800 seconds). Legacy clients cache these IPs and do not query for new ones when instances are terminated."
       },
       "incident": {
-        "nodeIds": ["node-sdk", "node-dead"],
-        "edgeIds": ["e-sdk-dead"],
-        "headline": "Client-side discovery cache continues routing to terminated instances after deploy"
+        "nodeIds": [
+          "n-legacy-client",
+          "n-dns-facade"
+        ],
+        "edgeIds": [
+          "e-legacy-dns"
+        ],
+        "headline": "Clients connect to terminated instances after scale-down."
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_discovery_cache",
-          "stage": "incident",
-          "dimension": "reliability",
-          "weight": 3,
-          "required": true,
-          "goal": "Keep client instance lists fresh with push/watch, jittered TTL, and health-aware routing.",
-          "opener": "Right after deploy our error rate spiked because clients kept hitting old pods. How does your service discovery cache stay correct?",
-          "evidence": {
-            "strong": "Long-lived watch/stream from registry, versioned service entries, short TTL with jitter, passive health checks on calls, subset selection to limit blast radius.",
-            "adequate": "Polling every few seconds without push or health checks.",
-            "weak": "Static config file of hostnames."
-          },
-          "misconceptions": [{ "id": "cache.registry", "pattern": "Assumes the registry is always consulted per request.", "challenge": "If you cache instances for 30s, what happens in second 5 after a pod dies?" }],
-          "probes": ["How do clients learn a pod was removed before TTL expires?", "What retry strategy avoids hammering a bad instance?"],
-          "hints": ["Watch beats poll for fast deploys.", "Combine registry events with client-side health."],
-          "referenceFix": "Registry watch pushing deltas, aggressive TTL on failures, outlier detection before retry storm."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 1,
+            "required": true,
+            "goal": "Identify DNS caching as the culprit and shorten the TTL.",
+            "opener": "We're seeing legacy clients hit decommissioned IPs for 15 minutes after scaling down, causing 502s. Looking at the legacy client and DNS facade, what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that the DNS TTL is too high, causing downstream resolvers and clients to cache stale IPs. Proposes reducing the TTL to 30-60 seconds.",
+              "adequate": "Mentions DNS caching and suggests lowering the TTL.",
+              "weak": "Suggests changing the IP addresses manually or restarting the legacy clients."
+            },
+            "probes": [
+              "What happens if we set the TTL to 0?"
+            ],
+            "hints": [
+              "Why would a client hold onto an IP address instead of asking the DNS facade again?",
+              "Check the expiration settings on the DNS records being served."
+            ],
+            "referenceFix": "Configure the DNS Facade to serve A/SRV records with a short TTL (e.g., 30-60 seconds) so legacy clients refresh their caches frequently.",
+            "misconceptions": [
+              {
+                "id": "dns.push",
+                "pattern": "Push updates to the legacy clients from the DNS server.",
+                "challenge": "DNS relies on a pull model based on expiry. How can a standard DNS server force a client to drop its cache?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "service-discovery/consul_raft_split_brain",
-      "title": "Registry Partition Serves Conflicting Instance Sets",
+      "id": "service-discovery/delayed-deregistration",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Traffic Routed to Crashed Pods",
+      "minutes": 3,
+      "parentAgendaItemId": "hl.health",
+      "scenario": {
+        "symptoms": "When Service B instances crash hard (OOMKilled), Sidecar A continues routing requests to them for 60 seconds. This causes severe latency spikes and timeouts for Service A before requests fail over.",
+        "interviewerSetup": "The registry expects heartbeats every 60 seconds. When a node dies abruptly without graceful deregistration, it remains in the registry until its TTL expires."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-sidecar-b1",
+          "n-registry-leader"
+        ],
+        "edgeIds": [
+          "e-proxyb1-reg"
+        ],
+        "headline": "Traffic routes to dead instances for a full minute."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Identify that the registry heartbeat interval and TTL are too long for rapid failure detection.",
+            "opener": "Sidecar A is sending traffic to dead Service B instances for a full 60 seconds after they crash. Looking at Sidecar B1 and the registry leader, what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Explains that abrupt crashes skip graceful shutdown, relying on the registry's TTL to expire. Proposes shortening the heartbeat interval (e.g., to 5s) and the registry TTL (e.g., to 15s).",
+              "adequate": "Suggests making the health checks or heartbeats faster.",
+              "weak": "Suggests adding more instances to Service B."
+            },
+            "probes": [
+              "Is there a cost to making the heartbeat interval very short, say 100 milliseconds?"
+            ],
+            "hints": [
+              "If a node crashes and cannot send a deregistration signal, how does the registry eventually know it's gone?",
+              "Look at the heartbeat frequency and the expiry time configured on the registry."
+            ],
+            "referenceFix": "Shorten the heartbeat interval from Sidecar B to the Registry to 5 seconds, and set the registry TTL to 15 seconds to eject dead nodes faster.",
+            "misconceptions": [
+              {
+                "id": "health.client_ping",
+                "pattern": "Have Service A ping Service B before every request.",
+                "challenge": "Pinging before every request doubles the network latency on the critical path. Is there a way the control plane can track this faster?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "service-discovery/polling-overload",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Registry Overloaded During Deploy",
       "minutes": 4,
-      "parentAgendaItemId": "deep.state_store",
-      "scenario": {
-        "symptoms": "Two AZs report different instance counts for payment-service. Some clients see 12 healthy nodes, others see 4, during a network partition between control-plane nodes.",
-        "interviewerSetup": "The discovery backend uses a 3-node Raft cluster spanning two regions. A link flap split voters; both sides accepted writes briefly before quorum healed."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-a", "type": "systemNode", "position": { "x": 80, "y": 120 }, "data": { "kind": "registry", "label": "Registry AZ-A (Leader)" } },
-          { "id": "node-b", "type": "systemNode", "position": { "x": 80, "y": 240 }, "data": { "kind": "registry", "label": "Registry AZ-B (Split)" } },
-          { "id": "node-clients", "type": "systemNode", "position": { "x": 320, "y": 180 }, "data": { "kind": "client", "label": "Clients" } },
-          { "id": "node-partition", "type": "systemNode", "position": { "x": 200, "y": 180 }, "data": { "kind": "network", "label": "Network Partition" } }
-        ],
-        "edges": [
-          { "id": "e-a-cli", "source": "node-a", "target": "node-clients", "label": "List v1 (12 nodes)" },
-          { "id": "e-b-cli", "source": "node-b", "target": "node-clients", "label": "List v2 (4 nodes)" },
-          { "id": "e-part", "source": "node-partition", "target": "node-a", "label": "Split" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
-      },
-      "incident": {
-        "nodeIds": ["node-a", "node-b"],
-        "edgeIds": ["e-part"],
-        "headline": "Split registry quorum yields divergent service membership during partition"
-      },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_registry_quorum",
-          "stage": "incident",
-          "dimension": "architecture",
-          "weight": 3,
-          "required": true,
-          "goal": "Run the registry on odd-quorum clusters within one region with clear failover, avoiding cross-region voting splits.",
-          "opener": "Clients in two AZs saw different numbers of healthy payment pods during a blip. How is registry state stored and kept consistent?",
-          "evidence": {
-            "strong": "Odd-member Raft in single region, automatic leader election, read consistency via quorum, regional failover with explicit promotion, anti-entropy after partition.",
-            "adequate": "Multi-region Raft without discussing quorum loss.",
-            "weak": "Single registry node with manual backup."
-          },
-          "misconceptions": [{ "id": "sd.eventual", "pattern": "Treats registry as eventually consistent like DNS with no quorum rules.", "challenge": "What happens if two leaders accept conflicting registrations?" }],
-          "probes": ["Where should Raft voters live relative to AZ failures?", "How do clients behave when registry is unavailable?"],
-          "hints": ["Majority quorum prevents dual writers.", "Cross-region voters increase partition risk."],
-          "referenceFix": "Regional quorum, stale read avoidance, client fallback to last-good snapshot with health checks."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "service-discovery/slow_propagation_cascade",
-      "title": "Delayed Deregistration Overloads Remaining Instances",
-      "minutes": 3,
       "parentAgendaItemId": "deep.propagation",
       "scenario": {
-        "symptoms": "When 30% of catalog-service pods crash, latency on survivors jumps 5x. Load balancer still sends traffic to dead instances for 90 seconds.",
-        "interviewerSetup": "Health checks run every 60s; registry gossip propagates deregistration in two hops averaging 45s. No passive failure detection on the client."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-lb", "type": "systemNode", "position": { "x": 80, "y": 150 }, "data": { "kind": "load-balancer", "label": "Load Balancer" } },
-          { "id": "node-reg", "type": "systemNode", "position": { "x": 280, "y": 150 }, "data": { "kind": "registry", "label": "Service Registry" } },
-          { "id": "node-alive", "type": "systemNode", "position": { "x": 480, "y": 80 }, "data": { "kind": "microservice", "label": "Healthy Pods" } },
-          { "id": "node-dead", "type": "systemNode", "position": { "x": 480, "y": 220 }, "data": { "kind": "microservice", "label": "Crashed Pods (still listed)" } }
-        ],
-        "edges": [
-          { "id": "e-lb-reg", "source": "node-lb", "target": "node-reg", "label": "Poll membership" },
-          { "id": "e-lb-dead", "source": "node-lb", "target": "node-dead", "label": "Requests until TTL" },
-          { "id": "e-lb-alive", "source": "node-lb", "target": "node-alive", "label": "Overloaded traffic" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "During a rolling restart of Service B, the Registry Leader's CPU spikes to 100%. Sidecar A instances log 'timeout fetching endpoints', leaving them with outdated routing tables.",
+        "interviewerSetup": "Sidecars are short-polling the registry API every few seconds. A deploy causes constant endpoint changes; the polling volume plus the churn overheads overwhelm the registry."
       },
       "incident": {
-        "nodeIds": ["node-reg", "node-dead"],
-        "edgeIds": ["e-lb-dead"],
-        "headline": "Slow health propagation keeps failed instances in rotation during partial outage"
+        "nodeIds": [
+          "n-sidecar-a",
+          "n-registry-leader"
+        ],
+        "edgeIds": [
+          "e-proxya-reg"
+        ],
+        "headline": "Registry CPU spikes and lookups fail during deployments."
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_propagation_speed",
-          "stage": "incident",
-          "dimension": "scalability",
-          "weight": 3,
-          "required": true,
-          "goal": "Detect failures quickly with active health checks, gossip, and client-side outlier ejection.",
-          "opener": "Half the pods died but the load balancer kept sending traffic to them for over a minute. How fast should discovery reflect reality?",
-          "evidence": {
-            "strong": "Sub-second app health endpoints, registry push on state change, client outlier detection, max connection limits per instance, gradual load shift.",
-            "adequate": "30s health check without client ejection.",
-            "weak": "Only TCP connect checks on long interval."
-          },
-          "misconceptions": [{ "id": "prop.reg", "pattern": "Believes registry alone guarantees healthy routing.", "challenge": "Who tells the registry a process died without graceful deregister?" }],
-          "probes": ["What happens between crash and deregister?", "How do surviving pods avoid overload?"],
-          "hints": ["Active health checks should be faster than user timeouts.", "Clients can eject bad endpoints immediately."],
-          "referenceFix": "Fast health checks, push deregister, client-side outlier detection and retry on other instances."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 2,
+            "required": true,
+            "goal": "Replace short-polling with a push-based mechanism or long-polling to reduce registry load.",
+            "opener": "The registry leader's CPU spikes to 100% and lookups time out during Service B's rolling restart. Looking at Sidecar A and the registry, what's overloading the control plane and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that thousands of sidecars short-polling the registry during churn causes a thundering herd. Proposes switching to long-polling, a watch API, or gRPC streaming to push deltas, and adding jitter.",
+              "adequate": "Identifies the polling overhead and suggests a watch API or push model.",
+              "weak": "Suggests scaling up the registry instances without changing the access pattern."
+            },
+            "probes": [
+              "If we use a watch API, what happens when a network blip disconnects all sidecars simultaneously?"
+            ],
+            "hints": [
+              "How do thousands of Sidecar A instances find out about endpoint changes during the deploy?",
+              "If every sidecar asks the registry 'any updates?' every 2 seconds, what happens to the registry CPU?"
+            ],
+            "referenceFix": "Switch the sidecar-to-registry communication from short-polling to a gRPC streaming watch API, allowing the registry to push delta updates efficiently.",
+            "misconceptions": [
+              {
+                "id": "propagation.cache_more",
+                "pattern": "Just cache the endpoints longer on the sidecar.",
+                "challenge": "If we increase the cache TTL during a deploy, Sidecar A will route traffic to pods that are already torn down. How can we get fast updates without constant polling?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "service-discovery/outlier_detection_storm",
-      "title": "Aggressive Outlier Ejection Empties the Load Balancer Pool",
+      "id": "service-discovery/outlier-detection-panic",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Aggressive Ejection Empties Pool",
       "minutes": 4,
       "parentAgendaItemId": "deep.outlier_detection",
       "scenario": {
-        "symptoms": "During a downstream DB slowdown, the mesh ejects every recommendation-service instance within 30 seconds. The service appears entirely unavailable despite pods running.",
-        "interviewerSetup": "Outlier detection marks instances bad after 5 consecutive 500ms timeouts with no minimum pool size. All instances share the same dependency latency."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-mesh", "type": "systemNode", "position": { "x": 80, "y": 150 }, "data": { "kind": "service-mesh", "label": "Sidecar Proxy" } },
-          { "id": "node-pods", "type": "systemNode", "position": { "x": 280, "y": 150 }, "data": { "kind": "microservice", "label": "Service Pods" } },
-          { "id": "node-db", "type": "systemNode", "position": { "x": 480, "y": 150 }, "data": { "kind": "database", "label": "Shared Database" } },
-          { "id": "node-outlier", "type": "systemNode", "position": { "x": 280, "y": 300 }, "data": { "kind": "metrics", "label": "Outlier Detector" } }
-        ],
-        "edges": [
-          { "id": "e-mesh-pods", "source": "node-mesh", "target": "node-pods", "label": "Route requests" },
-          { "id": "e-pods-db", "source": "node-pods", "target": "node-db", "label": "Slow queries" },
-          { "id": "e-outlier-mesh", "source": "node-outlier", "target": "node-mesh", "label": "Eject all hosts" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "A brief 2-second network jitter causes Sidecar A to eject all Service B instances from its routing table. Traffic to Service B halts entirely with 'no healthy upstream' errors for 30 seconds, even though Service B pods are healthy.",
+        "interviewerSetup": "Sidecar A uses outlier detection (passive health checking) to eject nodes that timeout. Without a panic threshold, a transient network issue causes all nodes to timeout and get ejected, emptying the load balancer pool."
       },
       "incident": {
-        "nodeIds": ["node-outlier", "node-mesh"],
-        "edgeIds": ["e-outlier-mesh"],
-        "headline": "Outlier detection confuses systemic dependency failure with bad instances"
+        "nodeIds": [
+          "n-sidecar-a",
+          "n-sidecar-b1",
+          "n-sidecar-b2"
+        ],
+        "edgeIds": [
+          "e-proxya-proxyb1",
+          "e-proxya-proxyb2"
+        ],
+        "headline": "Client proxy ejects all healthy upstream instances."
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_outlier_policy",
-          "stage": "incident",
-          "dimension": "tradeoffs",
-          "weight": 3,
-          "required": true,
-          "goal": "Tune outlier ejection with minimum healthy percentage, success-rate windows, and distinction from global outages.",
-          "opener": "Our mesh ejected every instance during a database slowdown and the service went fully dark. How should outlier detection behave?",
-          "evidence": {
-            "strong": "Ejection thresholds relative to cluster average, max ejection percent, panic mode when too few hosts remain, distinguish client vs server errors, circuit break dependency not all pods.",
-            "adequate": "Fixed consecutive error count without pool floor.",
-            "weak": "No outlier detection; retry forever."
-          },
-          "misconceptions": [{ "id": "out.all_bad", "pattern": "Assumes if all instances fail the same way, ejecting them helps.", "challenge": "Where will traffic go if every host is ejected?" }],
-          "probes": ["When should you stop ejecting instances?", "How do you detect a shared dependency failure?"],
-          "hints": ["Compare instance to cluster baseline.", "Keep a minimum healthy fraction."],
-          "referenceFix": "Outlier detection with max ejection ratio, panic threshold, upstream circuit breaker on DB."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 2,
+            "required": true,
+            "goal": "Configure a panic threshold so the proxy stops ejecting nodes when the pool drops below a safe percentage.",
+            "opener": "A short network jitter caused Sidecar A to eject every Service B instance, halting all traffic. Looking at the sidecars, why did the pool empty completely and how do we prevent it?",
+            "evidence": {
+              "strong": "Explains that outlier detection penalized all instances for shared network jitter. Recommends implementing a 'panic threshold' (e.g., if >50% of nodes are ejected, enter panic mode and load balance across all nodes anyway).",
+              "adequate": "Mentions that outlier detection was too aggressive and suggests limiting how many nodes can be removed.",
+              "weak": "Suggests turning off outlier detection entirely."
+            },
+            "probes": [
+              "Why is routing to potentially failing nodes better than returning 'no healthy upstream' immediately?"
+            ],
+            "hints": [
+              "Sidecar A tracks failures to avoid bad nodes. What happens when the failure is in the network, making all nodes look bad?",
+              "Is there a way to tell Sidecar A: 'Keep ejecting bad nodes, but never eject more than half the pool'?"
+            ],
+            "referenceFix": "Configure a panic threshold in Sidecar A's outlier detection. If the number of healthy hosts drops below 50%, sidecar A should enter panic mode and route traffic to all hosts regardless of their outlier status.",
+            "misconceptions": [
+              {
+                "id": "outlier.disable",
+                "pattern": "Disable outlier detection to prevent false positives.",
+                "challenge": "If we disable outlier detection, how will we avoid sending traffic to a single node that is silently dropping packets?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "service-discovery/dns_ttl_stale_records",
-      "title": "Long DNS TTL Serves IPs After Kubernetes Rollout",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.dns_integration",
+      "id": "service-discovery/control-plane-outage",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Registry Outage Takes Down Data Plane",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.caching",
       "scenario": {
-        "symptoms": "External partners hitting api.example.com via DNS still connect to decommissioned load balancer IPs 20 minutes after cutover.",
-        "interviewerSetup": "Legacy clients use DNS SRV with TTL 1800s. Kubernetes service changed external IP but DNS updates propagated slowly at resolvers."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-partner", "type": "systemNode", "position": { "x": 60, "y": 150 }, "data": { "kind": "client", "label": "External Clients" } },
-          { "id": "node-dns", "type": "systemNode", "position": { "x": 260, "y": 150 }, "data": { "kind": "dns", "label": "DNS (TTL 1800s)" } },
-          { "id": "node-old", "type": "systemNode", "position": { "x": 460, "y": 80 }, "data": { "kind": "load-balancer", "label": "Old LB IP" } },
-          { "id": "node-new", "type": "systemNode", "position": { "x": 460, "y": 220 }, "data": { "kind": "load-balancer", "label": "New LB IP" } }
-        ],
-        "edges": [
-          { "id": "e-partner-dns", "source": "node-partner", "target": "node-dns", "label": "Resolve api.example.com" },
-          { "id": "e-dns-old", "source": "node-dns", "target": "node-old", "label": "Cached answer" },
-          { "id": "e-dns-new", "source": "node-dns", "target": "node-new", "label": "Updated record" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "The registry cluster experiences a complete outage. 3 minutes later, Sidecar A drops all traffic to Service B with 503s. Service B instances are actually running perfectly fine and haven't changed IPs.",
+        "interviewerSetup": "The sidecars cache endpoint data with a strict TTL. When the registry dies, the sidecars cannot renew the cache. Once the TTL expires, the sidecars flush their routing tables and fail all requests."
       },
       "incident": {
-        "nodeIds": ["node-dns", "node-old"],
-        "edgeIds": ["e-dns-old"],
-        "headline": "High DNS TTL delays discovery of new endpoints for external callers"
+        "nodeIds": [
+          "n-sidecar-a",
+          "n-registry-leader",
+          "n-registry-follower-1"
+        ],
+        "edgeIds": [
+          "e-proxya-reg"
+        ],
+        "headline": "Data plane traffic fails after a control plane outage."
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_dns_ttl",
-          "stage": "incident",
-          "dimension": "reliability",
-          "weight": 3,
-          "required": true,
-          "goal": "Integrate DNS with discovery using low TTL for volatile names, dual-stack cutover, and SRV/HTTP alternatives where needed.",
-          "opener": "Partners still hit our old load balancer IP long after we migrated. How does DNS fit your discovery story for external clients?",
-          "evidence": {
-            "strong": "Low TTL for dynamic records, gradual traffic shift with both IPs live, alias to stable anycast front door, document resolver behavior, prefer service mesh or API gateway stable hostname.",
-            "adequate": "TTL 300s without dual publishing.",
-            "weak": "TTL 24h on frequently changing services."
-          },
-          "misconceptions": [{ "id": "dns.instant", "pattern": "Assumes updating authoritative DNS instantly changes all clients.", "challenge": "What about resolvers that cache for the full TTL?" }],
-          "probes": ["What TTL is appropriate for internal vs external names?", "How do you run a zero-downtime IP migration?"],
-          "hints": ["Run old and new in parallel during TTL window.", "Stable anycast name hides backend IP churn."],
-          "referenceFix": "Short TTL, overlap period with both endpoints, monitor stale resolver caches."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 3,
+            "required": true,
+            "goal": "Design a fail-open caching strategy where sidecars retain stale routing data if the registry is unreachable.",
+            "opener": "The registry cluster went down, and 3 minutes later Sidecar A dropped all routes to healthy Service B nodes. Looking at the registry and Sidecar A, why did the data plane fail and how do we fix it?",
+            "evidence": {
+              "strong": "Diagnoses that the strict cache TTL forced the data plane to flush routes when the control plane was unreachable. Recommends 'fail-open' logic: Sidecar A must ignore the TTL and serve stale routing data until the registry recovers.",
+              "adequate": "Identifies the cache expiration and suggests caching the endpoints forever if the registry goes down.",
+              "weak": "Suggests making the registry cluster larger to prevent it from going down."
+            },
+            "probes": [
+              "If we serve stale routing data, what happens if a Service B instance dies during the registry outage?"
+            ],
+            "hints": [
+              "Why did Sidecar A wait exactly 3 minutes before dropping the traffic?",
+              "If the control plane is down but the data plane is healthy, should the proxy prioritize fresh data or uptime?"
+            ],
+            "referenceFix": "Configure Sidecar A to cache routing tables locally and ignore TTL expiration if the registry becomes unreachable, choosing to serve potentially stale traffic rather than failing completely.",
+            "misconceptions": [
+              {
+                "id": "cache.longer_ttl",
+                "pattern": "Just increase the cache TTL to 24 hours.",
+                "challenge": "If we increase the standard TTL to 24 hours, what happens when Service B scales down during normal operations?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
+    },
+    {
+      "id": "service-discovery/registry-split-brain",
+      "level": 6,
+      "difficulty": "hard",
+      "title": "Conflicting Endpoint Counts in Partition",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.state_store",
+      "scenario": {
+        "symptoms": "During a network partition between AZs, clients in AZ1 see 40 instances of Service B, while clients in AZ2 see 12. Some new registrations made in AZ2 disappear completely after the network heals.",
+        "interviewerSetup": "The registry cluster suffered a split-brain. The isolated minority follower in AZ2 accepted writes or served stale reads without quorum. When the partition healed, the minority's state was discarded."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-registry-leader",
+          "n-registry-follower-1",
+          "n-registry-follower-2"
+        ],
+        "edgeIds": [
+          "e-reg-sync1",
+          "e-reg-sync2"
+        ],
+        "headline": "Clients see conflicting endpoints and lose registrations during a partition."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 3,
+            "required": true,
+            "goal": "Enforce strict quorum (CP over AP) for registry writes and leader election to prevent split-brain and lost updates.",
+            "opener": "During an AZ partition, clients saw conflicting endpoint counts, and some registrations were lost after healing. Looking at the registry cluster nodes, what caused this inconsistency and how do we fix it?",
+            "evidence": {
+              "strong": "Diagnoses a split-brain where a partitioned minority node continued serving and accepting data. Proposes enforcing strict Raft quorum for all reads and writes (CP), ensuring the minority partition fails closed rather than diverging.",
+              "adequate": "Mentions split-brain or network partitions and suggests requiring a majority vote for writes.",
+              "weak": "Suggests running a script to merge the two different registries after the partition heals."
+            },
+            "probes": [
+              "If we enforce strict quorum and AZ1 goes completely offline, what happens to the remaining nodes in AZ2?"
+            ],
+            "hints": [
+              "Why would the cluster in AZ2 throw away its new registrations once the network healed?",
+              "Look at how the registry nodes replicate. What rule must be in place to prevent a minority of nodes from thinking they are the leader?"
+            ],
+            "referenceFix": "Configure the registry cluster (Consul/etcd) to require strict quorum for reads and writes. A minority partition must refuse writes and fail leader election, preventing state divergence.",
+            "misconceptions": [
+              {
+                "id": "raft.eventual",
+                "pattern": "Use an eventually consistent database to allow writes in both AZs.",
+                "challenge": "If Service B instance X registers in AZ1 and deregisters in AZ2, how do you resolve the conflict automatically without routing to dead nodes?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
     }
   ]
 }

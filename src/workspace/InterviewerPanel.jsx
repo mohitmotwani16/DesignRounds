@@ -13,7 +13,7 @@ const STAGES = [
 
 // The live interviewer conversation. State comes from useInterview so it survives
 // the panel being hidden or the Review tab being open.
-export function InterviewerPanel({ sessionKind = "full", interview, roundFinished, selected, onClearSelected, onFocusNode, labelFor, onShowReview, onFinishRound, promptId }) {
+export function InterviewerPanel({ sessionKind = "full", nugget = null, interview, roundFinished, selected, onClearSelected, onFocusNode, labelFor, onShowReview, onFinishRound, promptId }) {
   if (interview.status === "loading") return <div className="interviewer-body interviewer-center"><LoaderCircle size={18} className="spin" /></div>;
   if (interview.status === "error") {
     return (
@@ -24,7 +24,7 @@ export function InterviewerPanel({ sessionKind = "full", interview, roundFinishe
     );
   }
   if (interview.access !== "full") return <LockedInterviewer interview={interview} onShowReview={onShowReview} />;
-  return <Conversation sessionKind={sessionKind} interview={interview} roundFinished={roundFinished} selected={selected} onClearSelected={onClearSelected} onFocusNode={onFocusNode} labelFor={labelFor} onShowReview={onShowReview} onFinishRound={onFinishRound} promptId={promptId} />;
+  return <Conversation sessionKind={sessionKind} nugget={nugget} interview={interview} roundFinished={roundFinished} selected={selected} onClearSelected={onClearSelected} onFocusNode={onFocusNode} labelFor={labelFor} onShowReview={onShowReview} onFinishRound={onFinishRound} promptId={promptId} />;
 }
 
 // Free plans. The interviewer is a Plus feature, and the panel says so first: one
@@ -118,9 +118,10 @@ function LockedInterviewer({ interview, onShowReview }) {
 }
 
 import { Link } from "../router.js";
+import { NextLevelButton } from "./NextLevel.jsx";
 import { nuggetDebriefInTurns, nuggetTurnHasDebrief, nuggetWrapLead } from "./nuggetInterview.js";
 
-function Conversation({ sessionKind, interview, roundFinished, selected, onClearSelected, onFocusNode, labelFor, onShowReview, onFinishRound, promptId }) {
+function Conversation({ sessionKind, nugget, interview, roundFinished, selected, onClearSelected, onFocusNode, labelFor, onShowReview, onFinishRound, promptId }) {
   const { turns, state, allowance, pending, pendingAudio, outgoing, replyText, sendError } = interview;
   const [draft, setDraft] = useState("");
   const [soundOn, toggleSound] = useInterviewerSound();
@@ -233,9 +234,10 @@ function Conversation({ sessionKind, interview, roundFinished, selected, onClear
           <div className="interview-ended">
             {isNugget ? (
               <>
-                <p>This drill is finished and read-only.</p>
+                <p>{nugget?.next ? `Level ${nugget.level} of ${nugget.ladderSize} is done. The next level breaks another part of the same design.` : "This drill is finished and read-only."}</p>
                 <div className="modal-actions" style={{ marginTop: "0.75rem", flexWrap: "wrap", gap: "0.5rem" }}>
-                  <Link className="button button-dark button-small" to="/nuggets">Random nugget</Link>
+                  {nugget?.next && <NextLevelButton key={nugget.next.id} next={nugget.next} small />}
+                  <Link className={`button ${nugget?.next ? "button-outline" : "button-dark"} button-small`} to="/nuggets">Random nugget</Link>
                   {promptId && <Link className="button button-outline button-small" to={`/nuggets?q=${encodeURIComponent(promptId)}`}>More from this question</Link>}
                 </div>
               </>

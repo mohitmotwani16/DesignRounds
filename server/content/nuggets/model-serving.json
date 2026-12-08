@@ -1,139 +1,551 @@
 {
+  "schemaVersion": 2,
   "promptId": "model-serving",
+  "packVersion": "pack-2bb1f8d7",
+  "inputsFingerprint": "1845ea306a6d9ef5313a0fc35f05376851986351b1bf81447cf0dfc8a559e24f",
+  "design": {
+    "summary": "This architecture serves machine learning models with low latency. A Gateway routes client requests to a Serving fleet, which batches inference tasks for GPUs. A Control Plane manages model artifacts and autoscaling, while an async telemetry pipeline captures prediction logs for monitoring.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "n-client",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "client",
+            "label": "Client Apps"
+          }
+        },
+        {
+          "id": "n-gateway",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "n-deployer",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "deployer",
+            "label": "Deployer"
+          }
+        },
+        {
+          "id": "n-serving",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "model-serving",
+            "label": "Model Serving"
+          }
+        },
+        {
+          "id": "n-autoscaler",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "orchestrator",
+            "label": "Autoscaler"
+          }
+        },
+        {
+          "id": "n-registry",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "model-registry",
+            "label": "Model Registry"
+          }
+        },
+        {
+          "id": "n-gpu",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "gpu",
+            "label": "GPU Accelerator"
+          }
+        },
+        {
+          "id": "n-telemetry",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "event-bus",
+            "label": "Telemetry Bus"
+          }
+        },
+        {
+          "id": "n-artifact-store",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "block-storage",
+            "label": "Artifact Store"
+          }
+        },
+        {
+          "id": "n-metrics",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "metrics",
+            "label": "Metrics System"
+          }
+        },
+        {
+          "id": "n-data-lake",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "data-lake",
+            "label": "Data Lake"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "n-client",
+          "target": "n-gateway",
+          "label": "inference requests"
+        },
+        {
+          "id": "e2",
+          "source": "n-gateway",
+          "target": "n-serving",
+          "label": "routes traffic"
+        },
+        {
+          "id": "e3",
+          "source": "n-deployer",
+          "target": "n-serving",
+          "label": "triggers rollout"
+        },
+        {
+          "id": "e4",
+          "source": "n-deployer",
+          "target": "n-registry",
+          "label": "checks versions"
+        },
+        {
+          "id": "e5",
+          "source": "n-serving",
+          "target": "n-registry",
+          "label": "pulls metadata"
+        },
+        {
+          "id": "e6",
+          "source": "n-serving",
+          "target": "n-artifact-store",
+          "label": "fetches weights"
+        },
+        {
+          "id": "e7",
+          "source": "n-serving",
+          "target": "n-gpu",
+          "label": "executes tensor ops"
+        },
+        {
+          "id": "e8",
+          "source": "n-serving",
+          "target": "n-telemetry",
+          "label": "prediction logs",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e9",
+          "source": "n-telemetry",
+          "target": "n-data-lake",
+          "label": "archives logs",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e10",
+          "source": "n-serving",
+          "target": "n-metrics",
+          "label": "emits stats",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e11",
+          "source": "n-metrics",
+          "target": "n-autoscaler",
+          "label": "scaling signals"
+        },
+        {
+          "id": "e12",
+          "source": "n-autoscaler",
+          "target": "n-serving",
+          "label": "scales pods"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "model-serving/batch-timeout-tail",
-      "title": "Dynamic batching blows p99 latency",
+      "id": "model-serving/sync-telemetry-blocking",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Telemetry blocks inference",
+      "minutes": 2,
+      "parentAgendaItemId": "deep.observability",
+      "scenario": {
+        "symptoms": "During peak load, inference p99 latency spikes from 80ms to 600ms. GPU utilization drops to 30%. The event bus shows a brief ingestion slowdown at the exact same time.",
+        "interviewerSetup": "The serving node is writing prediction logs synchronously to the telemetry bus. When the bus slows down, the serving threads block, starving the GPU of work and spiking client latency."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-serving",
+          "n-telemetry"
+        ],
+        "edgeIds": [
+          "e8"
+        ],
+        "headline": "Inference latency spikes when telemetry bus slows down"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Decouple observability from the critical inference path.",
+            "opener": "Our p99 latency shot up to 600ms and GPU utilization dropped while the telemetry bus was slow. Looking at the serving and telemetry components, what failed and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that telemetry logging is synchronous and blocking the inference path. Recommends using a fire-and-forget async logger, a local buffer, or a sidecar agent to emit logs without blocking the main thread.",
+              "adequate": "Identifies the synchronous logging issue and suggests making it asynchronous.",
+              "weak": "Suggests scaling up the telemetry bus or adding more GPUs without addressing the tight coupling."
+            },
+            "probes": [
+              "What happens if the telemetry bus goes down completely?",
+              "How can we ensure we don't lose logs if the serving node crashes before the async buffer flushes?"
+            ],
+            "hints": [
+              "Look at the relationship between the serving node and the telemetry bus. Why would a slowdown in logging affect GPU utilization?",
+              "If the serving node waits for an acknowledgment from the telemetry bus before returning the prediction to the user, what happens to latency?"
+            ],
+            "referenceFix": "Change the telemetry emission to be asynchronous. Use a local sidecar (like FluentBit) or an in-memory ring buffer so the serving thread can hand off the log and immediately return the prediction to the client.",
+            "misconceptions": [
+              {
+                "id": "telemetry.scale_bus",
+                "pattern": "We just need to provision more capacity for the telemetry bus so it doesn't slow down.",
+                "challenge": "Even with more capacity, network blips happen. Should a dropped logging packet cause a user's inference request to fail or stall?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "model-serving/dynamic-batching-latency",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Dynamic batching blows p99",
       "minutes": 4,
       "parentAgendaItemId": "deep.batching",
       "scenario": {
-        "symptoms": "Image classification p99 latency jumped from 120 ms to 2.1 s during a traffic spike. GPU utilization is healthy at 85%, but clients time out at 500 ms.",
-        "interviewerSetup": "The serving layer waits up to 50 ms to fill micro-batches. Under load, batches fill quickly but small straggler requests wait for the batch window to close, stacking queue delay."
+        "symptoms": "Image classification p99 latency jumped from 120ms to 2.1s during a minor traffic spike. GPU utilization is healthy at 85%, but clients are timing out at 500ms.",
+        "interviewerSetup": "The serving layer uses dynamic batching to maximize GPU throughput. The max wait time is set too high, or the batch size is capped but the queue isn't bounded, so straggler requests wait too long in the queue before being processed."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-gw", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "api-gateway", "label": "Inference gateway" } },
-          { "id": "n-batch", "type": "systemNode", "position": { "x": 260, "y": 120 }, "data": { "kind": "service", "label": "Batch aggregator" } },
-          { "id": "n-gpu", "type": "systemNode", "position": { "x": 480, "y": 120 }, "data": { "kind": "service", "label": "GPU workers" } },
-          { "id": "n-client", "type": "systemNode", "position": { "x": 700, "y": 120 }, "data": { "kind": "client", "label": "Mobile clients" } }
+      "incident": {
+        "nodeIds": [
+          "n-serving",
+          "n-gpu"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-client", "target": "n-gw", "label": "Predict RPC" },
-          { "id": "e2", "source": "n-gw", "target": "n-batch", "label": "Queue" },
-          { "id": "e3", "source": "n-batch", "target": "n-gpu", "label": "50 ms wait" }
-        ]
+        "edgeIds": [
+          "e7"
+        ],
+        "headline": "Clients timeout despite healthy GPU utilization"
       },
-      "incident": { "nodeIds": ["n-batch"], "edgeIds": ["e3"], "headline": "Fixed batch wait window adds queue delay under high concurrency" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "scalability", "weight": 3, "required": true,
-          "goal": "Improve tail latency while keeping GPU batch efficiency.",
-          "opener": "GPU looks busy but p99 latency exploded—what is wrong with batching here and how would you fix it?",
-          "evidence": {
-            "strong": "Adaptive batch windows, max batch size caps, priority/latency-sensitive bypass path, and separate queues for small vs large payloads.",
-            "adequate": "Mentions tuning batch size but not tail latency or adaptive deadlines.",
-            "weak": "Turns off batching entirely or only adds more GPU nodes."
-          },
-          "misconceptions": [{ "id": "batch.always_good", "pattern": "Bigger batches always improve latency.", "challenge": "Who pays the wait time while the batch window is open?" }],
-          "probes": ["How would you serve a single urgent request during a full batch queue?", "What metrics tell you batching helps vs hurts?"],
-          "hints": ["Tail latency often comes from waiting, not compute.", "Consider a max wait budget per request."],
-          "referenceFix": "Use adaptive batching with a tight max wait (e.g. 5–10 ms under load), cap batch size, allow single-request fast path for SLO-critical traffic, and monitor queue time vs GPU time separately."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "tradeoffs",
+            "weight": 2,
+            "required": true,
+            "goal": "Balance batching parameters to optimize GPU throughput without violating latency SLOs.",
+            "opener": "Clients are timing out with 2.1s p99 latency, even though GPU utilization looks fine at 85%. Looking at the serving layer and GPU, what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Explains that dynamic batching queues requests to form optimal payload sizes, but the maximum wait time or queue depth is misconfigured. Recommends implementing adaptive batching with a strict max wait time (e.g., 10ms) and monitoring queue delay separately from compute time.",
+              "adequate": "Recognizes that requests are stuck waiting for batches to fill and suggests lowering the maximum wait time timeout.",
+              "weak": "Suggests the GPU is too slow or that we should stop batching entirely, ignoring the throughput benefits."
+            },
+            "probes": [
+              "How do you determine the optimal maximum wait time?",
+              "What metric would definitively show us that this is a batching queue issue rather than slow model execution?"
+            ],
+            "hints": [
+              "The GPU is processing things efficiently, so the delay is happening before the GPU gets the work.",
+              "How does the serving layer group requests together before sending them to the GPU?"
+            ],
+            "referenceFix": "Configure adaptive dynamic batching: set a strict maximum wait time (e.g., 5-15ms) so batches execute even if not full, and cap the maximum batch size to prevent long execution times. Instrument queue wait time as a separate metric from GPU execution time.",
+            "misconceptions": [
+              {
+                "id": "batching.disable",
+                "pattern": "Turn off batching completely so requests go straight to the GPU.",
+                "challenge": "If we send requests one-by-one, what happens to our GPU throughput and overall costs?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "model-serving/canary-traffic-skew",
-      "title": "Canary serves wrong model version",
-      "minutes": 3,
+      "id": "model-serving/canary-stale-model",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Canary serves wrong model",
+      "minutes": 4,
       "parentAgendaItemId": "deep.rollout",
       "scenario": {
-        "symptoms": "A/B test shows new model v3 underperforming v2, but shadow metrics on v3 look excellent. Support reports specific enterprise tenants always get v2 scores labeled as v3 in logs.",
-        "interviewerSetup": "Rollout uses header-based routing to canary pods, but the model artifact path is baked into the container image. A stale ConfigMap left v2 weights on canary replicas while traffic labels say v3."
+        "symptoms": "An A/B test shows model v3 performing worse than v2, but shadow metrics for v3 were excellent. Support reports that specific users routed to the canary always get v2 scores labeled as v3 in the telemetry logs.",
+        "interviewerSetup": "The deployer updated the routing rules to send traffic to canary pods, but the canary pods failed to pull the new v3 weights from the artifact store (e.g., due to a stale cache or baked-in image). The code logs v3 based on environment variables, but the actual weights loaded into memory are v2."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-router", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "load-balancer", "label": "Traffic router" } },
-          { "id": "n-stable", "type": "systemNode", "position": { "x": 280, "y": 60 }, "data": { "kind": "service", "label": "Stable pods (v2)" } },
-          { "id": "n-canary", "type": "systemNode", "position": { "x": 280, "y": 180 }, "data": { "kind": "service", "label": "Canary pods (mislabeled v3)" } },
-          { "id": "n-registry", "type": "systemNode", "position": { "x": 520, "y": 120 }, "data": { "kind": "registry", "label": "Model registry" } }
+      "incident": {
+        "nodeIds": [
+          "n-gateway",
+          "n-serving",
+          "n-registry"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-router", "target": "n-stable", "label": "90% traffic" },
-          { "id": "e2", "source": "n-router", "target": "n-canary", "label": "10% canary" },
-          { "id": "e3", "source": "n-canary", "target": "n-registry", "label": "Stale artifact ref" }
-        ]
+        "edgeIds": [
+          "e2",
+          "e5"
+        ],
+        "headline": "Canary rollout logs new version but serves old weights"
       },
-      "incident": { "nodeIds": ["n-canary", "n-registry"], "edgeIds": ["e3"], "headline": "Canary pods run stale weights while logs report the new version id" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "reliability", "weight": 3, "required": true,
-          "goal": "Ensure routed traffic, loaded artifacts, and observability tags refer to the same model version.",
-          "opener": "The experiment says v3 is bad, but shadow metrics disagree—what rollout bug could explain that?",
-          "evidence": {
-            "strong": "Immutable versioned artifacts from a registry, startup validation hashing weights, automatic rollback on mismatch, and logging actual artifact digest not just route label.",
-            "adequate": "Mentions blue/green deploy without verifying artifact binding per pod.",
-            "weak": "Relies on traffic percentage alone without artifact provenance."
-          },
-          "misconceptions": [{ "id": "rollout.header_only", "pattern": "Believing the canary header alone guarantees the new model is loaded.", "challenge": "What if the pod still mounts yesterday’s object storage path?" }],
-          "probes": ["How do you detect a pod serving the wrong artifact before shifting more traffic?", "What do you log on each prediction to debug version skew?"],
-          "hints": ["Treat model binaries like code releases with digests.", "Health checks can compare loaded hash to expected version."],
-          "referenceFix": "Pull versioned artifacts from a model registry at startup, verify checksum against the intended release, expose version digest in metrics/logs, and halt rollout if canary digest != target."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Ensure artifact consistency during rollouts and halt deployments if artifacts mismatch.",
+            "opener": "Our canary rollout is logging v3 predictions, but users are actually receiving v2 scores. Looking at the gateway, serving layer, and registry, what failed and how do we fix it?",
+            "evidence": {
+              "strong": "Diagnoses that the serving container loaded the wrong model weights from the registry/artifact store. Recommends pulling versioned artifacts at startup, verifying checksums against the registry metadata, exposing the loaded model digest in health checks/metrics, and having the deployer halt if the digest mismatches.",
+              "adequate": "Identifies that the old model was loaded by mistake and suggests forcing the container to download the new version explicitly.",
+              "weak": "Blames the gateway routing without explaining why the logs say v3 while the scores are v2."
+            },
+            "probes": [
+              "How can the deployer automatically detect this state and rollback?",
+              "What happens if the artifact store is temporarily unavailable during pod startup?"
+            ],
+            "hints": [
+              "The pod thinks it is running v3 (hence the logs), but the math it executes is v2.",
+              "How does the serving pod actually get the model metadata and weights into GPU memory when it starts up?"
+            ],
+            "referenceFix": "Implement strict artifact versioning. The serving pod must pull weights by a specific immutable digest, verify the checksum, and expose this digest in its health endpoint. The deployer must verify the digest matches the target release before allowing the gateway to route traffic to the canary.",
+            "misconceptions": [
+              {
+                "id": "canary.gateway_routing",
+                "pattern": "The API gateway is routing v3 traffic to v2 pods by mistake.",
+                "challenge": "If the gateway routed to a v2 pod, why would the telemetry logs from that pod explicitly label the prediction as v3?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "model-serving/autoscale-cold-gpu",
+      "id": "model-serving/autoscale-cold-start-lag",
+      "level": 4,
+      "difficulty": "hard",
       "title": "Autoscale lag during viral spike",
-      "minutes": 4,
+      "minutes": 5,
       "parentAgendaItemId": "deep.scaling",
       "scenario": {
-        "symptoms": "A trending product launch drove QPS from 200 to 3,000 in three minutes. Error rate hit 40% with HTTP 503 while cluster autoscaler added GPU nodes over eight minutes.",
-        "interviewerSetup": "HPA targets average GPU utilization. New nodes require image pull, CUDA init, and model download from object storage before accepting traffic."
+        "symptoms": "A viral marketing push drove QPS from 200 to 3,000 in three minutes. HTTP 503 errors hit 40%. The autoscaler triggered immediately, but new serving pods took 8 minutes to become ready and accept traffic.",
+        "interviewerSetup": "Scaling on CPU/GPU utilization lags behind traffic. New nodes must provision, pull massive model weights from the artifact store, and initialize CUDA before serving. This 8-minute cold start causes dropped requests during spikes."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-clients", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "client", "label": "Clients" } },
-          { "id": "n-lb", "type": "systemNode", "position": { "x": 220, "y": 120 }, "data": { "kind": "load-balancer", "label": "Load balancer" } },
-          { "id": "n-pool", "type": "systemNode", "position": { "x": 420, "y": 120 }, "data": { "kind": "service", "label": "Warm GPU pool" } },
-          { "id": "n-hpa", "type": "systemNode", "position": { "x": 620, "y": 40 }, "data": { "kind": "service", "label": "Cluster autoscaler" } },
-          { "id": "n-s3", "type": "systemNode", "position": { "x": 620, "y": 200 }, "data": { "kind": "object-store", "label": "Model artifacts" } }
+      "incident": {
+        "nodeIds": [
+          "n-autoscaler",
+          "n-serving",
+          "n-artifact-store"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-clients", "target": "n-lb", "label": "15x spike" },
-          { "id": "e2", "source": "n-lb", "target": "n-pool", "label": "Saturated" },
-          { "id": "e3", "source": "n-hpa", "target": "n-pool", "label": "Slow scale-out" },
-          { "id": "e4", "source": "n-pool", "target": "n-s3", "label": "Cold start download" }
-        ]
+        "edgeIds": [
+          "e6",
+          "e12"
+        ],
+        "headline": "Traffic spike causes 503s due to 8-minute cold starts"
       },
-      "incident": { "nodeIds": ["n-pool", "n-hpa"], "edgeIds": ["e2", "e3"], "headline": "GPU cold starts cannot absorb a sub-minute traffic step function" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "scalability", "weight": 3, "required": true,
-          "goal": "Handle sharp inference spikes before new GPU capacity becomes ready.",
-          "opener": "Traffic 15x’d in minutes and autoscaler couldn’t keep up—what would you change in serving and scaling?",
-          "evidence": {
-            "strong": "Maintains warm buffer capacity, queue with backpressure, pre-warmed images, predictive scaling on queue depth, and graceful degradation (smaller model tier).",
-            "adequate": "Raises HPA max replicas without addressing cold start or queueing.",
-            "weak": "Assumes autoscaling reacts instantly to spikes."
-          },
-          "misconceptions": [{ "id": "scale.instant", "pattern": "Believing HPA adds usable GPU capacity within seconds.", "challenge": "Model download plus CUDA init often takes minutes—what serves traffic meanwhile?" }],
-          "probes": ["Which metric should HPA use: GPU util or request queue depth?", "How do you protect the service while new nodes boot?"],
-          "hints": ["Keep a minimum warm pool ahead of known launches.", "Queue + 429/backpressure beats unbounded 503s."],
-          "referenceFix": "Scale on queue depth/RPS with headroom buffer, use pre-baked images and local artifact cache, shed load with retry-after, and maintain standby warm replicas for flash events."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 3,
+            "required": true,
+            "goal": "Mitigate cold starts for large models and scale proactively to handle burst traffic.",
+            "opener": "Traffic spiked 15x, and even though the autoscaler triggered, new nodes took 8 minutes to start serving, causing 40% errors. Looking at the autoscaler, serving layer, and artifact store, what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies the cold start penalty of downloading large model weights and initializing GPUs. Proposes a multi-layered fix: scale on queue depth/concurrency instead of lagging utilization, maintain a warm pool of standby nodes with weights pre-loaded, use local SSD caching or peer-to-peer image distribution, and shed load gracefully with 429s instead of 503s.",
+              "adequate": "Identifies the model download time as the bottleneck and suggests keeping extra nodes running (overprovisioning) or baking the model into the container image.",
+              "weak": "Suggests making the autoscaler check metrics more frequently, ignoring the 8-minute startup time."
+            },
+            "probes": [
+              "How can we scale before GPU utilization hits 100%?",
+              "Baking a 40GB model into a Docker image makes the image huge. What is an alternative way to get weights to the node faster?"
+            ],
+            "hints": [
+              "What exactly is a new serving pod doing for those 8 minutes before it can accept traffic?",
+              "If we know it takes 8 minutes to start a node, how can we handle a spike that happens in 3 minutes?"
+            ],
+            "referenceFix": "Scale based on request queue depth or concurrency to trigger earlier. Maintain a warm pool of standby replicas that already have the model loaded in memory. Optimize startup by caching model weights on local NVMe drives or using peer-to-peer distribution. Implement graceful load shedding (HTTP 429 Retry-After) to protect active nodes.",
+            "misconceptions": [
+              {
+                "id": "autoscale.faster_checks",
+                "pattern": "We should configure the autoscaler to poll metrics every 1 second instead of 30 seconds.",
+                "challenge": "Even if the autoscaler triggers instantly, the new pod still takes 8 minutes to download the model. How does polling faster solve the 8-minute delay?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
+    },
+    {
+      "id": "model-serving/multi-model-oom",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Multi-model OOM crash",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.llm_serving",
+      "scenario": {
+        "symptoms": "During a rollout of several tenant-specific models, 30% of serving nodes crash with CUDA OutOfMemory errors. The deployer reports successful rollouts, but nodes restart in a crash loop.",
+        "interviewerSetup": "The deployer schedules multiple models to the same serving node without accounting for GPU VRAM limits. The serving node attempts to load independent copies of base models instead of sharing base weights and swapping adapters."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-deployer",
+          "n-serving",
+          "n-gpu"
+        ],
+        "edgeIds": [
+          "e3",
+          "e7"
+        ],
+        "headline": "Serving nodes crash loop with OOM when hosting multiple tenant models"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 3,
+            "required": true,
+            "goal": "Safely host multiple models on shared GPUs without memory exhaustion.",
+            "opener": "We rolled out several tenant-specific models, and now 30% of our serving nodes are crash-looping with CUDA OOM errors. Looking at the deployer, serving layer, and GPU, what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that the deployer over-subscribed GPU memory by scheduling too many models per node. Recommends implementing VRAM-aware scheduling in the deployer, and using parameter-efficient fine-tuning (like LoRA) so multiple adapters can share a single base model in memory.",
+              "adequate": "Identifies the memory exhaustion from too many models and suggests the deployer should limit the number of models per node.",
+              "weak": "Suggests adding more system RAM or ignoring the deployer's role in over-subscribing the nodes."
+            },
+            "probes": [
+              "How can we serve 100 different tenant models without needing 100 separate GPUs?",
+              "How should the deployer know if a node has enough capacity for another model?"
+            ],
+            "hints": [
+              "Each model takes up a fixed amount of GPU memory. What happens when the deployer assigns 5 models to a node that only has room for 2?",
+              "If all these tenant models are just slightly tweaked versions of the same base LLM, do we need to load the base model 5 times?"
+            ],
+            "referenceFix": "Update the deployer to use VRAM-aware bin-packing so it never schedules more models than a GPU can hold. At the serving layer, implement multi-model serving using LoRA adapters, where a single large base model is loaded into VRAM once, and small tenant-specific adapters are swapped in dynamically per request.",
+            "misconceptions": [
+              {
+                "id": "oom.more_ram",
+                "pattern": "We need to upgrade the instances to have more system memory.",
+                "challenge": "The error is a CUDA OutOfMemory error. Does upgrading the host's system RAM help the GPU's VRAM?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
     }
   ]
 }

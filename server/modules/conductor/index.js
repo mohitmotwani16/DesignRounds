@@ -65,9 +65,12 @@ export async function conductorPackVersion(session) {
   return v3PackFor(session.prompt_id);
 }
 
+// A ladder drill's opener already restates the symptom in one line (the full symptoms are on
+// the canvas banner), so it opens alone. Retired drills' openers assumed the symptoms came first.
 function nuggetOpening(nugget) {
   const item = nugget.miniPack.agenda[0];
-  return `${nugget.scenario.symptoms} ${item.opener}`.replace(/\s+/g, " ").trim();
+  const text = nugget.level ? item.opener : `${nugget.scenario.symptoms} ${item.opener}`;
+  return text.replace(/\s+/g, " ").trim();
 }
 
 export function nuggetOpeningText(nuggetId) {

@@ -65,6 +65,38 @@ try {
   }
   assert.equal(interview.body.access, "full");
   assert.ok(interview.body.turns.length >= 1);
+
+  // The ladder: one question's drills share one design and climb from easy to hard.
+  const parents = await call("GET", "/api/v1/nuggets/parents");
+  assert.equal(parents.status, 200);
+  const shortener = parents.body.parents.find((parent) => parent.id === "url-shortener");
+  assert.ok(shortener.nuggetCount >= 5 && shortener.nuggetCount <= 6, "5–6 drills");
+  assert.ok(shortener.mix.easy >= 1 && shortener.mix.medium >= 2 && shortener.mix.hard >= 1, `mix ${JSON.stringify(shortener.mix)}`);
+
+  const list = await call("GET", "/api/v1/nuggets?parent=url-shortener&limit=10");
+  const ladder = list.body.items;
+  assert.deepEqual(ladder.map((item) => item.level), ladder.map((_, index) => index + 1));
+  assert.equal(ladder[0].difficulty, "easy");
+  assert.equal(ladder.at(-1).difficulty, "hard");
+
+  const first = await call("POST", "/api/v1/sessions", { nuggetId: ladder[0].id });
+  assert.equal(first.status, 201);
+  assert.equal(first.body.session.nugget.level, 1);
+  assert.equal(first.body.session.nugget.difficulty, "easy");
+  assert.equal(first.body.session.nugget.next.id, ladder[1].id, "level 1 points at level 2");
+  const last = await call("POST", "/api/v1/sessions", { nuggetId: ladder.at(-1).id });
+  assert.equal(last.body.session.nugget.next, null, "top level has no next");
+  const firstIds = first.body.session.diagram.nodes.map((node) => node.id).sort();
+  assert.deepEqual(last.body.session.diagram.nodes.map((node) => node.id).sort(), firstIds, "same design on every level");
+  for (const id of first.body.session.nugget.incident.nodeIds) assert.ok(firstIds.includes(id), `incident node ${id} is on the design`);
+
+  const hard = await call("POST", "/api/v1/sessions", { parentPromptId: "url-shortener", pick: "random_nugget", difficulty: "hard" });
+  assert.equal(hard.body.session.nugget.difficulty, "hard");
+
+  const retired = await call("POST", "/api/v1/sessions", { nuggetId: "url-shortener/cache-stampede" });
+  assert.equal(retired.status, 404, "retired drills cannot be started");
+  const badDifficulty = await call("POST", "/api/v1/sessions", { pick: "random_nugget", difficulty: "extreme" });
+  assert.equal(badDifficulty.status, 400);
   console.log("ok");
 } finally {
   server.close();

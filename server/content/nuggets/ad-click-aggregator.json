@@ -1,134 +1,298 @@
 {
+  "schemaVersion": 2,
   "promptId": "ad-click-aggregator",
   "packVersion": "pack-51c2ebab",
   "inputsFingerprint": "6332031c814e5bf741317f23d7b2606f751915c8796cf5ae50dcae987fecce34",
+  "design": {
+    "summary": "This architecture ingests ad clicks at high throughput without blocking the user redirect. A fast capture service logs clicks to Kafka, where a stream processor aggregates them in real time into an OLAP store for live dashboards. Meanwhile, raw clicks are archived to object storage, allowing a daily batch job to compute exact billing invoices and reconcile them with the fast stream.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "n-user",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "mobile",
+            "label": "Ad User"
+          }
+        },
+        {
+          "id": "n-ad-lb",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "load-balancer",
+            "label": "Ad LB"
+          }
+        },
+        {
+          "id": "n-click-service",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "service",
+            "label": "Click Capture"
+          }
+        },
+        {
+          "id": "n-kafka",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-kafka",
+            "label": "Clicks Stream"
+          }
+        },
+        {
+          "id": "n-s3",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-s3",
+            "label": "Raw Clicks Archive"
+          }
+        },
+        {
+          "id": "n-flink",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-flink",
+            "label": "Stream Aggregator"
+          }
+        },
+        {
+          "id": "n-spark",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-spark",
+            "label": "Batch Reconciler"
+          }
+        },
+        {
+          "id": "n-clickhouse",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-clickhouse",
+            "label": "OLAP Store"
+          }
+        },
+        {
+          "id": "n-billing-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-postgres",
+            "label": "Billing DB"
+          }
+        },
+        {
+          "id": "n-advertiser",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {
+            "kind": "client",
+            "label": "Advertiser"
+          }
+        },
+        {
+          "id": "n-dash-lb",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 300
+          },
+          "data": {
+            "kind": "load-balancer",
+            "label": "Dashboard LB"
+          }
+        },
+        {
+          "id": "n-dashboard-api",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "service",
+            "label": "Dashboard API"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "n-user",
+          "target": "n-ad-lb",
+          "label": "click"
+        },
+        {
+          "id": "e2",
+          "source": "n-ad-lb",
+          "target": "n-click-service",
+          "label": "HTTPS"
+        },
+        {
+          "id": "e3",
+          "source": "n-click-service",
+          "target": "n-kafka",
+          "label": "publish",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e4",
+          "source": "n-kafka",
+          "target": "n-flink",
+          "label": "consume",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e5",
+          "source": "n-kafka",
+          "target": "n-s3",
+          "label": "archive",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e6",
+          "source": "n-flink",
+          "target": "n-clickhouse",
+          "label": "upsert counts"
+        },
+        {
+          "id": "e7",
+          "source": "n-s3",
+          "target": "n-spark",
+          "label": "read raw"
+        },
+        {
+          "id": "e8",
+          "source": "n-spark",
+          "target": "n-billing-db",
+          "label": "write invoice"
+        },
+        {
+          "id": "e9",
+          "source": "n-advertiser",
+          "target": "n-dash-lb",
+          "label": "view dashboard"
+        },
+        {
+          "id": "e10",
+          "source": "n-dash-lb",
+          "target": "n-dashboard-api",
+          "label": "HTTPS"
+        },
+        {
+          "id": "e11",
+          "source": "n-dashboard-api",
+          "target": "n-clickhouse",
+          "label": "query live"
+        },
+        {
+          "id": "e12",
+          "source": "n-dashboard-api",
+          "target": "n-billing-db",
+          "label": "query finalized"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "ad-click-aggregator/ad-click-hotkey-skew",
-      "title": "Viral Super Bowl Ad Pushes Aggregator Partition to 100% CPU",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.hotkeys",
+      "id": "ad-click-aggregator/kafka-disk-full",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Kafka Brokers Run Out of Disk Space",
+      "minutes": 3,
+      "parentAgendaItemId": "hl.capture",
       "scenario": {
-        "symptoms": "During a marquee sports event, click tracking latencies surge to over 10 seconds. Ingestion gateways report HTTP 503 backpressure errors, while total system throughput drops despite low cluster-wide memory usage.",
-        "interviewerSetup": "Monitoring shows that 1 out of 32 Flink subtasks and Kafka partitions is stuck at 100% CPU utilization while the other 31 subtasks are under 10% load. A single viral campaign represents 45% of all incoming clicks."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-ingest",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "ingestion",
-              "label": "Click Ingestion Service"
-            }
-          },
-          {
-            "id": "node-kafka",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "t-kafka",
-              "label": "Clickstream Kafka Topic"
-            }
-          },
-          {
-            "id": "node-flink",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "t-flink",
-              "label": "Flink Window Aggregator"
-            }
-          },
-          {
-            "id": "node-redis",
-            "type": "systemNode",
-            "position": {
-              "x": 740,
-              "y": 150
-            },
-            "data": {
-              "kind": "t-redis",
-              "label": "Real-Time Counter Store"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "edge-ingest-kafka",
-            "source": "node-ingest",
-            "target": "node-kafka",
-            "label": "Keyed Produce (ad_id)"
-          },
-          {
-            "id": "edge-kafka-flink",
-            "source": "node-kafka",
-            "target": "node-flink",
-            "label": "Partition Consumer"
-          },
-          {
-            "id": "edge-flink-redis",
-            "source": "node-flink",
-            "target": "node-redis",
-            "label": "Sink Minute Aggregates"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "Kafka brokers trigger PagerDuty alerts for 99% disk space utilization. The Clicks Stream topic has ballooned to 50TB, far exceeding the expected 7-day storage volume.",
+        "interviewerSetup": "Kafka's default retention is often infinite or 7 days, but for a high-throughput click log, it must be explicitly configured to match the SLA."
       },
       "incident": {
         "nodeIds": [
-          "node-flink"
+          "n-kafka"
         ],
         "edgeIds": [
-          "edge-kafka-flink"
+          "e3"
         ],
-        "headline": "Hot key partition skew stalls processing pipeline during single-advertiser click spike"
+        "headline": "Kafka brokers at 99% disk capacity due to unbounded topic growth."
       },
       "miniPack": {
         "agenda": [
           {
             "id": "incident.fix",
             "stage": "incident",
-            "dimension": "scalability",
-            "weight": 3,
-            "goal": "Mitigate single-key CPU bottleneck by introducing key salting and two-stage aggregation.",
-            "opener": "One hot ad key is pinning single-partition worker CPU to 100% and stalling ingestion. How do you re-architect stream partitioning to eliminate this hot spot?",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Configure topic retention to prevent disk exhaustion.",
+            "opener": "PagerDuty just woke us up: our Kafka brokers are at 99% disk capacity. Look at the Clicks Stream. What broke and how do we fix it?",
             "evidence": {
-              "strong": "Identifies key skew on ad_id, introduces key salting (e.g., ad_id + random_salt_1..N) to distribute the hot key across multiple stream task instances for stage-1 partial counts, followed by a non-salted stage-2 aggregation step to compute total window counts.",
-              "adequate": "Suggests dynamic re-keying or local pre-aggregation, but misses two-stage pipeline architecture or how to recombine salted keys.",
-              "weak": "Suggests simply scaling up Kafka partition count or scaling out worker nodes without changing the keying scheme."
+              "strong": "Identifies that the Kafka topic lacks a retention policy. Proposes setting `retention.ms` to match the maximum time Flink or S3 archiving could be down (e.g., 3-7 days).",
+              "adequate": "Suggests deleting old messages from Kafka and adding a time-to-live setting.",
+              "weak": "Suggests adding more disk space without addressing the unbounded growth."
             },
-            "misconceptions": [
-              {
-                "id": "hot.more_partitions",
-                "pattern": "Believes increasing Kafka partitions or Flink cluster size solves hot key CPU saturation.",
-                "challenge": "All clicks for a single ad_id produce the exact same partition key hash. How does adding more partitions change where that single key lands?"
-              }
-            ],
             "probes": [
-              "How do you determine the optimal salt range N for high-volume keys without inflating state overhead for long-tail quiet ads?",
-              "How do stateful window triggers change when merging partial salted counts in stage two?"
+              "How do we choose the right retention duration for this stream?"
             ],
             "hints": [
-              "Keying directly by ad_id routes all traffic for that ad to a single task slot.",
-              "Consider splitting the workload into two phases: partial local counting using an augmented key, then global merging."
+              "Does an ad click aggregator need to keep streaming data in Kafka forever?",
+              "Look at Kafka's topic configuration. How do we tell it to drop old messages automatically?"
             ],
-            "referenceFix": "Apply key salting at ingestion by suffixing the partition key with a random integer (ad_id_salt). Stage 1 aggregators summarize counts per salted key per 1-minute window. Stage 2 consumes stage 1 outputs grouped by raw ad_id to produce the unified final count.",
-            "required": true
+            "referenceFix": "Set a time-based retention policy (`retention.ms`) on the Clicks Stream topic to 7 days, ensuring brokers prune old segments automatically while giving downstream consumers enough time to recover from outages.",
+            "misconceptions": [
+              {
+                "id": "kafka.infinite_storage",
+                "pattern": "Kafka can store data infinitely if we just add more disks.",
+                "challenge": "We ingest billions of clicks a day. Is it cost-effective to keep them on fast broker disks forever when they are already archived to S3?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -140,100 +304,148 @@
       "source": "generated"
     },
     {
-      "id": "ad-click-aggregator/ad-click-sink-double-count",
-      "title": "Aggregator Restart Causes Over-Counting in Counter Database",
-      "minutes": 5,
-      "parentAgendaItemId": "deep.exactly_once",
+      "id": "ad-click-aggregator/hot-partition-viral-ad",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Viral Ad Pushes Aggregator CPU to 100%",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.hotkeys",
       "scenario": {
-        "symptoms": "Advertiser dashboards display sudden 2x-3x spikes in aggregate clicks during a 10-minute window, resulting in false budget exhaustion alerts and billing complaints.",
-        "interviewerSetup": "A worker node hosting the stream processor crashed and recovered from its latest checkpoint. Upon resumption, offset replay caused previously computed minute counts to be sent to the counter store again."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-kafka",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "t-kafka",
-              "label": "Kafka Event Stream"
-            }
-          },
-          {
-            "id": "node-flink",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "stream-processor",
-              "label": "Stream Processor Engine"
-            }
-          },
-          {
-            "id": "node-s3",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "t-s3",
-              "label": "State Checkpoint Storage"
-            }
-          },
-          {
-            "id": "node-db",
-            "type": "systemNode",
-            "position": {
-              "x": 540,
-              "y": 150
-            },
-            "data": {
-              "kind": "kv-store",
-              "label": "Aggregated Counts DB"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "edge-kafka-flink",
-            "source": "node-kafka",
-            "target": "node-flink",
-            "label": "Stream Read"
-          },
-          {
-            "id": "edge-flink-s3",
-            "source": "node-flink",
-            "target": "node-s3",
-            "label": "Async Checkpoint"
-          },
-          {
-            "id": "edge-flink-db",
-            "source": "node-flink",
-            "target": "node-db",
-            "label": "INCRBY ad_id:window"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "Tracking latencies surge to over 10 seconds. One Flink task manager is pinned at 100% CPU and its Kafka partition has 5 million messages queued, while the other 31 partitions sit at 10% CPU.",
+        "interviewerSetup": "A viral ad campaign means one `ad_id` dominates traffic. Partitioning solely by `ad_id` routes all that traffic to a single Kafka partition and Flink task."
       },
       "incident": {
         "nodeIds": [
-          "node-flink",
-          "node-db"
+          "n-kafka",
+          "n-flink"
         ],
         "edgeIds": [
-          "edge-flink-db"
+          "e4"
         ],
-        "headline": "Replayed stream windows invoke additive INCR mutations on downstream counter store"
+        "headline": "One Flink task manager maxes out CPU due to a viral ad campaign."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 2,
+            "required": true,
+            "goal": "Handle a viral ad whose traffic overwhelms one partition or task.",
+            "opener": "Tracking latencies just surged. One stream aggregator task is pinned at 100% CPU and its Kafka partition is lagging, while the others are idle. What broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies a hot partition caused by a viral `ad_id`. Fixes it by salting the key (appending a random number) to distribute the load across multiple tasks for a pre-aggregation stage, then rolling up the partial counts by the original `ad_id` in a second stage.",
+              "adequate": "Identifies the hot key and suggests hashing or salting the key, but misses the need for a two-stage aggregation to get the final count.",
+              "weak": "Suggests auto-scaling the Flink cluster or adding more Kafka partitions."
+            },
+            "probes": [
+              "What is the latency trade-off of a two-stage aggregation?"
+            ],
+            "hints": [
+              "What happens if one ad campaign suddenly gets 100x more traffic than the others?",
+              "If the partition key is `ad_id`, all clicks for the viral ad go to one node. How can we spread them out before grouping by `ad_id`?"
+            ],
+            "referenceFix": "Implement key salting: append a random integer to the `ad_id` before partitioning. Add a first Flink stage to aggregate by this salted key, then a second stage to sum those partial aggregates by the raw `ad_id`.",
+            "misconceptions": [
+              {
+                "id": "scale.add_partitions",
+                "pattern": "Adding more partitions to Kafka will solve the hot partition.",
+                "challenge": "If all clicks for the viral ad still hash to the same single partition, how will adding more partitions help that specific node?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "ad-click-aggregator/double-clicks-inflation",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Advertisers Complain of Double Clicks Billing",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.dedupe",
+      "scenario": {
+        "symptoms": "Advertisers report 5-10% more clicks on their real-time dashboards than expected. Logs show bursts of identical `impression_id`s arriving within 2 seconds of each other.",
+        "interviewerSetup": "Network retries and impatient double-clicks generate duplicates. Flink must deduplicate by `impression_id`, but needs a time-bound state to avoid OOM."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-user",
+          "n-flink"
+        ],
+        "edgeIds": [
+          "e1",
+          "e4"
+        ],
+        "headline": "Dashboard metrics inflated by double clicks and network retries."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Count each logical click once despite double clicks, retries and redelivery.",
+            "opener": "Advertisers are complaining that their dashboards show inflated clicks. We're seeing bursts of identical `impression_id`s arriving within 2 seconds of each other. What's failing and how do we fix it?",
+            "evidence": {
+              "strong": "Explains that the stream processor is blindly counting all events. Proposes keeping a keyed state of recently seen `impression_id`s in Flink with a Time-To-Live (TTL) of a few minutes to deduplicate, trading off memory usage for accuracy.",
+              "adequate": "Suggests deduplicating in the database or using a short-lived cache, but lacks details on Flink state management.",
+              "weak": "Suggests disabling retries on the mobile client."
+            },
+            "probes": [
+              "How long should we keep an impression ID in memory, and what dictates that TTL?"
+            ],
+            "hints": [
+              "If a user impatiently taps an ad twice, or their phone retries the request, how should the aggregator handle it?",
+              "Flink needs to remember seen impression IDs to drop duplicates, but storing them all forever would crash it. What's the trade-off?"
+            ],
+            "referenceFix": "Maintain a keyed state of `impression_id`s in Flink to drop duplicates. Set a state TTL of 10 minutes to bound memory usage, as 99% of retries happen within that window.",
+            "misconceptions": [
+              {
+                "id": "dedupe.client_side",
+                "pattern": "We can stop double counting by preventing the user from clicking twice.",
+                "challenge": "What if the network drops the HTTP response, and the mobile OS automatically retries the request? Can we control that?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "ad-click-aggregator/flink-restart-overcounting",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Stream Processor Restart Inflates Click Counts",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.exactly_once",
+      "scenario": {
+        "symptoms": "A Stream Aggregator node crashes and recovers from a checkpoint. Immediately after, the OLAP Store shows a sudden 2x spike in clicks for the last 5 minutes of data.",
+        "interviewerSetup": "Flink restarted and replayed messages from Kafka to guarantee at-least-once delivery. The ClickHouse sink was doing atomic increments, leading to double counting on replay."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-flink",
+          "n-clickhouse"
+        ],
+        "edgeIds": [
+          "e6"
+        ],
+        "headline": "Stream aggregator restart causes double counting in the OLAP store."
       },
       "miniPack": {
         "agenda": [
@@ -242,214 +454,97 @@
             "stage": "incident",
             "dimension": "reliability",
             "weight": 3,
-            "goal": "Ensure sink updates are idempotent to prevent counter inflation when processing offset replays.",
-            "opener": "The stream processor restarted from a checkpoint and replayed uncommitted messages, but counter DB values doubled. Why did checkpointing fail to prevent double counting, and how do you fix it?",
+            "required": true,
+            "goal": "Keep counts correct across processor crashes and restarts.",
+            "opener": "A Flink node crashed and recovered from its checkpoint. Right after, the OLAP Store showed a sudden 2x spike in clicks for the last 5 minutes. Look at the aggregator and the store. What broke and how do we fix it?",
             "evidence": {
-              "strong": "Explains that stream checkpointing guarantees at-least-once processing at the operator level unless downstream storage writes are idempotent or transactional. Replaces additive INCR updates with absolute window overwrite key-value upserts (e.g., SET ad_id:window_start_time = total_count) or two-phase commit sinks.",
-              "adequate": "Recognizes that replayed messages invoked non-idempotent operations, suggesting key deduplication or window upserts.",
-              "weak": "Claims Kafka exactly-once semantics alone automatically protect external database counter increments."
+              "strong": "Identifies that offset replay caused duplicate processing. Fixes it by making the ClickHouse sink idempotent: Flink emits the absolute count for a specific `(ad_id, window_start)` tuple, and ClickHouse upserts this value rather than incrementing it.",
+              "adequate": "Realizes replayed messages caused the spike and suggests making the database writes idempotent, but struggles with the exact key structure.",
+              "weak": "Suggests turning off checkpoints or ignoring old Kafka messages on restart."
             },
-            "misconceptions": [
-              {
-                "id": "eo.kafka_magic",
-                "pattern": "Believes stream engine exactly-once config guarantees end-to-end correctness regardless of sink write design.",
-                "challenge": "If your stream app re-writes count increments to Redis via INCRBY after a crash, what happens to the previously written increment in Redis when the offset is replayed?"
-              }
-            ],
             "probes": [
-              "What key design allows an external KV store to support deterministic, overwrite-based window updates?",
-              "How would you handle out-of-order late click arrivals if you switch from incremental counter additions to full window overwrites?"
+              "How does the database schema need to change to support idempotent upserts?"
             ],
             "hints": [
-              "Incremental updates (INCRBY) are non-idempotent; executing them twice produces wrong state.",
-              "Structure sink keys around fixed window bounds so repeated writes replace existing values rather than adding to them."
+              "When Flink restarts, it replays recent events from Kafka to ensure nothing was lost. What happens if the sink was doing `count = count + 1`?",
+              "How can we make the writes to the OLAP Store idempotent so replays just overwrite the same correct number?"
             ],
-            "referenceFix": "Change storage operations from atomic increments to idempotent upserts keyed by exact window boundaries (key: ad_id:window_timestamp). During replay, the worker calculates the total accumulated window count from state and overwrites the exact aggregate value in the database.",
-            "required": true
+            "referenceFix": "Change the ClickHouse writes from atomic increments to idempotent upserts. Emit the total aggregated count per `ad_id` and `window_timestamp`, using them as the primary key for the upsert.",
+            "misconceptions": [
+              {
+                "id": "exactly_once.atomic_inc",
+                "pattern": "Atomic increments like `UPDATE counts SET clicks = clicks + 1` are safe for streaming.",
+                "challenge": "If Flink crashes and replays the last 10,000 messages from Kafka, what will those atomic increments do to the final count?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
       "source": "generated"
     },
     {
-      "id": "ad-click-aggregator/ad-click-billing-reconcile-drift",
-      "title": "Real-time Metrics Diverge from Advertiser Invoices",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.reconcile",
+      "id": "ad-click-aggregator/late-mobile-clicks",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Delayed Mobile Clicks Missing from Final Counts",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.late",
       "scenario": {
-        "symptoms": "Finance reports a persistent 5% discrepancy between daily customer billing statements and live dashboard telemetry, leading to publisher payment disputes.",
-        "interviewerSetup": "The real-time streaming aggregator calculates click totals using short-lived duplicate deduplication state (5-minute TTL). Delayed mobile clicks arriving hours later and delayed click-fraud flags are not reflected in real-time counts."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-ingest",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 150
-            },
-            "data": {
-              "kind": "ingestion",
-              "label": "Click Ingestion API"
-            }
-          },
-          {
-            "id": "node-kafka",
-            "type": "systemNode",
-            "position": {
-              "x": 250,
-              "y": 150
-            },
-            "data": {
-              "kind": "topic",
-              "label": "Kafka Click Stream"
-            }
-          },
-          {
-            "id": "node-stream",
-            "type": "systemNode",
-            "position": {
-              "x": 450,
-              "y": 80
-            },
-            "data": {
-              "kind": "t-flink",
-              "label": "Realtime Stream Aggregator"
-            }
-          },
-          {
-            "id": "node-datalake",
-            "type": "systemNode",
-            "position": {
-              "x": 450,
-              "y": 240
-            },
-            "data": {
-              "kind": "data-lake",
-              "label": "Raw Clicks Data Lake (S3)"
-            }
-          },
-          {
-            "id": "node-spark",
-            "type": "systemNode",
-            "position": {
-              "x": 660,
-              "y": 240
-            },
-            "data": {
-              "kind": "t-spark",
-              "label": "Daily Reconciliation Job"
-            }
-          },
-          {
-            "id": "node-billing",
-            "type": "systemNode",
-            "position": {
-              "x": 660,
-              "y": 80
-            },
-            "data": {
-              "kind": "database",
-              "label": "Billing Ledger DB"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "edge-ingest-kafka",
-            "source": "node-ingest",
-            "target": "node-kafka",
-            "label": "Produce Event"
-          },
-          {
-            "id": "edge-kafka-stream",
-            "source": "node-kafka",
-            "target": "node-stream",
-            "label": "Real-Time Pipeline"
-          },
-          {
-            "id": "edge-kafka-lake",
-            "source": "node-kafka",
-            "target": "node-datalake",
-            "label": "Raw Event Archival"
-          },
-          {
-            "id": "edge-stream-billing",
-            "source": "node-stream",
-            "target": "node-billing",
-            "label": "Direct Billing Writes (Broken)"
-          },
-          {
-            "id": "edge-lake-spark",
-            "source": "node-datalake",
-            "target": "node-spark",
-            "label": "Batch Processing"
-          },
-          {
-            "id": "edge-spark-billing",
-            "source": "node-spark",
-            "target": "node-billing",
-            "label": "Final Invoice Ledger"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "Advertisers report a permanent gap in dashboard metrics: clicks from mobile users passing through subway tunnels are captured by Kafka, but never appear in the dashboard if they arrive 15 minutes late.",
+        "interviewerSetup": "Flink is using processing time or strict event-time watermarks. Late clicks fall outside the window and are dropped."
       },
       "incident": {
         "nodeIds": [
-          "node-stream",
-          "node-billing"
+          "n-kafka",
+          "n-flink",
+          "n-clickhouse"
         ],
         "edgeIds": [
-          "edge-stream-billing"
+          "e4",
+          "e6"
         ],
-        "headline": "Invoices generated directly from low-latency stream count estimates without batch reconciliation"
+        "headline": "Delayed mobile clicks are dropped from real-time dashboard metrics."
       },
       "miniPack": {
         "agenda": [
           {
             "id": "incident.fix",
             "stage": "incident",
-            "dimension": "tradeoffs",
+            "dimension": "architecture",
             "weight": 3,
-            "goal": "Establish a dual-path (Lambda/Kappa) reconciliation mechanism where stream counts drive fast estimates and batch jobs generate official invoices.",
-            "opener": "The system relies directly on real-time stream totals to bill clients, missing late clicks and invalid click corrections. How should the architecture be modified for financial correctness?",
+            "required": true,
+            "goal": "Assign clicks to the right minute despite delays and out-of-order arrival.",
+            "opener": "Advertisers noticed a gap in their metrics: clicks from mobile users delayed by subway tunnels are captured, but never appear in the dashboard if they arrive 15 minutes late. Look at the stream aggregator. What's wrong and how do we fix it?",
             "evidence": {
-              "strong": "Decouples low-latency dashboard counts from financial settlement. Uses raw append-only click logs in object storage to run an offline daily batch reconciliation (e.g. Spark) with full 24-hour deduplication and fraud model scoring as the authoritative billing source of truth.",
-              "adequate": "Proposes running a batch job to recalculate numbers, but doesn't explain how dashboard data and billing invoices are isolated or reconciled.",
-              "weak": "Suggests increasing streaming TTL deduplication windows indefinitely or running real-time fraud models on streaming instances directly."
+              "strong": "Identifies that late events are being dropped due to strict windowing. Fixes it by using event-time windows with watermarks and an `allowedLateness` parameter. Ensures the OLAP sink can accept retroactive upserts to older windows.",
+              "adequate": "Suggests using event time instead of processing time, but misses the need to configure allowed lateness and retroactive upserts.",
+              "weak": "Suggests holding all data in Flink for 15 minutes before writing anything."
             },
-            "misconceptions": [
-              {
-                "id": "rec.stream_bills",
-                "pattern": "Believes stream aggregation results are complete and accurate enough to directly issue financial invoices.",
-                "challenge": "What happens when a mobile client syncs 2 hours of offline clicks, or an offline bot detector flags 10,000 invalid clicks overnight? How can a 5-minute stream window handle that?"
-              }
-            ],
             "probes": [
-              "How do you handle audit trails and telemetry when reconciliation updates previously reported counts?",
-              "What SLA thresholds should trigger an engineer alert if batch and streaming counts diverge beyond expected error margins?"
+              "How does emitting late updates affect the queries running on the OLAP store?"
             ],
             "hints": [
-              "Real-time streaming prioritizes speed; batch processing prioritizes completeness and accuracy.",
-              "Treat streaming counts as provisional estimates and batch recomputations as immutable source of truth."
+              "If the aggregator closes a 1-minute window exactly when the clock ticks over, what happens to data delayed by the network?",
+              "How do we configure event-time processing in Flink to emit an early result, but keep the window open for late arrivals?"
             ],
-            "referenceFix": "Designate real-time stream outputs as fast, estimated metrics for advertiser operational dashboards. Archive immutable raw click events into object storage. Run a daily batch job to compute precise daily billing tables with full window deduplication and fraud scrubbing, writing final invoice numbers to the billing ledger.",
-            "required": true
+            "referenceFix": "Switch Flink to event-time processing using the click timestamp. Configure watermarks and set `allowedLateness` to 15+ minutes. When late clicks arrive, Flink will emit a retroactive update, which ClickHouse will upsert into the correct past window.",
+            "misconceptions": [
+              {
+                "id": "time.processing_delay",
+                "pattern": "We should just wait 15 minutes before emitting any window results.",
+                "challenge": "Advertisers want real-time dashboards that update within seconds. Can we afford to delay all metrics by 15 minutes just to catch a few late clicks?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",

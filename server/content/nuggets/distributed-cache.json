@@ -1,247 +1,285 @@
 {
+  "schemaVersion": 2,
   "promptId": "distributed-cache",
   "packVersion": "pack-af99a2b3",
   "inputsFingerprint": "8c526cc4e2baf928b308e9cd482fbd9b117b9ae4ce6c31250c8b85f43beb5ce4",
+  "design": {
+    "summary": "This distributed caching architecture sits between the application servers and the backend database. Application instances use a Cache Router to locate keys across multiple cache shards, while a Cluster Manager monitors node health and updates the routing topology in an etcd Config Store. The caching layer uses primary nodes for writes and replicas for reads to shield the database from heavy traffic.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "app-1",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "service",
+            "label": "App Instance A"
+          }
+        },
+        {
+          "id": "app-2",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {
+            "kind": "service",
+            "label": "App Instance B"
+          }
+        },
+        {
+          "id": "router",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "router",
+            "label": "Cache Router"
+          }
+        },
+        {
+          "id": "manager",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 430
+          },
+          "data": {
+            "kind": "orchestrator",
+            "label": "Cluster Manager"
+          }
+        },
+        {
+          "id": "etcd",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 560
+          },
+          "data": {
+            "kind": "t-etcd",
+            "label": "Config Store"
+          }
+        },
+        {
+          "id": "shard-a-primary",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-redis",
+            "label": "Shard A Leader"
+          }
+        },
+        {
+          "id": "shard-a-replica",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "replica",
+            "label": "Shard A Follower"
+          }
+        },
+        {
+          "id": "shard-b-primary",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "t-redis",
+            "label": "Shard B Leader"
+          }
+        },
+        {
+          "id": "shard-b-replica",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 430
+          },
+          "data": {
+            "kind": "replica",
+            "label": "Shard B Follower"
+          }
+        },
+        {
+          "id": "db-primary",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-postgres",
+            "label": "DB Leader"
+          }
+        },
+        {
+          "id": "db-replica",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "t-postgres",
+            "label": "DB Follower"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "app-1",
+          "target": "router",
+          "label": "get/set"
+        },
+        {
+          "id": "e2",
+          "source": "app-2",
+          "target": "router",
+          "label": "get/set"
+        },
+        {
+          "id": "e3",
+          "source": "app-1",
+          "target": "db-replica",
+          "label": "read miss"
+        },
+        {
+          "id": "e4",
+          "source": "app-1",
+          "target": "db-primary",
+          "label": "write"
+        },
+        {
+          "id": "e5",
+          "source": "router",
+          "target": "etcd",
+          "label": "watch topology"
+        },
+        {
+          "id": "e6",
+          "source": "router",
+          "target": "shard-a-primary",
+          "label": "route write"
+        },
+        {
+          "id": "e7",
+          "source": "router",
+          "target": "shard-b-primary",
+          "label": "route write"
+        },
+        {
+          "id": "e8",
+          "source": "router",
+          "target": "shard-a-replica",
+          "label": "route read"
+        },
+        {
+          "id": "e9",
+          "source": "router",
+          "target": "shard-b-replica",
+          "label": "route read"
+        },
+        {
+          "id": "e10",
+          "source": "shard-a-primary",
+          "target": "shard-a-replica",
+          "label": "replicate",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e11",
+          "source": "shard-b-primary",
+          "target": "shard-b-replica",
+          "label": "replicate",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e12",
+          "source": "db-primary",
+          "target": "db-replica",
+          "label": "replicate",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e13",
+          "source": "manager",
+          "target": "etcd",
+          "label": "update"
+        },
+        {
+          "id": "e14",
+          "source": "manager",
+          "target": "shard-a-primary",
+          "label": "health check"
+        },
+        {
+          "id": "e15",
+          "source": "manager",
+          "target": "shard-b-primary",
+          "label": "health check"
+        },
+        {
+          "id": "e16",
+          "source": "app-2",
+          "target": "db-replica",
+          "label": "read miss"
+        },
+        {
+          "id": "e17",
+          "source": "app-2",
+          "target": "db-primary",
+          "label": "write"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "distributed-cache/mod-n-remap-storm",
-      "title": "Adding cache nodes causes massive remapping storm",
+      "id": "distributed-cache/synchronized-ttls",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Synchronized TTL miss storm",
       "minutes": 3,
-      "parentAgendaItemId": "deep.hashing",
+      "parentAgendaItemId": "deep.eviction",
       "scenario": {
-        "symptoms": "Expanding the memcached ring from 20 to 22 nodes dropped hit ratio from 92% to 40% for an hour. Origin DB CPU doubled during remapping.",
-        "interviewerSetup": "Clients use naive hash mod N without consistent hashing or virtual nodes; key ownership reshuffles entirely on scale-out."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-app",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "App tier"
-            }
-          },
-          {
-            "id": "n-c1",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 80
-            },
-            "data": {
-              "kind": "cache",
-              "label": "Cache A"
-            }
-          },
-          {
-            "id": "n-c2",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 200
-            },
-            "data": {
-              "kind": "cache",
-              "label": "Cache B"
-            }
-          },
-          {
-            "id": "n-db",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "database",
-              "label": "Origin DB"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-app",
-            "target": "n-c1",
-            "label": "mod N keys"
-          },
-          {
-            "id": "e2",
-            "source": "n-app",
-            "target": "n-c2",
-            "label": "Remapped misses"
-          },
-          {
-            "id": "e3",
-            "source": "n-app",
-            "target": "n-db",
-            "label": "Thundering herd"
-          }
-        ]
+        "symptoms": "Every hour on the hour, the cache hit ratio plummets from 95% to 60% for a few minutes. Concurrently, read IOPS on the DB Follower spike by 400%, triggering latency alerts.",
+        "interviewerSetup": "All cached items are given an exact 1-hour TTL without any jitter. When a batch of keys is loaded at once, they expire at the exact same second, causing a cache stampede that overwhelms the database replica."
       },
       "incident": {
         "nodeIds": [
-          "n-app"
+          "shard-a-primary",
+          "shard-b-primary",
+          "db-replica"
         ],
-        "edgeIds": [
-          "e1",
-          "e2",
-          "e3"
-        ],
-        "headline": "Mod-N hashing remaps most keys on topology change"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "scalability",
-            "weight": 3,
-            "required": true,
-            "goal": "Ensure node additions or removals do not cause massive remapping of keys.",
-            "opener": "Adding two nodes melted the database—the client hashing path is highlighted. Why and how do you fix it?",
-            "evidence": {
-              "strong": "Explains consistent hashing with virtual nodes to distribute the load evenly and minimize key movement.",
-              "adequate": "Mentions consistent hashing to avoid total reshuffling, but misses the skew issues solved by virtual nodes.",
-              "weak": "Uses simple modulo hashing, causing a near total cache miss storm on resize."
-            },
-            "misconceptions": [
-              {
-                "id": "modulo_hashing",
-                "pattern": "Using hash of key modulo number of nodes.",
-                "challenge": "If the cluster size changes from 10 to 11, how many keys will still map to their previous node?"
-              }
-            ],
-            "probes": [
-              "How do you ensure data is balanced evenly across all nodes if the hash ring is sparse?",
-              "What exactly happens to the mapping of keys when a node dies?"
-            ],
-            "hints": [
-              "Think about what happens to the modulo math when the denominator changes.",
-              "How could one physical machine represent multiple points on your routing ring?"
-            ],
-            "referenceFix": "Consistent hashing with many virtual nodes, gradual weight changes, client-side proactive migration, and warmup before cutting traffic."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "distributed-cache/async-replica-serves-stale",
-      "title": "Users see stale settings after update",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.replication",
-      "scenario": {
-        "symptoms": "Feature flag updates take up to five minutes to appear. Incidents traced to reads served from async replica lagging 200k writes behind primary.",
-        "interviewerSetup": "Cache layer reads from nearest replica for latency; writes go to primary with async replication and no read-your-writes guarantee."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-app",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "App"
-            }
-          },
-          {
-            "id": "n-primary",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 80
-            },
-            "data": {
-              "kind": "cache",
-              "label": "Primary shard"
-            }
-          },
-          {
-            "id": "n-replica",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 200
-            },
-            "data": {
-              "kind": "cache",
-              "label": "Async replica"
-            }
-          },
-          {
-            "id": "n-user",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "user",
-              "label": "Users"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-app",
-            "target": "n-primary",
-            "label": "Write"
-          },
-          {
-            "id": "e2",
-            "source": "n-app",
-            "target": "n-replica",
-            "label": "Read local"
-          },
-          {
-            "id": "e3",
-            "source": "n-primary",
-            "target": "n-replica",
-            "label": "Replication lag"
-          },
-          {
-            "id": "e4",
-            "source": "n-replica",
-            "target": "n-user",
-            "label": "Stale response"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-replica"
-        ],
-        "edgeIds": [
-          "e2",
-          "e4"
-        ],
-        "headline": "Local replica reads miss recent writes"
+        "edgeIds": [],
+        "headline": "Hit ratio drops at the top of the hour"
       },
       "miniPack": {
         "agenda": [
@@ -249,31 +287,31 @@
             "id": "incident.fix",
             "stage": "incident",
             "dimension": "reliability",
-            "weight": 3,
+            "weight": 1,
             "required": true,
-            "goal": "Provide continuous availability of cached data during node failures.",
-            "opener": "Config updates lag for minutes—the replication path is highlighted. How do you tighten consistency?",
+            "goal": "Identify the lack of TTL jitter causing simultaneous expiry.",
+            "opener": "We're seeing a massive drop in hit ratio right at the top of every hour, which is hammering the database replica. Look at the shards and the DB. What's breaking?",
             "evidence": {
-              "strong": "Designs a primary and replica setup per shard with asynchronous replication and automatic failover, understanding the trade-off of potentially losing recent writes.",
-              "adequate": "Mentions replication to a backup node to prevent data loss, but the failover mechanics are manual or vague.",
-              "weak": "Assumes consistent hashing alone solves failure by routing to the next node, ignoring the massive cache miss penalty."
+              "strong": "Recognizes that keys are expiring simultaneously due to a fixed TTL. Recommends adding random jitter to the TTL (e.g., 60 minutes +/- 5 minutes) to spread out expirations.",
+              "adequate": "Suggests the keys are expiring at the same time and proposes staggering the inserts or refreshing them early.",
+              "weak": "Guesses that the database is running an hourly backup or that there is a cron job querying the database directly."
             },
-            "misconceptions": [
-              {
-                "id": "sync_replication",
-                "pattern": "Using strict synchronous replication for a cache.",
-                "challenge": "If we wait for replicas to acknowledge every write, how does that impact our sub-millisecond latency goal?"
-              }
-            ],
             "probes": [
-              "How does a replica know it needs to take over?",
-              "Is the replication synchronous or asynchronous, and why?"
+              "How exactly do you calculate the jitter value?",
+              "If a key is extremely popular, how can we prevent a stampede even with jitter?"
             ],
             "hints": [
-              "If a node dies, the next node on the ring would be completely empty. How can we keep it warm?",
-              "Consider grouping nodes into primary and standby pairs."
+              "When do cache misses normally occur?",
+              "If the hit ratio drops exactly every 60 minutes, what does that say about how keys were inserted?"
             ],
-            "referenceFix": "Read-your-writes via primary pin or version tokens, synchronous replicate for critical keys, track replication lag and route reads, or client sticky routing."
+            "referenceFix": "Add random TTL jitter on write, staggering expirations so keys organically expire over a wider time window.",
+            "misconceptions": [
+              {
+                "id": "eviction.longer_ttl",
+                "pattern": "We should just increase the TTL to 24 hours so they don't expire as often.",
+                "challenge": "That just delays the stampede. What happens tomorrow at exactly the same time?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -282,102 +320,94 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "distributed-cache/celebrity-key-melts-shard",
-      "title": "Viral product page melts one cache shard",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.hotkeys",
+      "id": "distributed-cache/stale-membership-delay",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Dead node receives traffic",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.membership",
       "scenario": {
-        "symptoms": "Flash sale SKU drove 500k RPS against one memcached instance while siblings idle. p99 product page latency hit 2 s though overall traffic normal.",
-        "interviewerSetup": "Hot key detection disabled; no local L1 or key splitting for mega-hot entries."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-users",
-            "type": "systemNode",
-            "position": {
-              "x": 40,
-              "y": 120
-            },
-            "data": {
-              "kind": "users",
-              "label": "Shoppers"
-            }
-          },
-          {
-            "id": "n-app",
-            "type": "systemNode",
-            "position": {
-              "x": 220,
-              "y": 120
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Product API"
-            }
-          },
-          {
-            "id": "n-hot",
-            "type": "systemNode",
-            "position": {
-              "x": 420,
-              "y": 80
-            },
-            "data": {
-              "kind": "cache",
-              "label": "Hot shard"
-            }
-          },
-          {
-            "id": "n-cold",
-            "type": "systemNode",
-            "position": {
-              "x": 420,
-              "y": 200
-            },
-            "data": {
-              "kind": "cache",
-              "label": "Other shards"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-users",
-            "target": "n-app",
-            "label": "Product views"
-          },
-          {
-            "id": "e2",
-            "source": "n-app",
-            "target": "n-hot",
-            "label": "Single key"
-          },
-          {
-            "id": "e3",
-            "source": "n-app",
-            "target": "n-cold",
-            "label": "Idle"
-          }
-        ]
+        "symptoms": "Shard A Leader had a hardware failure. For a full 90 seconds, the Cache Router continued sending traffic to the dead node, resulting in a 50% overall error rate before traffic finally shifted.",
+        "interviewerSetup": "Shard A Leader experiences a hard crash. The Cluster Manager relies on 3 consecutive missed heartbeats spaced 30 seconds apart, meaning it takes 90 seconds to update etcd. Meanwhile, the Cache Router blindly trusts the stale topology in etcd and keeps sending requests to the dead node without local retries."
       },
       "incident": {
         "nodeIds": [
-          "n-hot"
+          "router",
+          "manager",
+          "etcd",
+          "shard-a-primary"
         ],
         "edgeIds": [
-          "e2"
+          "e14",
+          "e13",
+          "e5"
         ],
-        "headline": "Unmitigated hot key saturates one shard"
+        "headline": "Router slow to route around failure"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 2,
+            "required": true,
+            "goal": "Identify the slow failure detection and propagation via etcd, and propose active mitigations in the router.",
+            "opener": "Shard A Leader crashed, but the Cache Router kept sending traffic to it for 90 seconds, causing a huge error spike. Why did it take so long to route around the failure, and how can we fix it?",
+            "evidence": {
+              "strong": "Identifies that the Cluster Manager's heartbeat interval is too slow. Proposes tuning the control plane, but more importantly, adding active health checking, circuit breaking, or retry-on-error logic directly in the Cache Router to survive stale configurations.",
+              "adequate": "Points out that the Cluster Manager checks are too slow and suggests lowering the heartbeat interval so the router gets notified faster.",
+              "weak": "Suggests that etcd is down or that the router needs to be rebooted to pick up the new configuration."
+            },
+            "probes": [
+              "If we lower the heartbeat timeout too much, what new risk do we introduce?",
+              "How exactly should the Cache Router behave when it gets a connection refused error?"
+            ],
+            "hints": [
+              "Look at the path from the Cluster Manager to etcd to the Router.",
+              "If the control plane (manager/etcd) is slow to detect failures, what can the data plane (router) do to protect itself locally?"
+            ],
+            "referenceFix": "Implement circuit breaking and short-timeout retries in the Cache Router so it fails fast and tries a replica, while slightly tuning the Cluster Manager's heartbeat thresholds.",
+            "misconceptions": [
+              {
+                "id": "membership.instant_detect",
+                "pattern": "We should just set the heartbeat timeout to 100ms so it updates etcd instantly.",
+                "challenge": "If a shard is under heavy garbage collection and pauses for 200ms, what happens to the cluster state?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "distributed-cache/hot-key-meltdown",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Viral hot key meltdown",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.hotkeys",
+      "scenario": {
+        "symptoms": "During a flash sale, p99 latency spiked to 2 seconds. Metrics show Shard B Leader's CPU is pegged at 100%, while Shard A is completely idle. Overall traffic volume is within normal limits.",
+        "interviewerSetup": "A viral event drives massive traffic to a single item. Because caching is sharded by key, all requests for this hot key hash to Shard B Leader, overwhelming its CPU. The router does not use local caching or key splitting."
+      },
+      "incident": {
+        "nodeIds": [
+          "router",
+          "shard-b-primary"
+        ],
+        "edgeIds": [
+          "e7"
+        ],
+        "headline": "One shard overwhelmed by read traffic"
       },
       "miniPack": {
         "agenda": [
@@ -385,31 +415,31 @@
             "id": "incident.fix",
             "stage": "incident",
             "dimension": "scalability",
-            "weight": 3,
+            "weight": 2,
             "required": true,
-            "goal": "Prevent a single node from being overwhelmed by a massive spike in reads to one key.",
-            "opener": "One SKU hammered a single shard—the hot key path is highlighted. What would you do mid-incident?",
+            "goal": "Identify a hot key bottleneck and propose local caching or key splitting.",
+            "opener": "A flash sale just started, and Shard B Leader's CPU is pegged at 100%, causing 2-second latencies. The other shard is fine. What's the bottleneck, and how do we mitigate it?",
             "evidence": {
-              "strong": "Proposes local client-side caching, read replicas, or key splitting to distribute the read load for hot keys.",
-              "adequate": "Suggests adding more replicas to the shard, which helps reads but does not address the fundamental single-shard bottleneck.",
-              "weak": "Claims consistent hashing balances the load, forgetting that a single key always hashes to the same node."
+              "strong": "Identifies a hot partition caused by a single heavily-read key. Proposes implementing a short-lived local in-memory L1 cache in the application servers or router, or replicating the hot key across multiple nodes using random suffixes.",
+              "adequate": "Recognizes that one item is getting all the traffic and suggests adding more read replicas to Shard B.",
+              "weak": "Suggests upgrading the CPU on Shard B or scaling out the cluster with more shards to spread the load."
             },
-            "misconceptions": [
-              {
-                "id": "hashing_solves_hot_keys",
-                "pattern": "Believing that consistent hashing inherently mitigates hot keys.",
-                "challenge": "Consistent hashing distributes keys evenly, but what if ninety percent of traffic is for just one key?"
-              }
-            ],
             "probes": [
-              "How could the application nodes themselves help reduce the load on the cache cluster?",
-              "What if the hot key is heavily written to, not just read?"
+              "If we add a local L1 cache to the app instances, how do we handle cache invalidation?",
+              "If we use key splitting with random suffixes, how does the client know how to read the data?"
             ],
             "hints": [
-              "If everyone is asking for the exact same value, where is the fastest place to store it?",
-              "Can we append a random number to the key to store it in multiple places?"
+              "Why would normal overall traffic cause only one specific shard to max out?",
+              "If a single key is too hot for one node, how can we serve it without hitting the cache cluster?"
             ],
-            "referenceFix": "Hot key detection, local in-process cache, random suffix replicas of hot key, proactive replication, and request coalescing on miss."
+            "referenceFix": "Implement a short-lived (e.g., 5 seconds) local L1 cache inside the Cache Router or App Instances to absorb the massive read spike for the hot key.",
+            "misconceptions": [
+              {
+                "id": "hotkey.scale_up",
+                "pattern": "We should just add more shards to the cluster to handle the load.",
+                "challenge": "Because the traffic is for a single key, it all hashes to exactly one shard. How does adding more shards help?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -418,104 +448,32 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "distributed-cache/ttl-sync-mass-eviction",
-      "title": "Synchronized TTLs cause synchronized miss storm",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.eviction",
+      "id": "distributed-cache/replication-lag-staleness",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Stale reads on profile update",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.replication",
       "scenario": {
-        "symptoms": "Every hour on the hour, cache hit ratio drops from 95% to 60% and database IOPS spike. Metrics show mass key expiry at :00.",
-        "interviewerSetup": "All keys set TTL at insert without jitter; cron bulk refresh resets identical expiry times."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-app",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Services"
-            }
-          },
-          {
-            "id": "n-cache",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "cache",
-              "label": "Redis cluster"
-            }
-          },
-          {
-            "id": "n-db",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "database",
-              "label": "Database"
-            }
-          },
-          {
-            "id": "n-cron",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 280
-            },
-            "data": {
-              "kind": "service",
-              "label": "Refresh job"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-app",
-            "target": "n-cache",
-            "label": "Reads"
-          },
-          {
-            "id": "e2",
-            "source": "n-cache",
-            "target": "n-db",
-            "label": "Hourly misses"
-          },
-          {
-            "id": "e3",
-            "source": "n-cron",
-            "target": "n-cache",
-            "label": "Align TTL"
-          }
-        ]
+        "symptoms": "Users complain that after updating their profile settings, the page reloads and shows their old settings. The stale data persists for up to 5 seconds before eventually correcting itself.",
+        "interviewerSetup": "Writes go to the Shard A Leader, while reads are load-balanced to Shard A Follower. Asynchronous replication lag means that a user reading their own profile immediately after updating it might hit the follower before the new data arrives."
       },
       "incident": {
         "nodeIds": [
-          "n-cache",
-          "n-cron"
+          "app-1",
+          "router",
+          "shard-a-primary",
+          "shard-a-replica"
         ],
         "edgeIds": [
-          "e2",
-          "e3"
+          "e6",
+          "e8",
+          "e10"
         ],
-        "headline": "Correlated TTL expiry causes periodic miss storm"
+        "headline": "Users see old data after saving"
       },
       "miniPack": {
         "agenda": [
@@ -523,31 +481,31 @@
             "id": "incident.fix",
             "stage": "incident",
             "dimension": "data",
-            "weight": 3,
+            "weight": 2,
             "required": true,
-            "goal": "Safely free memory and handle key expiration without overwhelming the backend database.",
-            "opener": "The clock hits :00 and the DB spikes—the eviction timing path is highlighted. How do you smooth it?",
+            "goal": "Identify async cache replication lag and propose read-your-writes consistency.",
+            "opener": "Users are reporting that when they save their settings, the page reloads and shows the old values. We route cache writes to the leaders and reads to the followers. Why is this happening, and how do we fix it?",
             "evidence": {
-              "strong": "Specifies an eviction policy like LRU or LFU, and addresses cache stampedes via request coalescing or TTL jittering.",
-              "adequate": "Mentions LRU or TTL for memory management but misses the thundering herd problem on expiry.",
-              "weak": "Assumes data stays in cache forever or only expires when the user explicitly deletes it."
+              "strong": "Identifies that async replication between the cache leader and follower causes replication lag. Proposes implementing read-your-own-writes consistency, such as routing reads to the leader for a short window after a write, or tracking replication lag.",
+              "adequate": "States that the follower is behind the leader and suggests making the replication synchronous.",
+              "weak": "Suggests that the browser is caching the old page and advises clearing browser cookies."
             },
-            "misconceptions": [
-              {
-                "id": "no_stampede",
-                "pattern": "Assuming that when a key expires, it triggers just a single database read to fetch it again.",
-                "challenge": "If a key getting ten thousand requests per second expires, how many of those requests will hit the database at the exact same time?"
-              }
-            ],
             "probes": [
-              "How do we prevent a huge spike in requests from hitting the database when a popular key expires?",
-              "How does the cache node physically reclaim memory when it is full?"
+              "How can the Cache Router know if a specific user just wrote data recently?",
+              "If we route all reads to the leader to fix this, what happens to our read scalability?"
             ],
             "hints": [
-              "If multiple clients ask for an expired key at the same time, could the cache node pause them and only send one request to the database?",
-              "Could we add a bit of randomness to the expiration times?"
+              "Trace the path of a write followed immediately by a read.",
+              "How fast does data actually move from the Leader to the Follower?"
             ],
-            "referenceFix": "TTL jitter on write, stagger refresh jobs, lazy refresh before expiry, monitor expiry rate, and separate hot key TTL policy."
+            "referenceFix": "Implement read-your-own-writes consistency by having the Cache Router pin a user's reads to the leader for a short time window after they perform a write.",
+            "misconceptions": [
+              {
+                "id": "replication.sync",
+                "pattern": "We should just switch all cache replication to fully synchronous.",
+                "challenge": "If the replica has a brief network hiccup, what happens to our cache write latency?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -556,145 +514,70 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "distributed-cache/ghost-node-receives-traffic",
-      "title": "Dead cache node still receives keys after slow failure",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.membership",
+      "id": "distributed-cache/resharding-storm",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Resharding triggers remapping storm",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.hashing",
       "scenario": {
-        "symptoms": "Intermittent cache misses and timeouts after a rack power event. Gossip still lists a dead node for 90 s while clients keep routing keys there.",
-        "interviewerSetup": "Membership propagation delay with no health checks; clients trust stale ring state."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-app",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Clients"
-            }
-          },
-          {
-            "id": "n-gossip",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Membership gossip"
-            }
-          },
-          {
-            "id": "n-dead",
-            "type": "systemNode",
-            "position": {
-              "x": 460,
-              "y": 80
-            },
-            "data": {
-              "kind": "cache",
-              "label": "Dead node"
-            }
-          },
-          {
-            "id": "n-live",
-            "type": "systemNode",
-            "position": {
-              "x": 460,
-              "y": 200
-            },
-            "data": {
-              "kind": "cache",
-              "label": "Live nodes"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-app",
-            "target": "n-gossip",
-            "label": "Ring state"
-          },
-          {
-            "id": "e2",
-            "source": "n-app",
-            "target": "n-dead",
-            "label": "Stale routes"
-          },
-          {
-            "id": "e3",
-            "source": "n-gossip",
-            "target": "n-live",
-            "label": "Delayed update"
-          }
-        ]
+        "symptoms": "We added a third shard to the configuration to handle organic growth. Instantly, the overall cache hit ratio plunged to 30%, and the DB Leader was overwhelmed by write-miss load, causing a site-wide outage.",
+        "interviewerSetup": "The caching layer uses naive modulo hashing (hash(key) % N). When a new shard is added to the config store and N changes, almost all keys hash to different nodes. This triggers a massive wave of cache misses that hits the DB primary."
       },
       "incident": {
         "nodeIds": [
-          "n-gossip",
-          "n-dead"
+          "router",
+          "etcd",
+          "db-primary"
         ],
         "edgeIds": [
-          "e1",
-          "e2"
+          "e5"
         ],
-        "headline": "Stale membership routes traffic to failed node"
+        "headline": "Adding a shard crashes the database"
       },
       "miniPack": {
         "agenda": [
           {
             "id": "incident.fix",
             "stage": "incident",
-            "dimension": "reliability",
+            "dimension": "architecture",
             "weight": 3,
             "required": true,
-            "goal": "Detect node failures and propagate routing table changes reliably.",
-            "opener": "A dead node stayed in the ring—the membership path is highlighted. How do you detect and remove it fast?",
+            "goal": "Identify naive hashing causing a full key reshuffle and propose consistent hashing with safe rollout.",
+            "opener": "We just updated the config store to add a new shard. Immediately, the cache hit ratio plummeted and the database leader melted down. What went wrong with the topology update, and how do we safely scale out?",
             "evidence": {
-              "strong": "Introduces a configuration store like etcd or a gossip protocol to manage cluster state and detect failures via heartbeats.",
-              "adequate": "Mentions health checks from the proxy or client, but lacks a centralized or coordinated view of the cluster state.",
-              "weak": "Assumes nodes are statically configured or magically discoverable without a designated mechanism."
+              "strong": "Identifies that naive modulo hashing causes a massive reshuffle of key ownership when the shard count changes. Proposes implementing consistent hashing with virtual nodes to minimize key movement, and explicitly notes the need to roll out the new shard safely by pre-warming it or shifting weight gradually.",
+              "adequate": "Recognizes that keys are hashing to the wrong nodes now, and suggests consistent hashing as the primary fix without mentioning how to safely introduce the change in production.",
+              "weak": "Suggests that the new shard is broken or misconfigured, and advises rolling back the config change."
             },
-            "misconceptions": [
-              {
-                "id": "static_config",
-                "pattern": "Hardcoding IP addresses in the client configuration.",
-                "challenge": "When an auto-scaling group replaces a dead node with a new IP, how do the thousands of clients find out?"
-              }
-            ],
             "probes": [
-              "How do we prevent a split-brain scenario where clients disagree on which nodes are active?",
-              "Who is responsible for pinging the cache nodes to check their health?"
+              "How does consistent hashing ensure that adding a node only moves 1/N of the keys?",
+              "Even with consistent hashing, the new shard starts cold. How do we prevent it from overwhelming the database right after joining?"
             ],
             "hints": [
-              "We need a system that acts as a source of truth for the cluster layout.",
-              "Look into how systems like Redis Cluster or Cassandra share state among nodes."
+              "How does the Cache Router calculate which shard owns a key when the total number of shards changes?",
+              "If the mapping of keys to shards changes entirely, what happens to the existing cached data?"
             ],
-            "referenceFix": "Aggressive health probes, suspicion timeouts, client-side retry on error to alternate replicas, and faster failure detector with operator override."
+            "referenceFix": "Switch the Cache Router to use consistent hashing with virtual nodes, and safely add new shards by pre-warming them via a background script before shifting read traffic to them.",
+            "misconceptions": [
+              {
+                "id": "hashing.cache_invalidation",
+                "pattern": "We should just flush the cache when adding a node so it starts fresh.",
+                "challenge": "If the cache is empty, where do the millions of current active users read their data from?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

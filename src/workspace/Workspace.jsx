@@ -23,6 +23,7 @@ import { nuggetDebriefInTurns } from "./nuggetInterview.js";
 import { PanelResizer } from "./PanelResizer.jsx";
 import { useInterview } from "./useInterview.js";
 import { useAuth } from "../auth.jsx";
+import { DifficultyBadge } from "../components/site.jsx";
 import { useTheme } from "../theme.js";
 
 const SAVE_DELAY_MS = 800;
@@ -843,7 +844,7 @@ function Workspace({ session, prompt }) {
         <button className="workspace-round-name" onClick={() => setShowPrompt(true)}>
           {isNugget && nuggetMeta ? (
             <>
-              <span className="round-name-kicker">INCIDENT DRILL · {prompt.title}</span>
+              <span className="round-name-kicker">INCIDENT DRILL{nuggetMeta.level ? ` · LEVEL ${nuggetMeta.level}` : ""}{nuggetMeta.difficulty ? ` · ${nuggetMeta.difficulty.toUpperCase()}` : ""} · {prompt.title}</span>
               <span>{nuggetMeta.title}<ChevronDown size={14} /></span>
             </>
           ) : (
@@ -907,7 +908,10 @@ function Workspace({ session, prompt }) {
           </div>
           {isNugget && nuggetMeta && (
             <div className="nugget-scenario-banner">
-              <strong>{nuggetMeta.incident?.headline ?? "Incident drill"} · {nuggetMeta.minutes} min</strong>
+              <div className="nugget-scenario-head">
+                <strong>{nuggetMeta.incident?.headline ?? "Incident drill"} · {nuggetMeta.minutes} min</strong>
+                <DifficultyBadge difficulty={nuggetMeta.difficulty} level={nuggetMeta.level} size="sm" />
+              </div>
               {nuggetMeta.symptoms}
             </div>
           )}

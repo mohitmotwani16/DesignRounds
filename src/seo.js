@@ -184,7 +184,7 @@ export function routeMeta(path) {
     return {
       ...base,
       title: "System Design Incident Drills (2–5 min) | DesignRounds",
-      description: "Short incident nuggets: a failing architecture on the canvas, a live AI interviewer, and a quick debrief. Random drills or pick a question.",
+      description: "Short incident drills on every system design question: the design is already on the canvas, with five or six failures to fix from easy to hard, a live AI interviewer and a quick debrief.",
       jsonLd: [{ "@context": "https://schema.org", "@type": "CollectionPage", name: "Incident drills", url: absolute(path) }, breadcrumbs([["Home", "/"], ["Nuggets", "/nuggets"]])],
     };
   }

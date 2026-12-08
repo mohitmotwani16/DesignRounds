@@ -1,135 +1,339 @@
 {
+  "schemaVersion": 2,
   "promptId": "feed-ranking",
   "packVersion": "pack-22c70b49",
   "inputsFingerprint": "a8292ce37d24da3476d747017f8254828e6fab0f5f23379809f4431e878fc92d",
+  "design": {
+    "summary": "The Mobile App requests the feed through an API Gateway to the Feed Service, which coordinates the flow. Candidates are fetched from the Inventory Service, run through Integrity Filters, and trimmed by a Light Ranker before the Heavy Ranker scores them using real-time features. User actions are streamed back to update the Feature Store, ensuring the ranking models have the latest engagement signals.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "mobile",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {
+            "kind": "mobile",
+            "label": "Mobile App"
+          }
+        },
+        {
+          "id": "gateway",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 300
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "feed-service",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "service",
+            "label": "Feed Service"
+          }
+        },
+        {
+          "id": "clickstream",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 560
+          },
+          "data": {
+            "kind": "topic",
+            "label": "Events Topic"
+          }
+        },
+        {
+          "id": "inventory-service",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "service",
+            "label": "Inventory Service"
+          }
+        },
+        {
+          "id": "session-cache",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "cache",
+            "label": "Session Cache"
+          }
+        },
+        {
+          "id": "ranking-orchestrator",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 430
+          },
+          "data": {
+            "kind": "orchestrator",
+            "label": "Rank Orchestrator"
+          }
+        },
+        {
+          "id": "stream-processor",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 560
+          },
+          "data": {
+            "kind": "stream-processor",
+            "label": "Stream Processor"
+          }
+        },
+        {
+          "id": "post-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "database",
+            "label": "Post DB"
+          }
+        },
+        {
+          "id": "graph-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "graph-db",
+            "label": "Graph DB"
+          }
+        },
+        {
+          "id": "integrity-service",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "service",
+            "label": "Integrity Filters"
+          }
+        },
+        {
+          "id": "light-ranker",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 430
+          },
+          "data": {
+            "kind": "model-serving",
+            "label": "Light Ranker"
+          }
+        },
+        {
+          "id": "feature-store",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 560
+          },
+          "data": {
+            "kind": "feature-store",
+            "label": "Feature Store"
+          }
+        },
+        {
+          "id": "heavy-ranker",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 430
+          },
+          "data": {
+            "kind": "model-serving",
+            "label": "Heavy Ranker"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "mobile",
+          "target": "gateway",
+          "label": "Requests"
+        },
+        {
+          "id": "e2",
+          "source": "gateway",
+          "target": "feed-service",
+          "label": "Get Feed"
+        },
+        {
+          "id": "e3",
+          "source": "gateway",
+          "target": "clickstream",
+          "label": "Log Events",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e4",
+          "source": "feed-service",
+          "target": "session-cache",
+          "label": "Cached Feed"
+        },
+        {
+          "id": "e5",
+          "source": "feed-service",
+          "target": "inventory-service",
+          "label": "Candidates"
+        },
+        {
+          "id": "e6",
+          "source": "inventory-service",
+          "target": "post-db",
+          "label": "Posts"
+        },
+        {
+          "id": "e7",
+          "source": "inventory-service",
+          "target": "graph-db",
+          "label": "Graph"
+        },
+        {
+          "id": "e8",
+          "source": "feed-service",
+          "target": "ranking-orchestrator",
+          "label": "Rank"
+        },
+        {
+          "id": "e9",
+          "source": "ranking-orchestrator",
+          "target": "integrity-service",
+          "label": "Scores"
+        },
+        {
+          "id": "e10",
+          "source": "ranking-orchestrator",
+          "target": "light-ranker",
+          "label": "Trim"
+        },
+        {
+          "id": "e11",
+          "source": "ranking-orchestrator",
+          "target": "heavy-ranker",
+          "label": "Score"
+        },
+        {
+          "id": "e12",
+          "source": "light-ranker",
+          "target": "feature-store",
+          "label": "Features"
+        },
+        {
+          "id": "e13",
+          "source": "heavy-ranker",
+          "target": "feature-store",
+          "label": "Features"
+        },
+        {
+          "id": "e14",
+          "source": "clickstream",
+          "target": "stream-processor",
+          "label": "Process",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e15",
+          "source": "stream-processor",
+          "target": "feature-store",
+          "label": "Updates"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "feed-ranking/deep-features",
-      "title": "Ranker Serves Stale Social Graph Features at Peak",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.features",
+      "id": "feed-ranking/stale-feed-cache",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Stale Feed on Repeat Visits",
+      "minutes": 2,
+      "parentAgendaItemId": "deep.freshness",
       "scenario": {
-        "symptoms": "Feed relevance scores flatline during prime time; feature fetch timeouts cause the ranker to fall back to popularity-only ordering.",
-        "interviewerSetup": "High-cardinality social graph features are computed in batch nightly while the ranker expects sub-100ms online lookups."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-feed",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Feed API"
-            }
-          },
-          {
-            "id": "node-rank",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "Ranking Service"
-            }
-          },
-          {
-            "id": "node-fs",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "kv-store",
-              "label": "Feature Store"
-            }
-          },
-          {
-            "id": "node-batch",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 300
-            },
-            "data": {
-              "kind": "batch-job",
-              "label": "Nightly Graph Job"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-feed",
-            "target": "node-rank",
-            "label": "Rank candidates"
-          },
-          {
-            "id": "e2",
-            "source": "node-rank",
-            "target": "node-fs",
-            "label": "Feature lookup"
-          },
-          {
-            "id": "e3",
-            "source": "node-batch",
-            "target": "node-fs",
-            "label": "Daily refresh"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "Users report seeing the exact same 20 posts in the same order when they reopen the app hours later. Cache hit rates on the feed cache are near 100% for returning users, but session-over-session user engagement is dropping.",
+        "interviewerSetup": "The Feed Service caches the ranked page keyed by user_id without a TTL, meaning candidates are never refreshed until manually forced."
       },
       "incident": {
         "nodeIds": [
-          "node-fs",
-          "node-rank"
+          "feed-service",
+          "session-cache"
         ],
         "edgeIds": [
-          "e2"
+          "e4"
         ],
-        "headline": "Stale batch-only features cause ranker timeouts and generic fallback ranking"
+        "headline": "Session cache never expires, blocking fresh candidates."
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_features",
+            "id": "incident.fix",
             "stage": "incident",
-            "dimension": "data",
-            "weight": 3,
+            "dimension": "reliability",
+            "weight": 1,
             "required": true,
-            "goal": "Choose and serve the features that matter most for feed ranking.",
-            "opener": "Which features would carry the most signal, and how fresh do they need to be?",
+            "goal": "Invalidate or expire the session cache so users get a fresh feed on new visits.",
+            "opener": "Users are complaining they see the same posts all day. Take a look at the Feed Service and Session Cache—what's causing the staleness and how do we fix it?",
             "evidence": {
-              "strong": "Viewer-author affinity from past interactions, post type and age, early engagement velocity from a stream, viewer's history with similar posts, friends' engagement on the post, context; served from a feature store with stream-updated counters.",
-              "adequate": "Lists reasonable features but not freshness or how they're computed.",
-              "weak": "Only post popularity."
+              "strong": "Identifies the lack of a cache TTL. Proposes a short TTL (e.g., 5-15 minutes) or session-based bucketing, combined with tracking seen posts to demote them on subsequent visits.",
+              "adequate": "Suggests adding a TTL to the cache.",
+              "weak": "Suggests disabling the cache entirely or retraining the model."
             },
-            "misconceptions": [
-              {
-                "id": "feat.popularity",
-                "pattern": "Thinks global popularity is the strongest signal.",
-                "challenge": "A viral post from a stranger versus a close friend's update: which does the person care about?"
-              }
-            ],
             "probes": [
-              "How would you compute how close two people are?",
-              "How quickly must engagement counts update?"
+              "How long should the TTL be?",
+              "How do we prevent showing the exact same posts even after the TTL expires?"
             ],
             "hints": [
-              "Relationships matter in a social feed.",
-              "Early reactions predict later ones."
+              "When a user requests their feed, the Feed Service checks the Session Cache first.",
+              "If a user closes the app and opens it 3 hours later, what tells the cache to fetch new posts?"
             ],
-            "referenceFix": "Affinity, post type and age, stream-updated engagement velocity, viewer history and friends' engagement served from a feature store."
+            "referenceFix": "Add a short TTL (e.g., 5-15 mins) to the Session Cache to reset the feed on new sessions, and implement seen-post tracking to downrank previously viewed content.",
+            "misconceptions": [
+              {
+                "id": "cache.disable",
+                "pattern": "Turn off the cache to guarantee freshness.",
+                "challenge": "If we drop the cache, what happens to our heavy ranker's load during navigation or rapid page reloads?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -138,135 +342,62 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "feed-ranking/deep-integrity",
-      "title": "Clickbait Surge Bypasses Static Ranker Weights",
+      "id": "feed-ranking/integrity-signals-ignored",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Clickbait Surge Bypasses Rules",
       "minutes": 3,
       "parentAgendaItemId": "deep.integrity",
       "scenario": {
-        "symptoms": "Policy team reports a 5x spike in low-quality clickbait in top feed slots despite unchanged model weights.",
-        "interviewerSetup": "Integrity rules live in a separate config service but the ranker only applies a static downrank multiplier baked into model features."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-rank",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "Ranker"
-            }
-          },
-          {
-            "id": "node-policy",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 300
-            },
-            "data": {
-              "kind": "rules-engine",
-              "label": "Policy Rules"
-            }
-          },
-          {
-            "id": "node-feed",
-            "type": "systemNode",
-            "position": {
-              "x": 320,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Feed API"
-            }
-          },
-          {
-            "id": "node-mod",
-            "type": "systemNode",
-            "position": {
-              "x": 320,
-              "y": 300
-            },
-            "data": {
-              "kind": "content-moderation",
-              "label": "Safety Scores"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-feed",
-            "target": "node-rank",
-            "label": "Score posts"
-          },
-          {
-            "id": "e2",
-            "source": "node-mod",
-            "target": "node-rank",
-            "label": "Safety features"
-          },
-          {
-            "id": "e3",
-            "source": "node-policy",
-            "target": "node-feed",
-            "label": "Post-filter (unused)"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "The policy team reports a 5x spike in low-quality clickbait reaching the top of users' feeds. The Integrity Service was recently updated to accurately flag these posts, but they are still ranking highly.",
+        "interviewerSetup": "Integrity scores are being passed into the Heavy Ranker as standard features. Because clickbait drives clicks, the model learns to favor these posts, overpowering the integrity penalty feature."
       },
       "incident": {
         "nodeIds": [
-          "node-policy",
-          "node-rank"
+          "ranking-orchestrator",
+          "heavy-ranker",
+          "integrity-service"
         ],
         "edgeIds": [
-          "e3"
+          "e9",
+          "e11"
         ],
-        "headline": "Policy downrank rules not applied on hot ranking path"
+        "headline": "Engagement model overrides integrity signals."
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_integrity",
+            "id": "incident.fix",
             "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
+            "dimension": "architecture",
+            "weight": 2,
             "required": true,
-            "goal": "Keep harmful and low-quality posts down without retraining the ranker for every policy change.",
-            "opener": "How do spam, clickbait and misinformation stay out of the top of the feed?",
+            "goal": "Decouple integrity enforcement from the engagement ranking model.",
+            "opener": "Clickbait is taking over feeds even though the Integrity Service flags it correctly. Looking at how the Rank Orchestrator uses these models, why is bad content winning and how do we stop it?",
             "evidence": {
-              "strong": "Separate integrity classifiers per issue, applied as hard filters for violations and multiplicative demotions for borderline content, so policy changes don't require retraining the engagement model; outrage-bait counteracted with quality signals and surveys.",
-              "adequate": "Adds a filter for bad content but folds everything into the ranker.",
-              "weak": "Assumes engagement ranking will handle it."
+              "strong": "Explains that the engagement model optimizes for clicks and out-weighs the integrity feature. Proposes applying the Integrity Service outputs as a hard filter or a final multiplicative demotion *after* the heavy ranker, so policy overrides engagement.",
+              "adequate": "Suggests filtering the posts out before they reach the heavy ranker or multiplying the final score.",
+              "weak": "Suggests retraining the heavy ranker or changing the clickbait rules."
             },
-            "misconceptions": [
-              {
-                "id": "int.ranker_learns",
-                "pattern": "Believes the engagement model will learn to avoid harmful posts.",
-                "challenge": "If misleading posts get more comments, what does an engagement model learn?"
-              }
-            ],
             "probes": [
-              "Why keep integrity models separate from the ranker?",
-              "What's the difference between removing and demoting?"
+              "Should we filter these before or after the heavy ranker?",
+              "What's the downside of using strict rules instead of ML model features?"
             ],
             "hints": [
-              "Policy changes faster than ranking models retrain.",
-              "Not everything borderline needs removal."
+              "Think about what the Heavy Ranker is optimizing for.",
+              "If an integrity score is just one of 1,000 features going into a neural net, can we guarantee it downranks the post?"
             ],
-            "referenceFix": "Separate per-issue integrity classifiers applied as filters or demotions, independent of the engagement ranker."
+            "referenceFix": "Apply integrity scores as a final-pass multiplicative demotion or strict filter in the Ranking Orchestrator, completely separating policy enforcement from the engagement model.",
+            "misconceptions": [
+              {
+                "id": "model.retrain_integrity",
+                "pattern": "Just retrain the Heavy Ranker to learn that clickbait is bad.",
+                "challenge": "If we retrain the heavy model for every policy update, how long does it take to deploy a new rule? And how do we label enough data?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -275,271 +406,58 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "feed-ranking/deep-freshness",
-      "title": "Repeat Visits Show Identical Feed for Hours",
+      "id": "feed-ranking/retention-drop-negative-signals",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Short-Term Lift Masks Retention Drop",
       "minutes": 3,
-      "parentAgendaItemId": "deep.freshness",
+      "parentAgendaItemId": "hl.value",
       "scenario": {
-        "symptoms": "Users report seeing the same posts after reopening the app; session dedupe cache never expires and blocks new candidates.",
-        "interviewerSetup": "The feed service caches the entire ranked page keyed only by user_id without session or time bucketing."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-client",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "mobile",
-              "label": "Mobile App"
-            }
-          },
-          {
-            "id": "node-feed",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Feed Service"
-            }
-          },
-          {
-            "id": "node-cache",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "cache",
-              "label": "Seen-Post Cache"
-            }
-          },
-          {
-            "id": "node-rank",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "Ranker"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-client",
-            "target": "node-feed",
-            "label": "Fetch feed"
-          },
-          {
-            "id": "e2",
-            "source": "node-feed",
-            "target": "node-cache",
-            "label": "Filter seen"
-          },
-          {
-            "id": "e3",
-            "source": "node-feed",
-            "target": "node-rank",
-            "label": "Rank page"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "A new ranking model version increased click-through rates by 4%, but user 'hides' and 'reports' spiked by 30%, and 30-day retention is steadily dropping.",
+        "interviewerSetup": "The heavy ranker predicts only the probability of a click or like, entirely ignoring negative user actions like hides or reports, thus promoting polarizing content."
       },
       "incident": {
         "nodeIds": [
-          "node-cache"
+          "clickstream",
+          "heavy-ranker"
         ],
-        "edgeIds": [
-          "e2"
-        ],
-        "headline": "Unbounded seen-post cache prevents feed refresh between sessions"
+        "edgeIds": [],
+        "headline": "Ranker optimizes for clicks but ignores negative interactions."
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_freshness",
-            "stage": "incident",
-            "dimension": "scalability",
-            "weight": 3,
-            "required": true,
-            "goal": "Keep the feed fresh and varied across repeated visits.",
-            "opener": "Someone opens the feed, closes it, and opens it again ten minutes later. What do they see?",
-            "evidence": {
-              "strong": "Tracks seen posts and demotes them unless there's new activity, caches the ranked list briefly for navigation, re-ranks on new sessions with fresh signals, pre-ranks when a session is likely, and applies author and type diversity rules.",
-              "adequate": "Removes seen posts but no caching or diversity plan.",
-              "weak": "Shows the same ranking again."
-            },
-            "misconceptions": [
-              {
-                "id": "fresh.recompute",
-                "pattern": "Recomputes the full ranking on every scroll event.",
-                "challenge": "What does that cost, and do people notice the difference between scrolls?"
-              }
-            ],
-            "probes": [
-              "How do you avoid ten posts from one page in a row?",
-              "When would you rank ahead of time?"
-            ],
-            "hints": [
-              "Remember what was shown.",
-              "Rules in a final pass control repetition."
-            ],
-            "referenceFix": "Seen-post tracking, brief caching, fresh re-ranking per session, opportunistic pre-ranking and diversity rules."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "feed-ranking/deep-experiments",
-      "title": "Short-Term Lift Masks Long-Term Engagement Regression",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.experiments",
-      "scenario": {
-        "symptoms": "An experiment shows +4% clicks for 3 days but 30-day retention drops 2%; experiment analysis only aggregates daily metrics.",
-        "interviewerSetup": "Experiment exposure is logged but cohort analysis pipelines join on device_id inconsistently across mobile and web."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-feed",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Feed Service"
-            }
-          },
-          {
-            "id": "node-exp",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "experimentation",
-              "label": "Experiment SDK"
-            }
-          },
-          {
-            "id": "node-events",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "ingestion",
-              "label": "Event Pipeline"
-            }
-          },
-          {
-            "id": "node-wh",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 300
-            },
-            "data": {
-              "kind": "warehouse",
-              "label": "Metrics Warehouse"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-feed",
-            "target": "node-exp",
-            "label": "Assign variant"
-          },
-          {
-            "id": "e2",
-            "source": "node-feed",
-            "target": "node-events",
-            "label": "Log impressions"
-          },
-          {
-            "id": "e3",
-            "source": "node-events",
-            "target": "node-wh",
-            "label": "Load metrics"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-wh",
-          "node-exp"
-        ],
-        "edgeIds": [
-          "e3"
-        ],
-        "headline": "Broken exposure join invalidates long-horizon experiment conclusions"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_experiments",
+            "id": "incident.fix",
             "stage": "incident",
             "dimension": "tradeoffs",
-            "weight": 3,
+            "weight": 2,
             "required": true,
-            "goal": "Prove changes help in the long run.",
-            "opener": "How would you know a new ranking change is good for people over months, not days?",
+            "goal": "Implement a value model that accounts for both positive and negative actions.",
+            "opener": "Our clicks are up, but users are hiding posts and leaving the app. Looking at the Heavy Ranker and the events we stream back, what is the model missing and how should we score candidates instead?",
             "evidence": {
-              "strong": "A/B tests on meaningful interactions and return visits with guardrails (hide and report rates, integrity prevalence, survey satisfaction), long-running holdouts to catch long-term harm, and care with novelty effects.",
-              "adequate": "An A/B test on engagement with no long-term view.",
-              "weak": "Ships on offline metrics."
+              "strong": "Identifies that the model maximizes P(click) but ignores P(hide). Proposes multi-task learning to predict probabilities for multiple action types, combined into a single final score using a weighted value equation where negative actions have heavy negative weights.",
+              "adequate": "Suggests training the model to predict hides and penalizing posts that get hidden.",
+              "weak": "Suggests rolling back the model without fixing the core measurement issue."
             },
-            "misconceptions": [
-              {
-                "id": "exp.short",
-                "pattern": "Trusts a one-week engagement lift.",
-                "challenge": "A change lifts comments for a week and then retention falls slowly. How would you have seen it?"
-              }
-            ],
             "probes": [
-              "Which metric would stop a launch even if engagement rose?",
-              "Why keep a group on the old system for months?"
+              "How do we combine a 5% chance of a click and a 1% chance of a hide into one number?",
+              "How do we decide the exact weights for clicks versus hides?"
             ],
             "hints": [
-              "Short-term and long-term effects can disagree.",
-              "Survey answers measure satisfaction directly."
+              "The Heavy Ranker currently only outputs one prediction: probability of a click.",
+              "If we know a user has a high probability of hiding a post, how can we subtract that from their ranking score?"
             ],
-            "referenceFix": "A/B tests with integrity and satisfaction guardrails plus long-running holdouts to catch slow harm."
+            "referenceFix": "Update the Heavy Ranker to a multi-task model that predicts probabilities of several actions (clicks, likes, hides), and rank using a value function with negative weights for hides.",
+            "misconceptions": [
+              {
+                "id": "model.filter_reports",
+                "pattern": "Filter out posts with lots of reports before ranking.",
+                "challenge": "What about new polarizing posts that haven't accumulated reports yet? How do we predict their impact for a specific user?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -548,135 +466,62 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "feed-ranking/deep-serving",
-      "title": "Peak Traffic Exhausts Ranker Thread Pool",
+      "id": "feed-ranking/stream-processor-lag",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Viral Posts Lack Real-Time Context",
       "minutes": 4,
-      "parentAgendaItemId": "deep.serving",
+      "parentAgendaItemId": "deep.features",
       "scenario": {
-        "symptoms": "During evening peak, feed API P99 exceeds 2s; ranker queue depth grows unbounded and clients receive HTTP 503.",
-        "interviewerSetup": "The feed API synchronously calls the ranker for 500 candidates per request with no deadline or partial fallback."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-client",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "client",
-              "label": "Clients"
-            }
-          },
-          {
-            "id": "node-feed",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Feed API"
-            }
-          },
-          {
-            "id": "node-rank",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 150
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "Ranker Pool"
-            }
-          },
-          {
-            "id": "node-cache",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 300
-            },
-            "data": {
-              "kind": "cache",
-              "label": "Hot Post Cache"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-client",
-            "target": "node-feed",
-            "label": "Scroll requests"
-          },
-          {
-            "id": "e2",
-            "source": "node-feed",
-            "target": "node-rank",
-            "label": "Score 500 items"
-          },
-          {
-            "id": "e3",
-            "source": "node-feed",
-            "target": "node-cache",
-            "label": "Optional fallback"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "During major news events, engagement velocity features are missing for trending posts. Stream consumer lag on the Events Topic grows to 3 hours, causing the Feature Store to serve stale counters.",
+        "interviewerSetup": "The Stream Processor attempts to write every single like/view event to the Feature Store individually, causing massive database write contention and lag during traffic spikes."
       },
       "incident": {
         "nodeIds": [
-          "node-rank",
-          "node-feed"
+          "clickstream",
+          "stream-processor",
+          "feature-store"
         ],
         "edgeIds": [
-          "e2"
+          "e14",
+          "e15"
         ],
-        "headline": "Synchronous full-candidate ranking exceeds latency budget at peak load"
+        "headline": "Stream processor bottlenecks on individual database writes during peak."
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_serving",
+            "id": "incident.fix",
             "stage": "incident",
             "dimension": "scalability",
-            "weight": 3,
+            "weight": 2,
             "required": true,
-            "goal": "Meet the latency budget at peak load and degrade gracefully.",
-            "opener": "How does ranking stay within the time budget at peak traffic?",
+            "goal": "Aggregate events in the stream processor before writing to the feature store.",
+            "opener": "When a post goes viral, its real-time features go missing and the Stream Processor falls hours behind the Events Topic. Why is the pipeline stalling and how do we catch up?",
             "evidence": {
-              "strong": "Estimates predictions per second, batches the heavy ranker on GPUs, distils a light ranker, budgets each stage, and falls back to the light ranker's order or a cached ranking when the heavy model is slow.",
-              "adequate": "Mentions caching or scaling but no estimates or fallback.",
-              "weak": "Assumes it will be fast enough."
+              "strong": "Identifies the write bottleneck to the Feature Store. Proposes micro-batching or windowed aggregations in the Stream Processor (e.g., summing likes over 10 seconds) before writing, or using in-memory atomic increments to drastically reduce IOPS.",
+              "adequate": "Suggests increasing partitions or batching writes to the Feature Store.",
+              "weak": "Suggests adding more Stream Processor nodes without changing the write pattern."
             },
-            "misconceptions": [
-              {
-                "id": "serve.scale_out",
-                "pattern": "Believes adding servers alone fixes latency.",
-                "challenge": "If one request's model call is slow, do more servers make that request faster?"
-              }
-            ],
             "probes": [
-              "Roughly how many scores per second at peak?",
-              "What does the user see when the heavy model times out?"
+              "How do we handle the hot key problem for a single viral post?",
+              "What happens to the windowed counts if a stream processor node crashes before writing?"
             ],
             "hints": [
-              "Estimate before choosing hardware.",
-              "Have a cheaper answer ready."
+              "Every single like triggers a separate write to the Feature Store.",
+              "Do we need to write to the database 10,000 times if a post gets 10,000 likes in one minute?"
             ],
-            "referenceFix": "Per-second prediction estimates, GPU batching, a distilled light ranker, per-stage budgets and a fallback ranking."
+            "referenceFix": "Implement windowed aggregations or micro-batching in the Stream Processor to group events by post ID, drastically reducing write volume to the Feature Store.",
+            "misconceptions": [
+              {
+                "id": "db.scale_up",
+                "pattern": "Just scale up the Feature Store to handle more write IOPS.",
+                "challenge": "If a single post gets 100,000 likes a minute, it becomes a hot partition. Will scaling the whole database fix a single hot key?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -685,7 +530,76 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
+    },
+    {
+      "id": "feed-ranking/heavy-ranker-cascading-failure",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Ranker Tail Latency Exhausts Threads",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.serving",
+      "scenario": {
+        "symptoms": "During evening peak, the feed API's P99 latency exceeds 4 seconds, and users see 503 errors. Heavy Ranker GPU utilization is at 15%, but the Rank Orchestrator's thread pool is completely exhausted.",
+        "interviewerSetup": "The Rank Orchestrator sends unbatched, sequential synchronous requests to the Heavy Ranker for hundreds of candidates, causing network overhead to dominate and blocking orchestrator threads, while GPUs starve waiting for data."
+      },
+      "incident": {
+        "nodeIds": [
+          "ranking-orchestrator",
+          "light-ranker",
+          "heavy-ranker"
+        ],
+        "edgeIds": [
+          "e10",
+          "e11"
+        ],
+        "headline": "Unbatched requests exhaust orchestrator threads while GPUs starve."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 3,
+            "required": true,
+            "goal": "Implement request batching, dynamic GPU batching, and latency degradation fallbacks.",
+            "opener": "Our feed is timing out and throwing 503s at peak. The Rank Orchestrator is out of threads, but Heavy Ranker GPUs are mostly idle. What's causing this bottleneck, and how do we design a resilient serving pipeline?",
+            "evidence": {
+              "strong": "Identifies unbatched network requests and lack of timeouts. Recommends batching candidates from the Orchestrator, enabling dynamic batching on the Heavy Ranker to saturate GPUs, and adding strict per-stage latency budgets with a circuit-breaker fallback to the Light Ranker's order.",
+              "adequate": "Suggests batching requests to the heavy ranker and adding timeouts.",
+              "weak": "Suggests adding more CPU to the orchestrator or buying more GPUs."
+            },
+            "probes": [
+              "How large should our batches be over the network?",
+              "If the heavy ranker still times out after batching, what exactly should the user see on their screen?"
+            ],
+            "hints": [
+              "The Orchestrator is asking the Heavy Ranker to score 500 posts one by one.",
+              "GPUs are incredibly fast at matrix math but terrible at handling 500 separate tiny network requests."
+            ],
+            "referenceFix": "Batch candidate scoring requests from the Orchestrator, use dynamic batching in the Heavy Ranker, enforce strict latency timeouts, and gracefully fall back to the Light Ranker's order if timeouts trigger.",
+            "misconceptions": [
+              {
+                "id": "orchestrator.add_threads",
+                "pattern": "Add more threads to the Rank Orchestrator.",
+                "challenge": "If we add more threads, we'll just open more simultaneous unbatched connections. How does that help GPU throughput?"
+              },
+              {
+                "id": "ranker.bypass_light",
+                "pattern": "Bypass the Light Ranker to save time.",
+                "challenge": "The Heavy Ranker is already timing out on a small subset. Won't sending all candidates to it make the problem worse?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
     }
   ]
 }

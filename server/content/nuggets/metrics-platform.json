@@ -1,135 +1,312 @@
 {
+  "schemaVersion": 2,
   "promptId": "metrics-platform",
   "packVersion": "pack-7e90b447",
   "inputsFingerprint": "c814d3cb9be6ba0e2a2523e30441ae6710b04e56f7a14b89f7955e2ab9b94e93",
+  "design": {
+    "summary": "This architecture collects, buffers, and stores telemetry data at scale. OpenTelemetry collectors receive metrics from applications and buffer them in Kafka to absorb bursts. Ingesters write chunks to a hot TSDB for recent queries, while a compactor downsamples and moves older data to S3 cold storage. A querier serves Grafana dashboards, and an alerting ruler evaluates thresholds to trigger PagerDuty via Alertmanager.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-apps",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "client",
+            "label": "App Services"
+          }
+        },
+        {
+          "id": "n-otel-col",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "collection",
+            "label": "OTel Collectors"
+          }
+        },
+        {
+          "id": "n-kafka",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-kafka",
+            "label": "Metrics Topic"
+          }
+        },
+        {
+          "id": "n-grafana",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "t-grafana",
+            "label": "Dashboards"
+          }
+        },
+        {
+          "id": "n-ingester",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "batch-processor",
+            "label": "Ingester Fleet"
+          }
+        },
+        {
+          "id": "n-querier",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "service",
+            "label": "Query Engine"
+          }
+        },
+        {
+          "id": "n-compactor",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "batch-job",
+            "label": "Compactor"
+          }
+        },
+        {
+          "id": "n-tsdb-hot",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "timeseries-db",
+            "label": "Hot TSDB"
+          }
+        },
+        {
+          "id": "n-ruler",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "evaluation",
+            "label": "Alerting Ruler"
+          }
+        },
+        {
+          "id": "n-s3-cold",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-s3",
+            "label": "Cold S3 Archive"
+          }
+        },
+        {
+          "id": "n-alertmanager",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 300
+          },
+          "data": {
+            "kind": "alerting",
+            "label": "Alertmanager"
+          }
+        },
+        {
+          "id": "n-catalog",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 170
+          },
+          "data": {
+            "kind": "registry",
+            "label": "Service Catalog"
+          }
+        },
+        {
+          "id": "n-pagerduty",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 300
+          },
+          "data": {
+            "kind": "t-pagerduty",
+            "label": "PagerDuty"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "c-apps",
+          "target": "n-otel-col",
+          "label": "push metrics"
+        },
+        {
+          "id": "e2",
+          "source": "n-otel-col",
+          "target": "n-kafka",
+          "label": "publish series"
+        },
+        {
+          "id": "e3",
+          "source": "n-kafka",
+          "target": "n-ingester",
+          "label": "consume batches",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e4",
+          "source": "n-ingester",
+          "target": "n-tsdb-hot",
+          "label": "write chunks"
+        },
+        {
+          "id": "e5",
+          "source": "n-compactor",
+          "target": "n-tsdb-hot",
+          "label": "read blocks"
+        },
+        {
+          "id": "e6",
+          "source": "n-compactor",
+          "target": "n-s3-cold",
+          "label": "archive"
+        },
+        {
+          "id": "e7",
+          "source": "n-grafana",
+          "target": "n-querier",
+          "label": "PromQL"
+        },
+        {
+          "id": "e8",
+          "source": "n-querier",
+          "target": "n-tsdb-hot",
+          "label": "hot reads"
+        },
+        {
+          "id": "e9",
+          "source": "n-querier",
+          "target": "n-s3-cold",
+          "label": "cold reads"
+        },
+        {
+          "id": "e10",
+          "source": "n-ruler",
+          "target": "n-querier",
+          "label": "eval rules"
+        },
+        {
+          "id": "e11",
+          "source": "n-ruler",
+          "target": "n-alertmanager",
+          "label": "fire alerts"
+        },
+        {
+          "id": "e12",
+          "source": "n-alertmanager",
+          "target": "n-catalog",
+          "label": "lookup owner"
+        },
+        {
+          "id": "e13",
+          "source": "n-alertmanager",
+          "target": "n-pagerduty",
+          "label": "page team"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "metrics-platform/deep-cardinality",
-      "title": "user_id Label Explodes TSDB Memory",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.cardinality",
+      "id": "metrics-platform/cpu-alert-flapping",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "CPU Alert Pages Every Few Minutes",
+      "minutes": 2,
+      "parentAgendaItemId": "deep.flapping",
       "scenario": {
-        "symptoms": "Metrics cluster OOM after deploy adds user_id label; active series jump from 2M to 180M.",
-        "interviewerSetup": "Prometheus accepts high-cardinality labels without enforcement or automatic series dropping."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-svc",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "microservice",
-              "label": "Services"
-            }
-          },
-          {
-            "id": "node-agent",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "ingestion",
-              "label": "Scrape Agents"
-            }
-          },
-          {
-            "id": "node-tsdb",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "time-series-db",
-              "label": "Metrics TSDB"
-            }
-          },
-          {
-            "id": "node-guard",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "rules-engine",
-              "label": "Cardinality Limiter"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-svc",
-            "target": "node-agent",
-            "label": "Expose metrics"
-          },
-          {
-            "id": "e2",
-            "source": "node-agent",
-            "target": "node-tsdb",
-            "label": "Ingest all"
-          },
-          {
-            "id": "e3",
-            "source": "node-guard",
-            "target": "node-tsdb",
-            "label": "Bypassed"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "The 'High CPU' alert for the billing service triggers and resolves 14 times within an hour. On-call engineers receive pages that clear themselves after 30 seconds.",
+        "interviewerSetup": "The alert rule evaluates every 15s and fires immediately upon breaching the threshold, catching transient spikes without waiting to see if they sustain."
       },
       "incident": {
         "nodeIds": [
-          "node-tsdb",
-          "node-agent"
+          "n-ruler",
+          "n-alertmanager"
         ],
         "edgeIds": [
-          "e2"
+          "e11"
         ],
-        "headline": "High-cardinality labels exhaust metrics storage memory"
+        "headline": "Alerts constantly trigger and resolve for transient spikes."
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_cardinality",
+            "id": "incident.fix",
             "stage": "incident",
-            "dimension": "data",
-            "weight": 3,
+            "dimension": "reliability",
+            "weight": 1,
             "required": true,
-            "goal": "Protect the storage layer from unbounded label combinations that exhaust memory and index space.",
-            "opener": "A team accidentally adds a 'user_id' label to their request rate metric. What happens, and how do we prevent it from breaking the system?",
+            "goal": "Prevent alert fatigue without missing genuine sustained issues.",
+            "opener": "Engineers are complaining about being paged 14 times an hour for CPU spikes that clear up instantly. Looking at the Ruler and Alertmanager, what's causing this noise and how do we stop it?",
             "evidence": {
-              "strong": "You implement cardinality limits at the collector/ingestion layer, dropping or aggregating offending metrics before they reach the TSDB, and enforcing per-team quotas.",
-              "adequate": "You mention rate limiting or quotas, but apply them only at the database level after the data has already consumed ingestion resources.",
-              "weak": "You assume the database can simply scale to absorb the extra labels, ignoring the exponential explosion of time series."
+              "strong": "You state that the alert is missing an evaluation window (like `for: 5m`) and explain that adding this setting ensures alerts only fire if the condition is sustained.",
+              "adequate": "You suggest increasing the CPU threshold so it fires less often.",
+              "weak": "You recommend silencing the alert entirely."
             },
-            "misconceptions": [
-              {
-                "id": "limit_at_db",
-                "pattern": "Assuming the database can handle high cardinality if scaled up enough.",
-                "challenge": "What happens to our index memory and query latency if a metric suddenly spawns 10 million unique label combinations?"
-              }
-            ],
             "probes": [
-              "How does the system detect that a metric has too many unique labels?",
-              "Where exactly should we block these metrics to protect the core infrastructure?"
+              "What if the spike is real but very short? Should we still wake someone up?",
+              "How do evaluation windows impact our Time To Detect (TTD)?"
             ],
             "hints": [
-              "Consider what happens to the number of time series if a UUID is used as a label.",
-              "Think about placing guardrails in the collectors or API gateway to drop bad data early."
+              "Look at how the alerting rule evaluates the threshold over time.",
+              "Is the system waiting to see if the CPU stays high, or is it reacting instantly to a single data point?"
             ],
-            "referenceFix": "You placed cardinality limits and label-dropping rules in the ingestion pipeline."
+            "referenceFix": "Add a `for` duration clause (evaluation window) to the alert rule.",
+            "misconceptions": [
+              {
+                "id": "threshold.increase",
+                "pattern": "Increase the CPU threshold to 99%.",
+                "challenge": "If a service genuinely locks up at 95% CPU, won't we miss the outage entirely?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -138,129 +315,188 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "metrics-platform/deep-retention",
-      "title": "One-Year Retention on Raw Resolution Bankrupts Storage",
+      "id": "metrics-platform/ingester-consumer-lag",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Ingestion Lags During Traffic Spikes",
+      "minutes": 2,
+      "parentAgendaItemId": "deep.bursts",
+      "scenario": {
+        "symptoms": "During morning traffic spikes, dashboards show metric data delayed by up to 10 minutes. Kafka consumer lag metrics climb steadily, even though Ingester CPU usage is below 40%.",
+        "interviewerSetup": "The ingesters are reading from Kafka one message at a time. The per-message overhead limits throughput, preventing them from keeping up with bursts despite having available compute."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-kafka",
+          "n-ingester"
+        ],
+        "edgeIds": [
+          "e3"
+        ],
+        "headline": "Metrics ingestion falls behind during morning traffic bursts."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 1,
+            "required": true,
+            "goal": "Increase ingestion throughput without adding unnecessary compute.",
+            "opener": "During the morning rush, metric graphs are delayed by 10 minutes, and we see massive consumer lag on Kafka. The ingesters aren't maxed out on CPU though. What's slowing down the pipeline and how do we fix it?",
+            "evidence": {
+              "strong": "You identify that the ingesters are likely processing messages individually and propose increasing the consumer batch size to process chunks of metrics together.",
+              "adequate": "You suggest scaling up the number of ingester instances to process more Kafka partitions concurrently.",
+              "weak": "You suggest restarting the Kafka brokers."
+            },
+            "probes": [
+              "Why isn't the ingester fully utilizing its CPU?",
+              "What is the network overhead of reading single messages versus batches?"
+            ],
+            "hints": [
+              "How do consumers typically optimize reading from a high-throughput message bus?",
+              "Think about how much data the ingester pulls from Kafka in each network request."
+            ],
+            "referenceFix": "Increase the consumer batch size and linger time on the Ingesters.",
+            "misconceptions": [
+              {
+                "id": "scale.instances",
+                "pattern": "Scale out the Ingester fleet.",
+                "challenge": "If the existing Ingesters are only at 40% CPU, why add more servers instead of making the current ones work more efficiently?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "metrics-platform/cardinality-explosion",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Active Series Spike Crashes Hot TSDB",
+      "minutes": 3,
+      "parentAgendaItemId": "deep.cardinality",
+      "scenario": {
+        "symptoms": "The Hot TSDB cluster experiences rolling Out-Of-Memory (OOM) crashes. Active series count jumped from 3 million to 140 million shortly after the checkout team deployed a new release.",
+        "interviewerSetup": "A developer added a unique `user_id` label to an HTTP request metric. The TSDB creates a new time series for every unique user, rapidly exhausting index memory."
+      },
+      "incident": {
+        "nodeIds": [
+          "c-apps",
+          "n-otel-col",
+          "n-tsdb-hot"
+        ],
+        "edgeIds": [
+          "e1",
+          "e4"
+        ],
+        "headline": "Sudden explosion in active series causes TSDB out-of-memory crashes."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Protect the storage layer from unbounded label cardinality.",
+            "opener": "The TSDB is crashing with OOM errors and active series just spiked 50x after a deployment. We've highlighted the Apps, the Collectors, and the TSDB. What just happened and how do we mitigate it?",
+            "evidence": {
+              "strong": "You identify an unbounded cardinality label (like `user_id`) and mitigate it by applying a label-dropping rule or aggregation processor at the OTel Collector to strip the label before it reaches the database.",
+              "adequate": "You identify the bad label and propose rolling back the application deployment to stop the bleeding.",
+              "weak": "You suggest adding more RAM to the Hot TSDB cluster."
+            },
+            "probes": [
+              "Where is the safest place in the pipeline to enforce cardinality limits?",
+              "If the checkout team really needs to analyze per-user behavior, where should they send that data instead of a TSDB?"
+            ],
+            "hints": [
+              "What happens if a developer puts a unique identifier inside a metric tag?",
+              "How can we stop dangerous metrics from ever reaching the database layer?"
+            ],
+            "referenceFix": "Add cardinality limit and label-dropping rules to the OpenTelemetry Collector ingestion pipeline.",
+            "misconceptions": [
+              {
+                "id": "tsdb.more_ram",
+                "pattern": "Add more memory to the TSDB nodes.",
+                "challenge": "If we just add memory, what happens tomorrow when user traffic doubles again?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "metrics-platform/raw-data-retention",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Cold Storage Bill Triples, Queries Timeout",
       "minutes": 4,
       "parentAgendaItemId": "deep.retention",
       "scenario": {
-        "symptoms": "Metrics storage bill up 6x; SRE asked to keep 15s resolution for a year on all series.",
-        "interviewerSetup": "No downsampling or tiered retention; single long-retention bucket for all resolutions."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-tsdb",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "time-series-db",
-              "label": "Primary TSDB"
-            }
-          },
-          {
-            "id": "node-compact",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "batch-job",
-              "label": "Downsample Jobs"
-            }
-          },
-          {
-            "id": "node-cold",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "t-s3",
-              "label": "Cold Archive"
-            }
-          },
-          {
-            "id": "node-query",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Query API"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-tsdb",
-            "target": "node-query",
-            "label": "Long range"
-          },
-          {
-            "id": "e2",
-            "source": "node-tsdb",
-            "target": "node-cold",
-            "label": "Raw forever"
-          },
-          {
-            "id": "e3",
-            "source": "node-compact",
-            "target": "node-tsdb",
-            "label": "Not run"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "Our S3 storage bill for cold metrics tripled in three months. Meanwhile, queries in Grafana spanning a 6-month window time out after 60 seconds because they try to load millions of data points.",
+        "interviewerSetup": "The compactor is moving raw 15-second resolution data to S3 without downsampling it. Long-range queries pull huge amounts of raw data, slowing the query engine and ballooning storage."
       },
       "incident": {
         "nodeIds": [
-          "node-tsdb",
-          "node-cold"
+          "n-compactor",
+          "n-s3-cold",
+          "n-querier"
         ],
         "edgeIds": [
-          "e2"
+          "e6",
+          "e9"
         ],
-        "headline": "Missing downsampling tier makes year-long raw retention unsustainable"
+        "headline": "Long-term metric storage costs skyrocket and historical queries time out."
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_retention",
+            "id": "incident.fix",
             "stage": "incident",
-            "dimension": "data",
-            "weight": 3,
+            "dimension": "tradeoffs",
+            "weight": 2,
             "required": true,
-            "goal": "Manage long-term storage costs while keeping historical data queryable.",
-            "opener": "If we need to keep this data for a year to analyze trends, how do we do that without bankrupting the company on SSD storage?",
+            "goal": "Reduce storage costs and improve query performance for historical data.",
+            "opener": "Our cold storage costs are out of control, and anyone trying to query a 6-month trend in Grafana gets a timeout. Looking at the Compactor and the Query path, what's missing and how do we resolve this?",
             "evidence": {
-              "strong": "You design retention tiers, using batch jobs to downsample older metrics and move them from hot SSDs to cheap object storage like S3.",
-              "adequate": "You mention moving data to cold storage but miss the downsampling step required to make long-term queries performant.",
-              "weak": "You suggest keeping all data at full resolution for a year on standard disk storage."
+              "strong": "You realize data is being kept at its raw resolution indefinitely. You configure the compactor to create downsampled rollups (e.g., 1-hour averages for 1-year data) to save space and speed up long queries.",
+              "adequate": "You suggest aggressively deleting data after 30 days or increasing the query timeout to 5 minutes.",
+              "weak": "You suggest adding an in-memory cache in front of the Querier."
             },
-            "misconceptions": [],
             "probes": [
-              "When querying a year of data, how do you prevent the query from scanning billions of points and timing out?",
-              "How and when does the downsampling happen?"
+              "Do we really need 15-second precision for data that is 6 months old?",
+              "How does downsampling affect alerting rules versus historical trend analysis?"
             ],
             "hints": [
-              "Do we need second-by-second resolution for data that is 6 months old?",
-              "Consider moving older data chunks into object storage and running a compaction process."
+              "Think about the resolution of the data we are keeping long-term.",
+              "What could the compactor do to the data before archiving it to S3?"
             ],
-            "referenceFix": "You set up rollups and tiered storage to manage long-term retention costs."
+            "referenceFix": "Configure the Compactor to downsample older metrics into coarser resolutions before archiving them to cold storage.",
+            "misconceptions": [
+              {
+                "id": "query.cache",
+                "pattern": "Add a cache between Grafana and the Query Engine.",
+                "challenge": "Caching helps if the exact same 6-month query is run twice, but how does it help the first user who runs it, or the massive S3 storage bill?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -269,399 +505,71 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "metrics-platform/deep-routing",
-      "title": "Service A Alerts Page Wrong On-Call Team",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.routing",
+      "id": "metrics-platform/querier-cascading-oom",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Heavy Dashboard Takes Down Read Path",
+      "minutes": 5,
+      "parentAgendaItemId": "hl.storage",
       "scenario": {
-        "symptoms": "Database outage pages mobile team; alert routing rules stale after service ownership migration.",
-        "interviewerSetup": "Alertmanager routes by static label service name without synced ownership catalog."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-alert",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "alerting",
-              "label": "Alertmanager"
-            }
-          },
-          {
-            "id": "node-rules",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "rules-engine",
-              "label": "Routing Rules"
-            }
-          },
-          {
-            "id": "node-pager",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "notification-service",
-              "label": "Pager"
-            }
-          },
-          {
-            "id": "node-catalog",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "registry",
-              "label": "Ownership Catalog"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-alert",
-            "target": "node-rules",
-            "label": "Route alert"
-          },
-          {
-            "id": "e2",
-            "source": "node-rules",
-            "target": "node-pager",
-            "label": "Wrong team"
-          },
-          {
-            "id": "e3",
-            "source": "node-catalog",
-            "target": "node-rules",
-            "label": "Out of sync"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "During an incident, 50 engineers open the 'Global Overview' dashboard simultaneously. Instantly, all Query Engine instances crash-loop with OOM errors, TSDB CPU spikes to 100%, and monitoring goes dark for everyone.",
+        "interviewerSetup": "The dashboard contains expensive, high-cardinality regex queries. The concurrent requests cause the Querier to allocate massive memory. The failure of one querier shifts the load to the rest, causing a cascading failure."
       },
       "incident": {
         "nodeIds": [
-          "node-rules",
-          "node-catalog"
+          "n-grafana",
+          "n-querier",
+          "n-tsdb-hot"
         ],
         "edgeIds": [
-          "e2"
+          "e7",
+          "e8"
         ],
-        "headline": "Stale alert routing sends incidents to incorrect on-call rotation"
+        "headline": "A heavy dashboard triggers a thundering herd that crashes the query layer."
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_routing",
+            "id": "incident.fix",
             "stage": "incident",
             "dimension": "reliability",
             "weight": 3,
             "required": true,
-            "goal": "Ensure alerts dynamically reach the correct team with actionable context.",
-            "opener": "Once an alert fires for 'Service A', how do you ensure it reaches the right team with the associated runbook?",
+            "goal": "Isolate expensive queries, protect the query layer from cascading failure, and serve complex dashboards efficiently.",
+            "opener": "Everyone opened the Global Overview dashboard during an incident, and now the entire metrics platform is down. The Queriers are crash-looping and the TSDB is pegged. What caused this cascading failure, and how do we architect a robust fix?",
             "evidence": {
-              "strong": "You integrate the alerting engine with a service catalog or registry that holds dynamic mappings of services to on-call schedules and runbooks.",
-              "adequate": "You route alerts to an on-call tool like PagerDuty but rely on static configuration files for the routing rules.",
-              "weak": "You hardcode email addresses or Slack channels into the alert rules themselves."
+              "strong": "You explain the thundering herd caused a cascading failure. Your fix includes three parts: concurrency/memory limits on the Querier to shed load, circuit breakers to protect the TSDB, and converting expensive dashboard queries into precomputed Recording Rules evaluated asynchronously by the Ruler.",
+              "adequate": "You identify the heavy query and suggest adding rate limits to Grafana or scaling up the Query Engine memory.",
+              "weak": "You suggest telling engineers not to refresh the dashboard during incidents."
             },
-            "misconceptions": [],
             "probes": [
-              "If a team renames themselves or changes their PagerDuty schedule, how does the metric system know?",
-              "Where is the mapping between a service and its runbook stored?"
+              "How do we prevent one bad query from taking down the system for other users?",
+              "Instead of computing this heavy query on the fly every time someone loads the dashboard, what else could we do?"
             ],
             "hints": [
-              "We have thousands of services. Managing routing manually won't scale.",
-              "Consider introducing a service registry or ownership database that the alert router queries."
+              "Think about how load balancers redistribute traffic when one Querier crashes.",
+              "Can we pre-calculate the results of these heavy dashboard queries in the background on a schedule?"
             ],
-            "referenceFix": "You integrated alert routing with a service ownership registry."
+            "referenceFix": "Implement query limits and circuit breakers on the Queriers, and use Recording Rules to precompute heavy queries asynchronously.",
+            "misconceptions": [
+              {
+                "id": "scale.querier",
+                "pattern": "Scale out the Query Engine to handle the load.",
+                "challenge": "If a single query allocates 10GB of RAM, scaling out might just mean you crash 20 servers instead of 5. How do we make the query itself less destructive?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "metrics-platform/deep-bursts",
-      "title": "Restart Storm Dropped Metrics Samples",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.bursts",
-      "scenario": {
-        "symptoms": "Mass pod restart emits metric burst; remote write drops 30% samples and SLO dashboards go blank.",
-        "interviewerSetup": "Remote write buffer fixed size with drop-on-full during spikes without backoff or aggregation."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-k8s",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "microservice",
-              "label": "Pod Fleet"
-            }
-          },
-          {
-            "id": "node-agent",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "ingestion",
-              "label": "Metric Agents"
-            }
-          },
-          {
-            "id": "node-buffer",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "queue",
-              "label": "Remote Write Buffer"
-            }
-          },
-          {
-            "id": "node-tsdb",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 300
-            },
-            "data": {
-              "kind": "time-series-db",
-              "label": "Central TSDB"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-k8s",
-            "target": "node-agent",
-            "label": "Burst emit"
-          },
-          {
-            "id": "e2",
-            "source": "node-agent",
-            "target": "node-buffer",
-            "label": "Overflow"
-          },
-          {
-            "id": "e3",
-            "source": "node-buffer",
-            "target": "node-tsdb",
-            "label": "Drop samples"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-buffer",
-          "node-agent"
-        ],
-        "edgeIds": [
-          "e3"
-        ],
-        "headline": "Fixed ingest buffers drop samples during legitimate metric bursts"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_bursts",
-            "stage": "incident",
-            "dimension": "scalability",
-            "weight": 3,
-            "required": true,
-            "goal": "Handle sudden spikes in metric emissions without losing data or crashing the database.",
-            "opener": "If several massive services restart simultaneously and emit a huge burst of metrics, how does your ingestion pipeline cope?",
-            "evidence": {
-              "strong": "You decouple ingestion from storage using a highly available message queue like Kafka to absorb the burst and apply backpressure.",
-              "adequate": "You rely on memory buffers in the collectors, which might OOM or lose data if the database slows down.",
-              "weak": "You pass the burst directly to the TSDB, risking a cascading failure."
-            },
-            "misconceptions": [],
-            "probes": [
-              "What happens to the metrics if the database cannot write as fast as the burst arrives?",
-              "How do you ensure we don't drop critical alerts during this burst?"
-            ],
-            "hints": [
-              "If the database slows down, we need somewhere to hold the data temporarily.",
-              "Consider putting a durable streaming platform in front of the database writers."
-            ],
-            "referenceFix": "You added a message queue to absorb ingestion bursts."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "metrics-platform/deep-flapping",
-      "title": "CPU Alert Pages Every Two Minutes",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.flapping",
-      "scenario": {
-        "symptoms": "On-call flooded with resolve/reopen cycles on noisy CPU alert during batch cron overlap.",
-        "interviewerSetup": "Alert fires on single 1-minute spike without hysteresis, grouping, or multi-window burn rate."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-svc",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "microservice",
-              "label": "API Service"
-            }
-          },
-          {
-            "id": "node-tsdb",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "time-series-db",
-              "label": "Metrics"
-            }
-          },
-          {
-            "id": "node-alert",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "alerting",
-              "label": "Alert Rules"
-            }
-          },
-          {
-            "id": "node-pager",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 300
-            },
-            "data": {
-              "kind": "notification-service",
-              "label": "Pager"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-svc",
-            "target": "node-tsdb",
-            "label": "CPU spikes"
-          },
-          {
-            "id": "e2",
-            "source": "node-tsdb",
-            "target": "node-alert",
-            "label": "Evaluate"
-          },
-          {
-            "id": "e3",
-            "source": "node-alert",
-            "target": "node-pager",
-            "label": "Flap notify"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-alert"
-        ],
-        "edgeIds": [
-          "e3"
-        ],
-        "headline": "Sensitive threshold alerts without dampening cause fatigue flapping"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_flapping",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Design mechanisms to prevent alert fatigue from transient spikes.",
-            "opener": "How do you ensure an alert doesn't trigger and resolve repeatedly within a few minutes?",
-            "evidence": {
-              "strong": "You implement a 'for' duration in the rule engine, requiring the threshold to be breached continuously for a time window before firing.",
-              "adequate": "You mention debounce logic or smoothing the metric but don't define where this state is held during evaluation.",
-              "weak": "You ignore the flapping risk, assuming any threshold breach should instantly page an engineer."
-            },
-            "misconceptions": [],
-            "probes": [
-              "Where is the state kept to know how long a metric has been over the threshold?",
-              "Does the evaluator look at a single data point or a time window?"
-            ],
-            "hints": [
-              "Think about adding a time condition to the alert rule.",
-              "We could require the metric to stay above the threshold for 5 consecutive minutes."
-            ],
-            "referenceFix": "You used evaluation windows to debounce flapping alerts."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

@@ -1,136 +1,301 @@
 {
+  "schemaVersion": 2,
   "promptId": "etl-framework",
   "packVersion": "pack-72342151",
   "inputsFingerprint": "64a6b4040ba5950b4c7b9c834c5a8834afbd5c8ff4929597d3708b7e426b49c9",
+  "design": {
+    "summary": "This ETL/ELT platform separates scheduling from data processing. An API Orchestrator manages pipeline definitions and metadata, dispatching tasks via message queues to elastic worker pools, which extract data from the Raw Data Lake and load transformed results into the Data Warehouse.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "n-ci",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "ci-cd",
+            "label": "Pipeline Deploy CI"
+          }
+        },
+        {
+          "id": "n-api",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "orchestrator",
+            "label": "Orchestrator API"
+          }
+        },
+        {
+          "id": "n-meta",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "database",
+            "label": "Metadata DB"
+          }
+        },
+        {
+          "id": "n-queue",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "queue",
+            "label": "Task Queues"
+          }
+        },
+        {
+          "id": "n-secrets",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "secrets",
+            "label": "Secrets Manager"
+          }
+        },
+        {
+          "id": "n-worker-hi",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "worker",
+            "label": "Critical Workers"
+          }
+        },
+        {
+          "id": "n-worker-std",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "worker",
+            "label": "Standard Workers"
+          }
+        },
+        {
+          "id": "n-lineage",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 300
+          },
+          "data": {
+            "kind": "lineage",
+            "label": "Lineage Tracker"
+          }
+        },
+        {
+          "id": "n-monitor",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 430
+          },
+          "data": {
+            "kind": "metrics",
+            "label": "Platform Metrics"
+          }
+        },
+        {
+          "id": "n-lake",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "data-lake",
+            "label": "Raw Data Lake"
+          }
+        },
+        {
+          "id": "n-warehouse",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "warehouse",
+            "label": "Data Warehouse"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e-ci-api",
+          "source": "n-ci",
+          "target": "n-api",
+          "label": "deploy DAGs"
+        },
+        {
+          "id": "e-api-meta",
+          "source": "n-api",
+          "target": "n-meta",
+          "label": "store state"
+        },
+        {
+          "id": "e-api-queue",
+          "source": "n-api",
+          "target": "n-queue",
+          "label": "enqueue tasks",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-queue-worker-hi",
+          "source": "n-queue",
+          "target": "n-worker-hi",
+          "label": "pull critical",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-queue-worker-std",
+          "source": "n-queue",
+          "target": "n-worker-std",
+          "label": "pull standard",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-worker-std-secrets",
+          "source": "n-worker-std",
+          "target": "n-secrets",
+          "label": "fetch creds"
+        },
+        {
+          "id": "e-worker-hi-secrets",
+          "source": "n-worker-hi",
+          "target": "n-secrets",
+          "label": "fetch creds"
+        },
+        {
+          "id": "e-worker-std-lake",
+          "source": "n-worker-std",
+          "target": "n-lake",
+          "label": "read raw"
+        },
+        {
+          "id": "e-worker-hi-lake",
+          "source": "n-worker-hi",
+          "target": "n-lake",
+          "label": "read raw"
+        },
+        {
+          "id": "e-worker-std-warehouse",
+          "source": "n-worker-std",
+          "target": "n-warehouse",
+          "label": "write facts"
+        },
+        {
+          "id": "e-worker-hi-warehouse",
+          "source": "n-worker-hi",
+          "target": "n-warehouse",
+          "label": "write facts"
+        },
+        {
+          "id": "e-worker-std-lineage",
+          "source": "n-worker-std",
+          "target": "n-lineage",
+          "label": "report IO",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-worker-std-monitor",
+          "source": "n-worker-std",
+          "target": "n-monitor",
+          "label": "metrics",
+          "data": {
+            "style": "async"
+          }
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "etl-framework/retry-duplicates-fact-rows",
-      "title": "Framework retry duplicated warehouse rows",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.idempotency",
+      "id": "etl-framework/stale-credentials-auth-failure",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Credential Rotation Breakage",
+      "minutes": 2,
+      "parentAgendaItemId": "deep.credentials",
       "scenario": {
-        "symptoms": "Job retry after worker kill inserted duplicate fact rows doubling inventory counts. Framework marks stage complete before commit flush.",
-        "interviewerSetup": "ETL framework retries entire batch without idempotent write keys; destination lacks merge semantics."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-worker",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "ETL worker"
-            }
-          },
-          {
-            "id": "n-fw",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "ETL framework"
-            }
-          },
-          {
-            "id": "n-stage",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "database",
-              "label": "Stage table"
-            }
-          },
-          {
-            "id": "n-wh",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 280
-            },
-            "data": {
-              "kind": "warehouse",
-              "label": "Fact table"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-fw",
-            "target": "n-worker",
-            "label": "Retry batch"
-          },
-          {
-            "id": "e2",
-            "source": "n-worker",
-            "target": "n-stage",
-            "label": "Write"
-          },
-          {
-            "id": "e3",
-            "source": "n-stage",
-            "target": "n-wh",
-            "label": "Append dupes"
-          }
-        ]
+        "symptoms": "At 00:05 AM, all Standard Worker loads to the Data Warehouse started failing with '403 Forbidden' and 'Invalid Password' errors. The warehouse DBA rotated the master password at midnight in the Secrets Manager.",
+        "interviewerSetup": "The long-lived standard worker pods cache database credentials at startup. When the secret was rotated, the running workers kept using the old password because they don't dynamically re-fetch it."
       },
       "incident": {
         "nodeIds": [
-          "n-fw",
-          "n-worker"
+          "n-worker-std",
+          "n-secrets",
+          "n-warehouse"
         ],
         "edgeIds": [
-          "e1",
-          "e3"
+          "e-worker-std-secrets",
+          "e-worker-std-warehouse"
         ],
-        "headline": "Non-idempotent retry duplicated committed facts"
+        "headline": "Warehouse writes failing due to stale authentication credentials."
       },
       "miniPack": {
         "agenda": [
           {
             "id": "incident.fix",
             "stage": "incident",
-            "dimension": "data",
-            "weight": 3,
+            "dimension": "reliability",
+            "weight": 1,
             "required": true,
-            "goal": "Ensure failed tasks can be safely retried without duplicating data.",
-            "opener": "A retry doubled rows—the idempotent write path is highlighted. How should the framework behave?",
+            "goal": "Ensure long-lived worker pods dynamically adapt to credential rotations without manual restarts.",
+            "opener": "Warehouse writes are failing with 403s on the standard workers after a password rotation. What broke and how do we fix it?",
             "evidence": {
-              "strong": "Explicitly designs partition-based writes or MERGE operations; ensures tasks overwrite their specific logical partition.",
-              "adequate": "Mentions idempotency and suggests deleting before inserting, but misses the mechanics of how partitions are isolated.",
-              "weak": "Suggests append-only loads and relies on the execution logic to simply not fail twice."
+              "strong": "Identifies that workers are caching credentials in memory from their startup sequence. Fixes it by having the framework fetch short-lived tokens per task execution or reloading credentials on a background timer, ensuring no downtime during rotations.",
+              "adequate": "States that the workers have old passwords. Suggests restarting the worker pods or updating the framework to fetch the secret before every job.",
+              "weak": "Suggests turning off password rotation, hardcoding the password, or waiting for tasks to naturally fail and retry."
             },
-            "misconceptions": [
-              {
-                "id": "idempotency.append",
-                "pattern": "Just insert the new data; the database will handle deduplication automatically.",
-                "challenge": "If the task inserts half the rows and fails, what happens when the retry inserts them again?"
-              }
-            ],
             "probes": [
-              "How does the pipeline know which records belong to the current run?",
-              "What if a task is writing to a data lake storage bucket instead of a database?"
+              "If a job takes 4 hours and the password rotates mid-job, how do we handle that?"
             ],
             "hints": [
-              "If a task runs twice, how do we avoid doubling the data?",
-              "Consider how data is logically organized by time in the storage layer."
+              "Where do the workers store the password after they read it from the Secrets Manager?",
+              "If a worker process runs for 5 days, how does it know the secret changed on day 2?"
             ],
-            "referenceFix": "Exactly-once semantics via merge on run id and natural keys, two-phase commit, mark job complete only after publish, and dedupe tests in framework."
+            "referenceFix": "Implement a credential fetch at the task level rather than worker initialization, using short-lived dynamic credentials where possible, or an automatic reload mechanism for connection pools.",
+            "misconceptions": [
+              {
+                "id": "secrets.sync",
+                "pattern": "Assuming Kubernetes secret volume mounts instantly update the application state.",
+                "challenge": "Even if the file on disk changes, does the Python/Java application automatically re-read it if it stored the DB connection in a global variable?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -139,103 +304,154 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "etl-framework/backfill-starves-live-jobs",
-      "title": "Historical backfill starved live SLA jobs",
+      "id": "etl-framework/retry-duplicate-rows",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Retries Duplicating Data",
       "minutes": 3,
-      "parentAgendaItemId": "deep.backfilling",
+      "parentAgendaItemId": "deep.idempotency",
       "scenario": {
-        "symptoms": "Same-day sales mart missed SLA while backfill consumed all Spark executors for 48 hours. Live jobs queued behind low-priority backfill flag mis-set.",
-        "interviewerSetup": "Shared cluster without fair scheduler; backfill submitted with default high priority."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-live",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 120
-            },
-            "data": {
-              "kind": "service",
-              "label": "Live ETL jobs"
-            }
-          },
-          {
-            "id": "n-back",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 240
-            },
-            "data": {
-              "kind": "service",
-              "label": "Backfill job"
-            }
-          },
-          {
-            "id": "n-sched",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Cluster scheduler"
-            }
-          },
-          {
-            "id": "n-spark",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 140
-            },
-            "data": {
-              "kind": "t-spark",
-              "label": "Spark cluster"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-back",
-            "target": "n-sched",
-            "label": "High priority"
-          },
-          {
-            "id": "e2",
-            "source": "n-live",
-            "target": "n-sched",
-            "label": "Starved"
-          },
-          {
-            "id": "e3",
-            "source": "n-sched",
-            "target": "n-spark",
-            "label": "All executors"
-          }
-        ]
+        "symptoms": "A daily sales pipeline failed midway due to a brief network timeout to the warehouse. The Orchestrator auto-retried the job 5 minutes later. It succeeded, but business users report that yesterday's inventory counts in the warehouse are exactly double what they should be.",
+        "interviewerSetup": "The pipeline is writing data using blind INSERT/APPEND. When the job failed, it had already written partial data. The retry blindly appended the same data again."
       },
       "incident": {
         "nodeIds": [
-          "n-sched"
+          "n-worker-std",
+          "n-warehouse"
         ],
         "edgeIds": [
-          "e1",
-          "e2"
+          "e-worker-std-warehouse"
         ],
-        "headline": "Backfill priority starved live ETL on shared cluster"
+        "headline": "Job retries are creating duplicate records in the data warehouse."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Design idempotent write operations so jobs can be safely retried without data duplication.",
+            "opener": "A retried job doubled the inventory counts in the warehouse. Look at the standard workers and warehouse—what went wrong and how do we fix it?",
+            "evidence": {
+              "strong": "Explains that the job lacks idempotency. Proposes writing data using MERGE/UPSERT on a primary key, or using partition-overwrite semantics (deleting the logical partition for that run before inserting), ensuring retries are safe regardless of prior partial writes.",
+              "adequate": "Recognizes that the retry appended data twice. Suggests running a DELETE statement before the INSERT, or using UPSERT.",
+              "weak": "Suggests turning off retries, or writing a custom script to find and delete duplicates after the fact."
+            },
+            "probes": [
+              "What is the performance trade-off of doing a MERGE versus an APPEND?",
+              "How would partition overwrites work for streaming or micro-batch data?"
+            ],
+            "hints": [
+              "What was the state of the warehouse after the first failed attempt?",
+              "How can we change the SQL write operation so running it 10 times yields the exact same result as running it once?"
+            ],
+            "referenceFix": "Shift the framework to enforce idempotent writes, either by requiring jobs to use MERGE/UPSERT with natural keys, or by leveraging atomic partition replacement in the warehouse.",
+            "misconceptions": [
+              {
+                "id": "idempotency.framework_magic",
+                "pattern": "Assuming the orchestrator can automatically rollback the warehouse on task failure.",
+                "challenge": "If the worker process crashes abruptly, how does the orchestrator know which specific rows were written to the warehouse to roll them back?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "etl-framework/unbounded-worker-memory-crash",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Critical Pipeline OOM Crash",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.isolation",
+      "scenario": {
+        "symptoms": "A critical payments pipeline running on the Standard Workers abruptly died. Platform Metrics show the underlying worker node crashed with an OOMKilled (Exit Code 137). A different team's experimental machine learning job was running on the same node and spiked to 64GB of RAM.",
+        "interviewerSetup": "Workers process tasks concurrently on shared nodes without per-task memory limits (cgroups/k8s resource limits). The experimental job consumed all host memory, causing the OS out-of-memory killer to terminate adjacent processes."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-worker-std",
+          "n-monitor"
+        ],
+        "edgeIds": [
+          "e-worker-std-monitor"
+        ],
+        "headline": "Critical pipelines are being killed by memory spikes on shared nodes."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Isolate task execution environments to prevent resource starvation and noisy neighbor failures.",
+            "opener": "Our payments pipeline was killed because an experimental job exhausted all memory on a shared standard worker node. What failed in our architecture and how do we prevent it?",
+            "evidence": {
+              "strong": "Identifies the lack of resource quotas and isolation. Recommends enforcing container-level requests and limits (cgroups) for every task, isolating critical jobs into the Critical Workers pool, and potentially isolating experimental teams into their own separate node pools or namespaces.",
+              "adequate": "Notes that jobs share resources dangerously. Suggests adding memory limits to Docker/Kubernetes pods so the bad job gets killed instead of the node.",
+              "weak": "Suggests buying larger EC2 instances for the worker pool or telling the other team to optimize their code."
+            },
+            "probes": [
+              "If we set strict memory limits, what happens to cluster utilization and cost?",
+              "How should the framework handle a task that legitimately needs more memory than the default limit?"
+            ],
+            "hints": [
+              "Why was the operating system allowed to kill the payments pipeline instead of just the job causing the spike?",
+              "How do container orchestrators like Kubernetes fence resources per container?"
+            ],
+            "referenceFix": "Enforce strict memory and CPU limits per task container using cgroups, and route untrusted/experimental workloads to isolated node pools to protect stable pipelines.",
+            "misconceptions": [
+              {
+                "id": "isolation.orchestrator_limits",
+                "pattern": "Thinking the orchestrator API can prevent memory spikes by scheduling fewer jobs.",
+                "challenge": "The orchestrator knows how many jobs are running, but does it know how much memory a specific Python script will suddenly allocate at runtime?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "etl-framework/backfill-starves-live-sla",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Historical Backfill Starvation",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.backfilling",
+      "scenario": {
+        "symptoms": "At 8:00 AM, the daily executive dashboard pipeline missed its SLA. The Orchestrator shows a queue depth of 45,000 tasks on the Task Queues. A data scientist triggered a 5-year historical backfill on a low-priority dataset, but it is occupying 100% of the Standard Worker capacity.",
+        "interviewerSetup": "Backfills generate thousands of tasks dumped into the same shared queue as daily jobs. There is no concurrency cap per DAG, nor preemptible priority routing, causing massive backfills to starve live jobs."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-queue",
+          "n-worker-std",
+          "n-api"
+        ],
+        "edgeIds": [
+          "e-api-queue",
+          "e-queue-worker-std"
+        ],
+        "headline": "A massive historical backfill is starving daily SLA pipelines in the task queues."
       },
       "miniPack": {
         "agenda": [
@@ -245,443 +461,104 @@
             "dimension": "scalability",
             "weight": 3,
             "required": true,
-            "goal": "Design a mechanism to process historical data efficiently without starving current runs.",
-            "opener": "Live pipelines missed SLA during backfill—the scheduler path is highlighted. How do you isolate workloads?",
+            "goal": "Design a backfill mechanism that processes historical data efficiently without impacting the SLAs of live production pipelines.",
+            "opener": "A 5-year backfill is clogging the Task Queues and starving our daily SLA jobs on the standard workers. What is the root cause and how do we solve this?",
             "evidence": {
-              "strong": "Treats backfills as a series of parameterized executions; isolates them into lower-priority queues or dedicated resource pools.",
-              "adequate": "Understands the need to parameterize runs by date, but struggles with the resource contention aspect.",
-              "weak": "Suggests creating a massive one-off script for the two years, breaking the standard pipeline contract."
+              "strong": "Addresses queueing, concurrency, and priority. Fixes it by separating backfills into a dedicated low-priority queue/worker pool, enforcing max active run concurrency per pipeline, and implementing fair-share scheduling so no single DAG can consume 100% of the standard worker pool.",
+              "adequate": "Identifies that backfill tasks are blocking normal tasks. Suggests creating a separate queue just for backfills with its own workers.",
+              "weak": "Suggests manually canceling the backfill, running backfills only on weekends, or auto-scaling the standard workers to handle 45,000 tasks instantly."
             },
-            "misconceptions": [
-              {
-                "id": "backfill.script",
-                "pattern": "We just run a special script to dump the history.",
-                "challenge": "How do we ensure the historical data follows the exact same transformation logic as the daily runs?"
-              }
-            ],
             "probes": [
-              "How are the historical runs scheduled compared to today's run?",
-              "What happens to the execution cluster when 700 backfill tasks are submitted at once?"
+              "If we route backfills to a separate queue, how do we prevent that queue's workers from DDOSing the Data Warehouse?",
+              "How do you pause and resume a massive backfill safely?"
             ],
             "hints": [
-              "How do we normally tell a task which day of data to process?",
-              "Think about how we can separate the compute resources used for backfills from daily jobs."
+              "Look at how tasks flow from the API to the Queue to the Workers. Is it strictly First-In-First-Out?",
+              "How can we prevent a single pipeline definition from claiming all available slots in a shared cluster?"
             ],
-            "referenceFix": "Separate pools or queues, cap backfill concurrency, preemptible lower priority, schedule backfill off-peak, and SLO alerts on live job wait time."
+            "referenceFix": "Implement pipeline-level concurrency limits, dedicate separate queues and preemptible worker pools for backfills, and configure fair-share scheduling in the orchestrator.",
+            "misconceptions": [
+              {
+                "id": "backfill.autoscale_everything",
+                "pattern": "Assuming unlimited auto-scaling is the best solution.",
+                "challenge": "If we scale the standard workers to process 45,000 tasks simultaneously, what happens to the Metadata DB and Data Warehouse downstream?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "etl-framework/noisy-neighbor-oom",
-      "title": "Noisy neighbor job OOM killed critical pipeline",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.isolation",
-      "scenario": {
-        "symptoms": "Payments fact job killed when adjacent team's experimental job spiked memory on shared Kubernetes node without limits.",
-        "interviewerSetup": "ETL workers share nodes without resource quotas or cgroup limits; framework spawns unlimited Python workers per job."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-pay",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 120
-            },
-            "data": {
-              "kind": "service",
-              "label": "Payments ETL"
-            }
-          },
-          {
-            "id": "n-exp",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 240
-            },
-            "data": {
-              "kind": "service",
-              "label": "Experimental job"
-            }
-          },
-          {
-            "id": "n-k8s",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 140
-            },
-            "data": {
-              "kind": "t-kubernetes",
-              "label": "Worker node"
-            }
-          },
-          {
-            "id": "n-fw",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "ETL framework"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-exp",
-            "target": "n-k8s",
-            "label": "Memory spike"
-          },
-          {
-            "id": "e2",
-            "source": "n-pay",
-            "target": "n-k8s",
-            "label": "OOM killed"
-          },
-          {
-            "id": "e3",
-            "source": "n-fw",
-            "target": "n-k8s",
-            "label": "No limits"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-k8s"
-        ],
-        "edgeIds": [
-          "e1",
-          "e2"
-        ],
-        "headline": "Missing resource isolation allowed noisy neighbor failure"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Prevent one team's massive job from consuming all execution resources and starving others.",
-            "opener": "A sandbox job took down payments ETL—the isolation path is highlighted. How do you isolate tenants?",
-            "evidence": {
-              "strong": "Implements resource quotas, separate execution queues, and isolated worker pools per tenant.",
-              "adequate": "Identifies the noisy neighbor problem and suggests separate queues, but lacks a clear mechanism for enforcing limits.",
-              "weak": "Puts all tasks into a single global queue with shared workers, allowing one team to consume everything."
-            },
-            "misconceptions": [
-              {
-                "id": "isolation.autoscaling",
-                "pattern": "The cluster will just autoscale to handle everything.",
-                "challenge": "What if the cloud provider has an account limit, or autoscaling takes too long?"
-              }
-            ],
-            "probes": [
-              "How does the orchestrator decide whose task gets an execution slot?",
-              "Can we place hard limits on how much compute a specific team can use?"
-            ],
-            "hints": [
-              "If we have 100 workers, how do we make sure Team B always has at least 10 available?",
-              "Consider grouping tasks into different logical buckets before assigning them to workers."
-            ],
-            "referenceFix": "Per-job CPU/memory limits, separate node pools for prod vs sandbox, OOM retry with backoff, and quota enforcement in framework submit API."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "etl-framework/unknown-upstream-change",
-      "title": "Silent upstream rename broke downstream KPI",
-      "minutes": 3,
+      "id": "etl-framework/silent-schema-drift-corruption",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Silent Upstream Schema Drift",
+      "minutes": 5,
       "parentAgendaItemId": "deep.lineage",
       "scenario": {
-        "symptoms": "Marketing funnel KPI flatlined after upstream renamed event field. ETL framework lineage graph outdated; no impact analysis ran on schema change.",
-        "interviewerSetup": "Lineage captured once at deploy; producer schema evolved without notification hook to framework."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-prod",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "stream",
-              "label": "Event producer"
-            }
-          },
-          {
-            "id": "n-line",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Lineage graph"
-            }
-          },
-          {
-            "id": "n-etl",
-            "type": "systemNode",
-            "position": {
-              "x": 460,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "ETL job"
-            }
-          },
-          {
-            "id": "n-kpi",
-            "type": "systemNode",
-            "position": {
-              "x": 660,
-              "y": 140
-            },
-            "data": {
-              "kind": "dashboard",
-              "label": "Funnel KPI"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-prod",
-            "target": "n-etl",
-            "label": "Renamed field"
-          },
-          {
-            "id": "e2",
-            "source": "n-prod",
-            "target": "n-line",
-            "label": "Not updated"
-          },
-          {
-            "id": "e3",
-            "source": "n-etl",
-            "target": "n-kpi",
-            "label": "Null funnel"
-          }
-        ]
+        "symptoms": "The downstream Marketing KPI dashboard shows 0 active users for the last 24 hours. The Standard Workers processed the data from the Raw Data Lake to the Warehouse successfully with no errors. Investigation reveals upstream engineers renamed 'user_id' to 'uid' in the lake's raw parquet files yesterday.",
+        "interviewerSetup": "The ETL framework uses 'schema-on-read' but lacks strict validation. It mapped the missing 'user_id' column to NULLs and wrote them to the warehouse, silently corrupting downstream data. Lineage is collected but not used proactively to block breaking changes."
       },
       "incident": {
         "nodeIds": [
-          "n-line"
+          "n-lake",
+          "n-worker-std",
+          "n-warehouse",
+          "n-lineage"
         ],
         "edgeIds": [
-          "e2"
+          "e-worker-std-lake",
+          "e-worker-std-warehouse",
+          "e-worker-std-lineage"
         ],
-        "headline": "Stale lineage missed downstream impact of schema rename"
+        "headline": "Upstream schema changes are silently corrupting data flowing into the warehouse."
       },
       "miniPack": {
         "agenda": [
           {
             "id": "incident.fix",
             "stage": "incident",
-            "dimension": "data",
+            "dimension": "requirements",
             "weight": 3,
             "required": true,
-            "goal": "Track data dependencies across pipelines to provide visibility and impact analysis.",
-            "opener": "A renamed field zeroed a KPI—the lineage and impact path is highlighted. How do you prevent surprise breaks?",
+            "goal": "Prevent upstream schema drift from causing silent data corruption and cascading failures.",
+            "opener": "Our workers loaded a full day of NULL user IDs into the warehouse because an upstream team renamed a column in the data lake. No jobs failed. What broke in our design and how do we fix it?",
             "evidence": {
-              "strong": "Captures dataset inputs/outputs automatically via platform hooks or query parsing, storing it in a metadata graph.",
-              "adequate": "Suggests manual tagging of upstream/downstream dependencies by the pipeline authors in their configuration.",
-              "weak": "Assumes dependencies are just implicit in the scheduling order and provides no queryable view."
+              "strong": "Addresses schema enforcement and blast radius. Proposes data contracts/schema validation at the worker read phase to fail fast (circuit breaker), integrates anomaly detection on null ratios, and leverages the Lineage Tracker to automatically notify downstream consumers and block upstream breaking schema changes in CI.",
+              "adequate": "Recognizes the missing column caused silent nulls. Suggests adding a data quality test in the pipeline to fail if 'user_id' is null before writing to the warehouse.",
+              "weak": "Suggests writing a script to automatically rename 'uid' back to 'user_id' or telling the upstream team to email everyone before changing columns."
             },
+            "probes": [
+              "How can we use the Lineage Tracker to prevent the upstream team from making this change in the first place?",
+              "If a pipeline fails due to a schema contract violation, what is the recovery process?"
+            ],
+            "hints": [
+              "Why did the worker consider the job successful even though a core column was missing?",
+              "Where is the earliest point we could have caught this before writing bad data to the warehouse?"
+            ],
+            "referenceFix": "Implement explicit data contracts and read-time schema validation to fail pipelines early on drift. Use lineage metadata to enforce schema compatibility checks during upstream CI deployments.",
             "misconceptions": [
               {
-                "id": "lineage.manual",
-                "pattern": "Developers will manually update a wiki page for lineage.",
-                "challenge": "What happens when a developer changes a table dependency in code but forgets to update the docs?"
+                "id": "schema.ignore_and_alert",
+                "pattern": "Thinking a Slack alert is sufficient for schema changes.",
+                "challenge": "If we just send an alert when the schema changes, but the job still writes the NULLs, haven't we still corrupted the warehouse data that dashboards rely on?"
               }
-            ],
-            "probes": [
-              "How can we extract this information without relying on developers to manually document it?",
-              "Where would we store this dependency graph to make it queryable?"
-            ],
-            "hints": [
-              "Can we extract dependencies directly from the pipeline definition?",
-              "If a task executes a SQL query, is there a way to parse the query to find its inputs?"
-            ],
-            "referenceFix": "Live lineage from registry webhooks, automated impact reports on schema change, contract tests in framework CI, and block producer deploy breaking subscribers."
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "etl-framework/rotated-secret-broke-jobs",
-      "title": "Credential rotation broke all nightly jobs",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.credentials",
-      "scenario": {
-        "symptoms": "Every warehouse load failed at midnight after DB password rotation. Framework still mounted old secret volume until manual pod restart.",
-        "interviewerSetup": "Long-lived pods cache credentials at startup; secret manager rotated but Kubernetes secret update not wired to reload."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-vault",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "t-vault",
-              "label": "Secret store"
-            }
-          },
-          {
-            "id": "n-k8s",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 140
-            },
-            "data": {
-              "kind": "t-kubernetes",
-              "label": "Job pods"
-            }
-          },
-          {
-            "id": "n-fw",
-            "type": "systemNode",
-            "position": {
-              "x": 460,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "ETL framework"
-            }
-          },
-          {
-            "id": "n-db",
-            "type": "systemNode",
-            "position": {
-              "x": 460,
-              "y": 280
-            },
-            "data": {
-              "kind": "database",
-              "label": "Warehouse"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-vault",
-            "target": "n-k8s",
-            "label": "New secret"
-          },
-          {
-            "id": "e2",
-            "source": "n-k8s",
-            "target": "n-fw",
-            "label": "Cached old pwd"
-          },
-          {
-            "id": "e3",
-            "source": "n-fw",
-            "target": "n-db",
-            "label": "Auth fail"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-k8s",
-          "n-fw"
-        ],
-        "edgeIds": [
-          "e2",
-          "e3"
-        ],
-        "headline": "Long-lived workers kept stale DB credentials after rotation"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Ensure that teams cannot access data or systems they don't own by isolating execution credentials.",
-            "opener": "Password rotated and every job failed—the credentials path is highlighted. How should ETL pick up rotation?",
-            "evidence": {
-              "strong": "Integrates a secrets manager and uses dynamic role assumption, injecting only necessary credentials into specific task containers.",
-              "adequate": "Stores credentials securely but loads them globally, risking cross-team access within the same worker.",
-              "weak": "Hardcodes credentials in pipeline code or stores them in plain text configuration files."
-            },
-            "misconceptions": [],
-            "probes": [
-              "If Team A's job is running on a shared worker, what prevents them from reading Team B's database password?",
-              "How do the secrets get from the storage system into the actual running task?"
-            ],
-            "hints": [
-              "How do we normally handle secrets in Kubernetes or containerized environments?",
-              "Think about giving each task its own identity rather than sharing one."
-            ],
-            "referenceFix": "Fetch credentials per job or reload on SIGHUP, use short-lived tokens, restart workers on secret version change, and canary job after rotation."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

@@ -8,7 +8,9 @@ import { MotionModal, useClosableMotion } from "../motion/MotionModal.jsx";
 import { InterviewerPanel } from "./InterviewerPanel.jsx";
 import { CommunicationSection, InterviewDebrief, ReviewPanel } from "./ReviewPanel.jsx";
 
+import { DifficultyBadge } from "../components/site.jsx";
 import { Link } from "../router.js";
+import { NextLevelButton } from "./NextLevel.jsx";
 
 import { nuggetDebriefBody, nuggetDebriefInTurns } from "./nuggetInterview.js";
 
@@ -57,9 +59,16 @@ function NuggetReviewPanel({ roundFinished, nugget, promptId, drillReview, onRel
 
       {roundFinished && (
         <>
-          <p className="interviewer-muted" style={{ marginTop: "0.5rem" }}>This drill is complete.</p>
+          <p className="interviewer-muted" style={{ marginTop: "0.5rem" }}>
+            {nugget?.next
+              ? `Level ${nugget.level} of ${nugget.ladderSize} is complete. The next level breaks another part of the same design.`
+              : nugget?.level && nugget.level === nugget.ladderSize
+                ? "That was the last level for this question. Try another question's ladder or the full design round."
+                : "This drill is complete."}
+          </p>
           <div className="modal-actions" style={{ marginTop: "0.75rem", flexWrap: "wrap", gap: "0.5rem" }}>
-            <Link className="button button-dark" to="/nuggets">Random nugget</Link>
+            {nugget?.next && <NextLevelButton key={nugget.next.id} next={nugget.next} />}
+            <Link className={`button ${nugget?.next ? "button-outline" : "button-dark"}`} to="/nuggets">Random nugget</Link>
             {promptId && <Link className="button button-outline" to={`/nuggets?q=${encodeURIComponent(promptId)}`}>More from this question</Link>}
             {promptId && <Link className="button button-outline" to={`/start/${promptId}`}>Full design round</Link>}
           </div>
@@ -101,7 +110,7 @@ export function SidePanel({ tab, onTab, onClose, interview, unread, selected, on
         ? (sessionKind === "nugget"
           ? <NuggetReviewPanel roundFinished={roundFinished} nugget={nugget} promptId={promptId} drillReview={interview.drillReview} onReload={interview.reload} onFinishRound={onFinishRound} />
           : <ReviewPanel sessionId={sessionId} roundFinished={roundFinished} onFocusNode={onFocusNode} labelFor={labelFor} promptTrack={promptTrack} />)
-        : <InterviewerPanel sessionKind={sessionKind} interview={interview} roundFinished={roundFinished} selected={selected} onClearSelected={onClearSelected} onFocusNode={onFocusNode} labelFor={labelFor} onShowReview={() => onTab("review")} onFinishRound={onFinishRound} promptId={promptId} />}
+        : <InterviewerPanel sessionKind={sessionKind} nugget={nugget} interview={interview} roundFinished={roundFinished} selected={selected} onClearSelected={onClearSelected} onFocusNode={onFocusNode} labelFor={labelFor} onShowReview={() => onTab("review")} onFinishRound={onFinishRound} promptId={promptId} />}
     </aside>
   );
 }
@@ -115,10 +124,11 @@ export function NuggetBriefModal({ nugget, parentPrompt, onClose }) {
       <section className="prompt-modal" role="dialog" aria-modal="true" aria-labelledby="nugget-brief-title">
         <header className="modal-header">
           <div className="modal-heading">
-            <span className="modal-kicker">Incident drill · {parentTitle}</span>
+            <span className="modal-kicker">Incident drill{nugget.ladderSize ? ` · ${nugget.ladderSize} levels on one design` : ""} · {parentTitle}</span>
             <h2 id="nugget-brief-title">{nugget.title}</h2>
             {nugget.incident?.headline && <p className="modal-description">{nugget.incident.headline}</p>}
             <div className="modal-meta">
+              <DifficultyBadge difficulty={nugget.difficulty} level={nugget.level} size="sm" />
               <span><Clock3 size={15} /> {nugget.minutes} min</span>
             </div>
           </div>

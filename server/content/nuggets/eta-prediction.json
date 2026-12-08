@@ -1,377 +1,292 @@
 {
+  "schemaVersion": 2,
   "promptId": "eta-prediction",
   "packVersion": "pack-cc16bfaa",
   "inputsFingerprint": "a65279816edfc52fa30a76c4c4e44624e04a46cce9e3a1351e78287d65d518ca",
+  "design": {
+    "summary": "This architecture predicts food delivery ETAs. Client apps request estimates via the API Gateway, which routes to the ETA Service. To predict a time, the ETA Service fetches live features from a Feature Store, routes from a Maps API, and evaluates them in Model Serving. Meanwhile, the Order Service emits real-time events to an Event Bus; a Stream Processor turns these into live kitchen load and courier supply features. Historical data goes to a Data Warehouse for Batch Training.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "client-app",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "mobile",
+            "label": "Client Apps"
+          }
+        },
+        {
+          "id": "api-gateway",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "eta-service",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "service",
+            "label": "ETA Service"
+          }
+        },
+        {
+          "id": "order-service",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "service",
+            "label": "Order Service"
+          }
+        },
+        {
+          "id": "maps-api",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "maps",
+            "label": "Maps API"
+          }
+        },
+        {
+          "id": "model-serving",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "model-serving",
+            "label": "Model Serving"
+          }
+        },
+        {
+          "id": "feature-store",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "feature-store",
+            "label": "Feature Store"
+          }
+        },
+        {
+          "id": "event-bus",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-kafka",
+            "label": "Event Bus"
+          }
+        },
+        {
+          "id": "stream-processor",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "t-flink",
+            "label": "Stream Processor"
+          }
+        },
+        {
+          "id": "metrics-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 40
+          },
+          "data": {
+            "kind": "timeseries-db",
+            "label": "Metrics DB"
+          }
+        },
+        {
+          "id": "data-warehouse",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "warehouse",
+            "label": "Data Warehouse"
+          }
+        },
+        {
+          "id": "batch-training",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 170
+          },
+          "data": {
+            "kind": "training",
+            "label": "Batch Training"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e-client-gw",
+          "source": "client-app",
+          "target": "api-gateway",
+          "label": "requests"
+        },
+        {
+          "id": "e-gw-eta",
+          "source": "api-gateway",
+          "target": "eta-service",
+          "label": "get ETA"
+        },
+        {
+          "id": "e-gw-order",
+          "source": "api-gateway",
+          "target": "order-service",
+          "label": "place order"
+        },
+        {
+          "id": "e-eta-maps",
+          "source": "eta-service",
+          "target": "maps-api",
+          "label": "route time"
+        },
+        {
+          "id": "e-eta-features",
+          "source": "eta-service",
+          "target": "feature-store",
+          "label": "fetch features"
+        },
+        {
+          "id": "e-eta-model",
+          "source": "eta-service",
+          "target": "model-serving",
+          "label": "predict"
+        },
+        {
+          "id": "e-eta-metrics",
+          "source": "eta-service",
+          "target": "metrics-db",
+          "label": "log predictions",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-order-bus",
+          "source": "order-service",
+          "target": "event-bus",
+          "label": "order events",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-bus-stream",
+          "source": "event-bus",
+          "target": "stream-processor",
+          "label": "consume events",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-stream-features",
+          "source": "stream-processor",
+          "target": "feature-store",
+          "label": "update live load",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-stream-metrics",
+          "source": "stream-processor",
+          "target": "metrics-db",
+          "label": "log actuals",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-bus-dw",
+          "source": "event-bus",
+          "target": "data-warehouse",
+          "label": "archive",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-dw-train",
+          "source": "data-warehouse",
+          "target": "batch-training",
+          "label": "training data"
+        },
+        {
+          "id": "e-train-model",
+          "source": "batch-training",
+          "target": "model-serving",
+          "label": "deploy model",
+          "data": {
+            "style": "async"
+          }
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "eta-prediction/stale-traffic-features",
-      "title": "ETA wrong after sudden road closure",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.features",
-      "scenario": {
-        "symptoms": "ETAs underestimated by 18 minutes across a corridor after bridge closure. Traffic feature pipeline still served pre-closure speeds for 45 minutes.",
-        "interviewerSetup": "Online features refresh every 30 minutes from batch table; closure events not wired to streaming override."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-map",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Routing requests"
-            }
-          },
-          {
-            "id": "n-fs",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "feature-store",
-              "label": "Feature store"
-            }
-          },
-          {
-            "id": "n-batch",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 280
-            },
-            "data": {
-              "kind": "warehouse",
-              "label": "Traffic batch"
-            }
-          },
-          {
-            "id": "n-model",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "ETA model"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-map",
-            "target": "n-model",
-            "label": "Predict"
-          },
-          {
-            "id": "e2",
-            "source": "n-model",
-            "target": "n-fs",
-            "label": "Segment speeds"
-          },
-          {
-            "id": "e3",
-            "source": "n-fs",
-            "target": "n-batch",
-            "label": "Stale 45m"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-fs",
-          "n-batch"
-        ],
-        "edgeIds": [
-          "e3"
-        ],
-        "headline": "Batch traffic features lagged real-world closure"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "data",
-            "weight": 3,
-            "required": true,
-            "goal": "Pick and compute the features that drive each stage.",
-            "opener": "Drivers routed into a closed bridge—the traffic feature path is highlighted. How do you freshness-fix ETAs?",
-            "evidence": {
-              "strong": "Prep: historical prep time by restaurant, item and hour, open orders in the kitchen now, recent prep-time trend; courier: available couriers nearby, assignment delays, routing time, traffic and weather; order size and type; drop-off difficulty; real-time ones from streams, the rest from batch.",
-              "adequate": "Reasonable features without freshness or source.",
-              "weak": "Distance and time of day only."
-            },
-            "misconceptions": [
-              {
-                "id": "feat.history",
-                "pattern": "Relies only on historical averages.",
-                "challenge": "A restaurant usually takes twelve minutes, but has fifteen orders open right now. What's your estimate?"
-              }
-            ],
-            "probes": [
-              "How fresh must kitchen load be?",
-              "How do you handle a restaurant that never taps 'food ready'?"
-            ],
-            "hints": [
-              "What's happening right now beats last month.",
-              "Courier wait times reveal when food was really ready."
-            ],
-            "referenceFix": "Stream closure and incident feeds into online store, lower TTL on corridor features, fallback to live probe data, and alert when feature age exceeds SLO."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "eta-prediction/overconfident-narrow-window",
-      "title": "Overconfident ETA window anger customers",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.uncertainty",
-      "scenario": {
-        "symptoms": "Complaints rose when meals arrived outside the 5-minute quoted window though model RMSE was fine. Interval always ±3 minutes regardless of route variance.",
-        "interviewerSetup": "Serving returns point estimate with fixed margin; quantile model outputs ignored in API layer."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-user",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "mobile",
-              "label": "Customer app"
-            }
-          },
-          {
-            "id": "n-api",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 140
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "ETA API"
-            }
-          },
-          {
-            "id": "n-model",
-            "type": "systemNode",
-            "position": {
-              "x": 460,
-              "y": 140
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "Quantile model"
-            }
-          },
-          {
-            "id": "n-fix",
-            "type": "systemNode",
-            "position": {
-              "x": 460,
-              "y": 280
-            },
-            "data": {
-              "kind": "service",
-              "label": "Fixed ±3m"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-user",
-            "target": "n-api",
-            "label": "Show ETA"
-          },
-          {
-            "id": "e2",
-            "source": "n-api",
-            "target": "n-model",
-            "label": "p50 only"
-          },
-          {
-            "id": "e3",
-            "source": "n-api",
-            "target": "n-fix",
-            "label": "Fixed band"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-api",
-          "n-fix"
-        ],
-        "edgeIds": [
-          "e3"
-        ],
-        "headline": "Fixed uncertainty band ignored route-specific variance"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "tradeoffs",
-            "weight": 3,
-            "required": true,
-            "goal": "Handle uncertainty and the asymmetric cost of lateness.",
-            "opener": "Customers distrust ETAs—the uncertainty presentation path is highlighted. How should intervals work?",
-            "evidence": {
-              "strong": "Predicts quantiles (P50 and P80 or P90) with quantile loss, shows a range or a cautious point, chooses the displayed quantile through experiments balancing conversion against lateness, and checks quantile coverage.",
-              "adequate": "Adds a fixed buffer.",
-              "weak": "Shows the mean."
-            },
-            "misconceptions": [
-              {
-                "id": "unc.mean",
-                "pattern": "Shows the average prediction.",
-                "challenge": "If you show the average, how often is the delivery late?"
-              }
-            ],
-            "probes": [
-              "How would you choose which quantile to show?",
-              "How do you check the P90 is really a P90?"
-            ],
-            "hints": [
-              "A model can predict more than the middle.",
-              "Coverage tells you if the upper estimate is honest."
-            ],
-            "referenceFix": "Serve p10/p90 from quantile model, widen on long routes and bad weather features, calibrate intervals to hit coverage targets, and show honest ranges in UI."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "eta-prediction/route-matrix-timeout",
-      "title": "Batch route matrix job timeouts at city scale",
+      "id": "eta-prediction/search-page-eta-timeout",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Search Page ETA Timeouts",
       "minutes": 3,
       "parentAgendaItemId": "deep.searchscale",
       "scenario": {
-        "symptoms": "Nightly ETA retrain failed after city expansion; all-pairs shortest path matrix exceeded memory on single Spark driver.",
-        "interviewerSetup": "Matrix built globally in one stage without graph partitioning or hierarchical contraction."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-graph",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "database",
-              "label": "Road graph"
-            }
-          },
-          {
-            "id": "n-spark",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "t-spark",
-              "label": "Spark job"
-            }
-          },
-          {
-            "id": "n-mat",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "storage",
-              "label": "Distance matrix"
-            }
-          },
-          {
-            "id": "n-train",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 280
-            },
-            "data": {
-              "kind": "training",
-              "label": "Retrain"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-graph",
-            "target": "n-spark",
-            "label": "All-pairs"
-          },
-          {
-            "id": "e2",
-            "source": "n-spark",
-            "target": "n-mat",
-            "label": "OOM"
-          },
-          {
-            "id": "e3",
-            "source": "n-mat",
-            "target": "n-train",
-            "label": "Blocked"
-          }
-        ]
+        "symptoms": "During the dinner rush, the app's restaurant list view takes 4-6 seconds to load instead of the usual 300ms. CPU utilization on the ETA Service is pegged at 95%, and Model Serving is seeing massive RPS spikes.",
+        "interviewerSetup": "When users scroll the search page, the app requests ETAs for 50+ restaurants at a time. Evaluating the ML model for every restaurant on every search request overwhelms the ETA Service and Model Serving. The fix is to cache these estimates."
       },
       "incident": {
         "nodeIds": [
-          "n-spark"
+          "eta-service",
+          "model-serving"
         ],
         "edgeIds": [
-          "e1",
-          "e2"
+          "e-eta-model"
         ],
-        "headline": "Monolithic all-pairs matrix exceeded compute limits"
+        "headline": "Massive latency spikes on ETA Service during search"
       },
       "miniPack": {
         "agenda": [
@@ -379,31 +294,30 @@
             "id": "incident.fix",
             "stage": "incident",
             "dimension": "scalability",
-            "weight": 3,
+            "weight": 1,
             "required": true,
-            "goal": "Afford estimates for many restaurants on every search.",
-            "opener": "City scale broke the route matrix job—the search scale path is highlighted. How do you scale graph features?",
+            "goal": "Afford estimates for many restaurants on every search by implementing a caching strategy.",
+            "opener": "During the dinner rush, search pages are taking up to 6 seconds to load, and we see CPU spiking in the ETA Service and Model Serving. Looking at these highlighted components, what's breaking and how can we fix it?",
             "evidence": {
-              "strong": "Computes the requests per second, caches estimates per restaurant and delivery area (for example a hexagon) for about a minute, batches model calls, precomputes for active restaurants, and reserves exact per-order predictions for checkout.",
-              "adequate": "Caches results without keys or TTL reasoning.",
-              "weak": "Calls the full model per restaurant per search."
+              "strong": "Identifies the N+1 model invocation problem on search pages. Proposes computing ETAs on a geographic grid (like H3 hexagons) and caching the results in a fast layer (Redis) with a short TTL (e.g., 1 minute) for search pages, reserving precise model runs for the checkout step.",
+              "adequate": "Recommends caching the model outputs for a short time so the ETA Service doesn't have to call Model Serving for every single search request.",
+              "weak": "Suggests autoscaling the Model Serving cluster indefinitely without addressing the underlying request volume."
             },
-            "misconceptions": [
-              {
-                "id": "scale.percall",
-                "pattern": "Runs the full model for every restaurant on every search.",
-                "challenge": "Tens of thousands of searches a second times dozens of restaurants: how many model calls is that?"
-              }
-            ],
             "probes": [
-              "What's the cache key?",
-              "How stale can a search-page estimate be?"
+              "How do we handle the fact that every user has a slightly different exact location?"
             ],
             "hints": [
-              "Nearby customers get similar estimates.",
-              "Checkout deserves a precise number."
+              "Search pages show dozens of restaurants at a glance, unlike checkout which is just one.",
+              "Users in the same neighborhood checking the app at the same time will see roughly the same delivery estimate for a given restaurant."
             ],
-            "referenceFix": "Partition graph by region, use contraction hierarchies or sampling for far pairs, incremental updates for changed edges, and distributed storage of blocks."
+            "referenceFix": "Cache ETAs by restaurant and delivery area (like a hexagon) with a 1-minute TTL for search pages. Call the model exactly once per order at checkout.",
+            "misconceptions": [
+              {
+                "id": "scale.infinitely",
+                "pattern": "Just add more GPUs and scale up the Model Serving cluster to handle the load.",
+                "challenge": "Scaling up works, but we are evaluating 50 ETAs per user on every scroll. That gets extremely expensive. Is there a way to reuse predictions?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -412,103 +326,91 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "eta-prediction/train-serve-skew",
-      "title": "Training-serving skew on route encoding",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.model",
+      "id": "eta-prediction/late-delivery-complaints",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Surge in Lateness Complaints",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.uncertainty",
       "scenario": {
-        "symptoms": "Live ETA bias spiked after deploy though offline eval looked good. Serving hash encodes road segments differently than training pipeline after library upgrade.",
-        "interviewerSetup": "Training uses Python 3.10 feature job; serving C++ encoder lags one version on polyline splitting."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-train",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "training",
-              "label": "Training pipeline"
-            }
-          },
-          {
-            "id": "n-reg",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "model-registry",
-              "label": "Registry"
-            }
-          },
-          {
-            "id": "n-serve",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "Online scorer"
-            }
-          },
-          {
-            "id": "n-enc",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 280
-            },
-            "data": {
-              "kind": "service",
-              "label": "Route encoder"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-train",
-            "target": "n-reg",
-            "label": "Publish"
-          },
-          {
-            "id": "e2",
-            "source": "n-reg",
-            "target": "n-serve",
-            "label": "Deploy"
-          },
-          {
-            "id": "e3",
-            "source": "n-serve",
-            "target": "n-enc",
-            "label": "Different hash"
-          }
-        ]
+        "symptoms": "Customer complaint tickets surged by 40% this week. Users are furious about late food. However, our Data Science team reports the model's Mean Absolute Error (MAE) and RMSE are stable and perfectly minimized on the dashboard.",
+        "interviewerSetup": "The model accurately predicts the mean delivery time (P50). Statistically, this means half the deliveries will arrive *after* the quoted time. Because users hate late food more than early food, the cost is asymmetric. The fix is predicting a higher quantile."
       },
       "incident": {
         "nodeIds": [
-          "n-serve",
-          "n-enc"
+          "model-serving",
+          "batch-training"
         ],
         "edgeIds": [
-          "e3"
+          "e-train-model"
         ],
-        "headline": "Encoder version mismatch between train and serve"
+        "headline": "High rate of late deliveries despite stable mean absolute error"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "tradeoffs",
+            "weight": 2,
+            "required": true,
+            "goal": "Handle the asymmetric cost of lateness by predicting a conservative quantile instead of the mean.",
+            "opener": "Customer complaints about late deliveries have surged by 40%, yet our metrics show the model's Mean Absolute Error is perfectly stable. Looking at Model Serving and Batch Training, what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Understands that a minimized MAE/RMSE means we are predicting the median or mean, leading to ~50% of orders being 'late'. Recommends changing the loss function to quantile loss in Batch Training to predict P80 or P90. Acknowledges the trade-off: longer quoted ETAs might hurt initial conversion but will drastically improve retention.",
+              "adequate": "Suggests adding a fixed buffer (like +5 minutes) to the model's prediction before showing it to the user to prevent lateness.",
+              "weak": "Suggests retraining the model on more data or tweaking hyperparameters to make the RMSE even lower."
+            },
+            "probes": [
+              "If we pad the ETA to ensure it's rarely late, what business metric might suffer?"
+            ],
+            "hints": [
+              "If a model perfectly minimizes average error, what percentage of predictions will be lower than the actual delivery time?",
+              "Think about the cost of being 5 minutes early versus 5 minutes late. Should we be quoting the absolute middle?"
+            ],
+            "referenceFix": "Train the model using quantile loss to predict the 80th or 90th percentile delivery time, accepting a slight drop in conversion for a massive boost in trust.",
+            "misconceptions": [
+              {
+                "id": "model.more_data",
+                "pattern": "The model just needs more data to be more accurate so it's never late.",
+                "challenge": "Delivery times inherently have variance (traffic, weather). Even with perfect features, there is a spread. How do we safely pick a single number to show the user from that spread?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "eta-prediction/stale-kitchen-load-features",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Stale Features During Promo",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.features",
+      "scenario": {
+        "symptoms": "During a massive 'Free Fries' promo for a national fast-food chain, ETAs for that specific chain are badly underestimated. The Feature Store shows the 'open kitchen orders' feature for those locations hasn't updated in 15 minutes, while other restaurants update instantly.",
+        "interviewerSetup": "The Event Bus partitions order events by `restaurant_id` (or brand_id) to ensure strict ordering. The promo causes a massive spike for one chain, creating a hot partition. The Stream Processor gets backlogged on that single partition. The fix is salting the partition key."
+      },
+      "incident": {
+        "nodeIds": [
+          "event-bus",
+          "stream-processor",
+          "feature-store"
+        ],
+        "edgeIds": [
+          "e-order-bus",
+          "e-bus-stream"
+        ],
+        "headline": "Real-time kitchen load features lagging by 15 minutes for a single major chain"
       },
       "miniPack": {
         "agenda": [
@@ -516,31 +418,30 @@
             "id": "incident.fix",
             "stage": "incident",
             "dimension": "data",
-            "weight": 3,
+            "weight": 2,
             "required": true,
-            "goal": "Choose and train the models sensibly.",
-            "opener": "Offline metrics fine but live ETAs biased—the train/serve path is highlighted. Where is skew?",
+            "goal": "Resolve hot partitions in the event stream while handling the trade-off with event ordering.",
+            "opener": "During a promo for a major chain, their ETAs are badly underestimated. The 'open kitchen orders' in the Feature Store is 15 minutes stale for them, but fine for everyone else. What's failing in our streaming pipeline and how do we fix it?",
             "evidence": {
-              "strong": "A baseline of routing time plus average prep, gradient-boosted trees per stage, possibly a deep model predicting the residual over the routing estimate; time-based splits and rolling backtests; regular retraining.",
-              "adequate": "A reasonable model with no baseline or time split.",
-              "weak": "No model reasoning."
+              "strong": "Identifies a hot partition on the Event Bus due to routing by a skewed key (like restaurant_id). Proposes salting the partition key (e.g., restaurant_id + random integer) to spread the load across Kafka partitions. Explicitly names the trade-off: we lose strict total ordering for that restaurant's events, so the Stream Processor will need watermarks or commutative state updates",
+              "adequate": "Recognizes it's a hot key issue in the queue and suggests changing the partition key or scaling up the specific consumer.",
+              "weak": "Suggests increasing the overall number of partitions or adding more stream processor nodes without changing the partitioning logic."
             },
-            "misconceptions": [
-              {
-                "id": "model.random",
-                "pattern": "Uses a random train/test split.",
-                "challenge": "Training on next week's holiday rush to predict last week's: what goes wrong?"
-              }
-            ],
             "probes": [
-              "What baseline must the model beat?",
-              "How do you split data for evaluation?"
+              "If we add a random number to the partition key, what happens to the order of events arriving at the Stream Processor?"
             ],
             "hints": [
-              "Start with what the routing engine already gives you.",
-              "Time ordering matters."
+              "How does the Event Bus decide which stream processor gets which order event?",
+              "If all orders for this chain go to exactly one partition, adding more machines won't help. We need to split the load."
             ],
-            "referenceFix": "Shared feature spec artifact, contract tests on sample routes in CI, shadow compare train vs serve outputs, and block deploy on skew alerts."
+            "referenceFix": "Salt the partition key on the Event Bus to distribute the hot restaurant's events. Update the Stream Processor to handle out-of-order events since strict ordering per restaurant is no longer guaranteed.",
+            "misconceptions": [
+              {
+                "id": "kafka.add_consumers",
+                "pattern": "Add more Stream Processor instances to consume faster.",
+                "challenge": "If a topic is partitioned by restaurant_id, all events for this chain go to one partition. Can multiple consumers read from the same partition simultaneously in standard Kafka?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -549,103 +450,30 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "eta-prediction/silent-drift-unalerted",
-      "title": "ETA drift went unalerted for two weeks",
-      "minutes": 3,
+      "id": "eta-prediction/maps-api-cascading-failure",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Checkout Outage from Maps Failure",
+      "minutes": 5,
       "parentAgendaItemId": "deep.monitoring",
       "scenario": {
-        "symptoms": "Mean absolute error crept up 30% over two weeks after map vendor change. Monitoring dashboard only tracked p95 latency not error vs actuals.",
-        "interviewerSetup": "Ground truth feedback loop broken when trip completion events stopped emitting to metrics topic."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-trip",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "stream",
-              "label": "Completed trips"
-            }
-          },
-          {
-            "id": "n-metrics",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "metrics",
-              "label": "Quality metrics"
-            }
-          },
-          {
-            "id": "n-dash",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "dashboard",
-              "label": "Ops dashboard"
-            }
-          },
-          {
-            "id": "n-model",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 280
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "ETA service"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-trip",
-            "target": "n-metrics",
-            "label": "Broken feed"
-          },
-          {
-            "id": "e2",
-            "source": "n-metrics",
-            "target": "n-dash",
-            "label": "Latency only"
-          },
-          {
-            "id": "e3",
-            "source": "n-model",
-            "target": "n-dash",
-            "label": "Green p95"
-          }
-        ]
+        "symptoms": "At 6:00 PM, the external Maps API provider experiences a minor 5% error rate on routing requests. By 6:02 PM, our entire checkout flow is down. The API Gateway is rejecting requests, and the ETA Service is out of memory and returning 503s.",
+        "interviewerSetup": "The ETA Service queries the Maps API synchronously during checkout. Because there's a 5% failure rate, the ETA Service blindly retries, exhausting its thread pool/connections. This blocks the API Gateway, taking down checkout. The fix requires circuit breakers, bounded retries, and a fallback ETA."
       },
       "incident": {
         "nodeIds": [
-          "n-metrics"
+          "api-gateway",
+          "eta-service",
+          "maps-api"
         ],
         "edgeIds": [
-          "e1",
-          "e2"
+          "e-gw-eta",
+          "e-eta-maps"
         ],
-        "headline": "Missing ground-truth feed left accuracy unmonitored"
+        "headline": "Minor Maps API errors trigger total checkout outage"
       },
       "miniPack": {
         "agenda": [
@@ -655,38 +483,101 @@
             "dimension": "reliability",
             "weight": 3,
             "required": true,
-            "goal": "Detect bad estimates quickly and degrade safely.",
-            "opener": "ETAs got worse but nobody noticed—the monitoring path is highlighted. What should alert?",
+            "goal": "Prevent cascading failures from external dependencies by degrading safely.",
+            "opener": "At 6:00 PM, the Maps API experiences a minor 5% error rate. Two minutes later, checkout is entirely down, and the ETA Service is returning 503s. Looking at the gateway, the ETA service, and the maps provider, what broke and how do we fix it?",
             "evidence": {
-              "strong": "Live dashboards of error and lateness by city and stage, alerts on spikes, feature-freshness checks on the streams, a conservative buffer or fallback when inputs look abnormal, and incidents feeding retraining.",
-              "adequate": "Periodic offline evaluation.",
-              "weak": "No monitoring."
+              "strong": "Diagnoses a retry storm and thread exhaustion causing a cascading failure. Proposes three layers: 1) Circuit breaker on the ETA Service -> Maps API call, 2) Bounded retries with exponential backoff and jitter, 3) A graceful fallback (e.g., haversine straight-line distance multiplied by average city speed) to return an ETA so checkout can proceed even if routing fails.",
+              "adequate": "Identifies the cascading failure and suggests a circuit breaker or timeouts to prevent the ETA service from locking up.",
+              "weak": "Suggests increasing the timeout duration for the Maps API or auto-scaling the ETA Service."
             },
-            "misconceptions": [
-              {
-                "id": "mon.offline",
-                "pattern": "Checks accuracy only in weekly reports.",
-                "challenge": "Estimates are twenty minutes late tonight in one city. When does a weekly report notice?"
-              }
-            ],
             "probes": [
-              "Which streams must stay fresh?",
-              "What would you show if the model's inputs are broken?"
+              "If we cut the connection to the Maps API to save the service, what value do we return to the user so they can still complete their order?"
             ],
             "hints": [
-              "Watch lateness live, per city.",
-              "Have a safe default."
+              "Why would a 5% error rate in a third-party API cause 100% of our checkouts to fail?",
+              "If the Maps API is totally unreachable, what is a naive math formula we could use as a fallback to estimate drive time?"
             ],
-            "referenceFix": "Stream actual vs predicted into error metrics by segment, alert on drift, page when feedback pipeline stalls, and weekly calibration reviews."
+            "referenceFix": "Implement a circuit breaker and jittered retries on the Maps API calls. If the circuit opens, fall back to a naive straight-line distance heuristic so checkouts can still succeed.",
+            "misconceptions": [
+              {
+                "id": "scale.timeout",
+                "pattern": "Just increase the timeout so the ETA service waits longer for the Maps API to recover.",
+                "challenge": "If we increase the timeout, the ETA service holds onto memory and threads even longer. During a spike, what will happen to our available connections?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
+    },
+    {
+      "id": "eta-prediction/eta-drift-after-deploy",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Silent ETA Drift Post-Deploy",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.model",
+      "scenario": {
+        "symptoms": "A new ETA model was deployed at 10 AM. Offline backtesting showed a 12% improvement in RMSE. By 2 PM, live monitoring shows predictions are wildly inaccurate across all cities, off by 20+ minutes on average. Reverting the model immediately fixes the issue.",
+        "interviewerSetup": "This is training-serving skew. The Python Batch Training pipeline used a different geo-hashing library version (or different handling of nulls/defaults) than the C++ ETA Service doing online feature extraction. The model expects one format but gets another in production."
+      },
+      "incident": {
+        "nodeIds": [
+          "batch-training",
+          "model-serving",
+          "eta-service",
+          "feature-store"
+        ],
+        "edgeIds": [
+          "e-dw-train",
+          "e-eta-features"
+        ],
+        "headline": "Massive prediction errors in production despite excellent offline backtesting"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 3,
+            "required": true,
+            "goal": "Identify and prevent training-serving skew through shared feature extraction and shadow deployments.",
+            "opener": "We deployed a new model that showed a 12% improvement in offline backtesting. But in production, predictions are completely wrong, missing by 20+ minutes. What could cause this discrepancy between Batch Training and live Model Serving, and how do we prevent it?",
+            "evidence": {
+              "strong": "Identifies Training-Serving Skew as the root cause, where features computed offline (in Batch Training) differ from features computed online (in ETA Service/Feature Store). Proposes 1) standardizing feature extraction into a single shared codebase/library, 2) logging online feature vectors to the Data Warehouse for training (log-and-wait), and 3) using shadow mode deployments t",
+              "adequate": "Diagnoses that the live data looks different than the training data. Suggests writing tests to ensure the data formats match.",
+              "weak": "Assumes the model overfit the training data and just needs regularization."
+            },
+            "probes": [
+              "How can we deploy the next model so that we detect this exact issue without affecting users?"
+            ],
+            "hints": [
+              "Batch Training reads from the Data Warehouse using Spark/Python. The live ETA Service fetches data using Java/Go. Could they be interpreting raw data differently?",
+              "If the offline environment and online environment compute a 'distance' feature differently, how would the model react?"
+            ],
+            "referenceFix": "Eliminate training-serving skew by logging online features to use for training (log-and-wait) or unifying the feature extraction code. Always deploy new models in shadow mode first.",
+            "misconceptions": [
+              {
+                "id": "model.overfitting",
+                "pattern": "The model is overfitting to the offline data. We should use dropout or L2 regularization.",
+                "challenge": "If it were just overfitting, it wouldn't be instantly off by 20+ minutes across all cities the moment it deploys. What if the input data itself structurally changed between systems?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
     }
   ]
 }

@@ -1,133 +1,589 @@
 {
+  "schemaVersion": 2,
   "promptId": "online-fraud-model",
+  "packVersion": "pack-6627e92d",
+  "inputsFingerprint": "21d47f99a842fe5ce4db8cd0a4178e4606514bcc8943cda27882596187cff1e5",
+  "design": {
+    "summary": "This architecture evaluates transactions for fraud in real-time. The Fraud Service orchestrates the critical path: it fetches dynamic thresholds, retrieves real-time velocity features, evaluates static rules, and calls the ML model. Uncertain cases are routed to a manual review queue, while raw events feed an asynchronous streaming pipeline to update velocity counters.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "n-payment-gw",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "Payment Gateway"
+          }
+        },
+        {
+          "id": "n-threshold-svc",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "config",
+            "label": "Threshold Config"
+          }
+        },
+        {
+          "id": "n-fraud-svc",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "fraud-check",
+            "label": "Fraud Service"
+          }
+        },
+        {
+          "id": "n-rules-engine",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 300
+          },
+          "data": {
+            "kind": "service",
+            "label": "Rules Engine"
+          }
+        },
+        {
+          "id": "n-events-queue",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 430
+          },
+          "data": {
+            "kind": "topic",
+            "label": "Events Queue"
+          }
+        },
+        {
+          "id": "n-review-queue",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "queue",
+            "label": "Manual Review"
+          }
+        },
+        {
+          "id": "n-model-serving",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "model-serving",
+            "label": "Model Serving"
+          }
+        },
+        {
+          "id": "n-feature-store",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "feature-store",
+            "label": "Feature Store"
+          }
+        },
+        {
+          "id": "n-feature-stream",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 430
+          },
+          "data": {
+            "kind": "stream-processor",
+            "label": "Feature Stream"
+          }
+        },
+        {
+          "id": "n-data-lake",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "data-lake",
+            "label": "Data Lake"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e-gw-fraud",
+          "source": "n-payment-gw",
+          "target": "n-fraud-svc",
+          "label": "score request"
+        },
+        {
+          "id": "e-gw-events",
+          "source": "n-payment-gw",
+          "target": "n-events-queue",
+          "label": "raw events",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-events-stream",
+          "source": "n-events-queue",
+          "target": "n-feature-stream",
+          "label": "process",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-stream-features",
+          "source": "n-feature-stream",
+          "target": "n-feature-store",
+          "label": "update counters",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-fraud-threshold",
+          "source": "n-fraud-svc",
+          "target": "n-threshold-svc",
+          "label": "get config"
+        },
+        {
+          "id": "e-fraud-features",
+          "source": "n-fraud-svc",
+          "target": "n-feature-store",
+          "label": "fetch features"
+        },
+        {
+          "id": "e-fraud-model",
+          "source": "n-fraud-svc",
+          "target": "n-model-serving",
+          "label": "inference"
+        },
+        {
+          "id": "e-fraud-rules",
+          "source": "n-fraud-svc",
+          "target": "n-rules-engine",
+          "label": "eval rules"
+        },
+        {
+          "id": "e-fraud-review",
+          "source": "n-fraud-svc",
+          "target": "n-review-queue",
+          "label": "uncertain cases",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-fraud-dl",
+          "source": "n-fraud-svc",
+          "target": "n-data-lake",
+          "label": "log prediction",
+          "data": {
+            "style": "async"
+          }
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "online-fraud-model/score-path-timeout",
-      "title": "Fraud scoring breaches checkout latency SLO",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.latency",
+      "id": "online-fraud-model/bad-threshold-config",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Manual review queue overflow",
+      "minutes": 2,
+      "parentAgendaItemId": "deep.thresholds",
       "scenario": {
-        "symptoms": "Checkout p99 rose from 180 ms to 950 ms after enabling a new graph feature. The fraud service blocks the payment API synchronously on every request.",
-        "interviewerSetup": "Feature lookup hits a remote graph service with p95 400 ms. There is no timeout fallback or async shadow scoring path."
+        "symptoms": "The manual review queue jumped from 100 to 50,000 messages in 10 minutes. Payments are technically succeeding but getting stuck in pending review.",
+        "interviewerSetup": "A business user accidentally pushed a threshold config change setting the review threshold to 0.01 instead of 0.8, sending nearly all traffic to manual review."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-pay", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "api-gateway", "label": "Checkout API" } },
-          { "id": "n-fraud", "type": "systemNode", "position": { "x": 280, "y": 120 }, "data": { "kind": "service", "label": "Fraud scorer" } },
-          { "id": "n-graph", "type": "systemNode", "position": { "x": 520, "y": 120 }, "data": { "kind": "service", "label": "Graph features" } },
-          { "id": "n-user", "type": "systemNode", "position": { "x": 760, "y": 120 }, "data": { "kind": "user", "label": "Shopper" } }
+      "incident": {
+        "nodeIds": [
+          "n-threshold-svc",
+          "n-review-queue"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-user", "target": "n-pay", "label": "Pay" },
-          { "id": "e2", "source": "n-pay", "target": "n-fraud", "label": "Sync block" },
-          { "id": "e3", "source": "n-fraud", "target": "n-graph", "label": "Remote features" }
-        ]
+        "edgeIds": [
+          "e-fraud-threshold",
+          "e-fraud-review"
+        ],
+        "headline": "Bad threshold config sends all traffic to manual review"
       },
-      "incident": { "nodeIds": ["n-fraud", "n-graph"], "edgeIds": ["e2", "e3"], "headline": "Synchronous graph feature fetch dominates checkout latency" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "scalability", "weight": 3, "required": true,
-          "goal": "Keep fraud decisions within checkout latency budget.",
-          "opener": "Checkout slowed after fraud graph features—how do you meet the latency SLO without turning fraud off?",
-          "evidence": {
-            "strong": "Precomputed features in low-latency store, strict timeouts, degrade to rules/light model, async enrichment for review queue.",
-            "adequate": "Caches graph calls but still blocks on cache miss without fallback.",
-            "weak": "Adds more graph servers only, still synchronous."
-          },
-          "misconceptions": [{ "id": "latency.more_servers", "pattern": "Assuming horizontal scale fixes tail latency on the critical path.", "challenge": "What happens on a cache miss during peak?" }],
-          "probes": ["Which features must be synchronous vs review-queue?", "What default decision applies when scoring times out?"],
-          "hints": ["Separate real-time path from batch graph analytics.", "Budget milliseconds per dependency."],
-          "referenceFix": "Serve hot features from Redis/feature store, cap graph RPC at tens of ms with fallback score, and route heavy features to async human review rather than blocking authorize."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Revert the bad config and implement safety bounds to prevent future fat-finger errors.",
+            "opener": "The manual review queue just spiked from 100 to 50,000 items in ten minutes. Payments are succeeding but getting stuck in pending. What broke here and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that a bad threshold configuration was deployed. Proposes reverting the configuration immediately and adding strict validation bounds in the config service to prevent setting thresholds too low or high.",
+              "adequate": "Identifies the config issue and suggests reverting it.",
+              "weak": "Suggests scaling up the manual review queue workers or assumes the ML model is broken."
+            },
+            "probes": [
+              "How can we prevent a business user from making this mistake again?"
+            ],
+            "hints": [
+              "Look at the components connected to the Fraud Service that dictate routing.",
+              "If the threshold config service returns an extremely low threshold, what happens to the transactions?"
+            ],
+            "referenceFix": "Revert the threshold config to the previous known good value. Add validation logic to the Threshold Config service to enforce a minimum and maximum bound for review thresholds.",
+            "misconceptions": [
+              {
+                "id": "config.scale_queue",
+                "pattern": "Scale up the review queue consumers to handle the load.",
+                "challenge": "Even if we scale consumers, we don't have 50,000 human agents available. How do we stop the flood at the source?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "online-fraud-model/feature-store-hot-key",
-      "title": "Hot merchant key melts feature store",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.hot_keys",
-      "scenario": {
-        "symptoms": "A flash sale on one merchant drove fraud feature Redis CPU to 100%. Latency correlated with a single feature key read millions of times per minute.",
-        "interviewerSetup": "Features are keyed only by merchant id without local caching on scoring nodes. All fraud workers hammer the same Redis shard."
-      },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-scorers", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "service", "label": "Fraud workers" } },
-          { "id": "n-redis", "type": "systemNode", "position": { "x": 320, "y": 120 }, "data": { "kind": "cache", "label": "Feature Redis" } },
-          { "id": "n-merchant", "type": "systemNode", "position": { "x": 600, "y": 120 }, "data": { "kind": "service", "label": "Viral merchant" } }
-        ],
-        "edges": [
-          { "id": "e1", "source": "n-scorers", "target": "n-redis", "label": "Hot key reads" },
-          { "id": "e2", "source": "n-merchant", "target": "n-scorers", "label": "Traffic spike" }
-        ]
-      },
-      "incident": { "nodeIds": ["n-redis"], "edgeIds": ["e1"], "headline": "Single merchant feature key becomes a hot spot in Redis" },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "scalability", "weight": 3, "required": true,
-          "goal": "Serve high-QPS features without hot-key collapse.",
-          "opener": "One merchant sale saturated Redis on a single key—how would you fix feature serving?",
-          "evidence": {
-            "strong": "Local in-process cache with short TTL, read replicas, key splitting, proactive refresh, and monitoring hot keys.",
-            "adequate": "Bigger Redis instance without local cache.",
-            "weak": "Unbounded remote fetch per request."
-          },
-          "misconceptions": [],
-          "probes": ["How stale can a locally cached merchant feature be for fraud?", "When do you shard a hot key?"],
-          "hints": ["Same patterns as viral URL short codes.", "Combine local LRU with Redis."],
-          "referenceFix": "Add per-node LRU for top merchant features, use Redis read replicas, detect hot keys automatically, and pre-warm features before known sales."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "online-fraud-model/rules-fallback-gap",
-      "title": "Model outage blocks all payments",
+      "id": "online-fraud-model/model-timeout-fallback",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Model outage blocks checkouts",
       "minutes": 3,
       "parentAgendaItemId": "deep.fallback",
       "scenario": {
-        "symptoms": "When the ML scoring cluster crashed for 12 minutes, checkout returned HTTP 503 for every card payment. No rule-based fallback path existed.",
-        "interviewerSetup": "Architecture treats model score as mandatory gate with fail-closed policy and no degraded mode."
+        "symptoms": "The model serving cluster restarted. During the 2-minute restart, checkout latency spiked to 30 seconds and the payment gateway timed out on all requests.",
+        "interviewerSetup": "The Fraud Service waits indefinitely or uses a very high default timeout for the Model Serving RPC. When the model is down, it blocks the entire checkout flow instead of failing fast to the rules engine."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-pay", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "service", "label": "Payments" } },
-          { "id": "n-ml", "type": "systemNode", "position": { "x": 280, "y": 120 }, "data": { "kind": "service", "label": "ML scorer (down)" } },
-          { "id": "n-rules", "type": "systemNode", "position": { "x": 280, "y": 240 }, "data": { "kind": "service", "label": "Rules engine (bypassed)" } }
+      "incident": {
+        "nodeIds": [
+          "n-fraud-svc",
+          "n-model-serving",
+          "n-rules-engine"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-pay", "target": "n-ml", "label": "Required score" },
-          { "id": "e2", "source": "n-pay", "target": "n-rules", "label": "Not wired" }
-        ]
+        "edgeIds": [
+          "e-fraud-model"
+        ],
+        "headline": "Missing timeout on model serving blocks the payment path"
       },
-      "incident": { "nodeIds": ["n-ml", "n-pay"], "edgeIds": ["e1"], "headline": "Hard dependency on ML scorer stops payments during model outage" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "reliability", "weight": 3, "required": true,
-          "goal": "Keep payments flowing with safe degradation when ML is unavailable.",
-          "opener": "Model cluster down and checkout hard-stopped—what fallback strategy balances risk and availability?",
-          "evidence": {
-            "strong": "Tiered fallback to rules/light model, circuit breaker, tightened limits during degrade, and post-hoc review queue.",
-            "adequate": "Fail open to approve all—high fraud risk.",
-            "weak": "Fail closed 503 with no alternate path."
-          },
-          "misconceptions": [{ "id": "fallback.fail_open", "pattern": "Automatically approving all transactions when ML is down.", "challenge": "What fraud exposure does unlimited approve create in 12 minutes?" }],
-          "probes": ["Which signals can rules evaluate without the full model?", "How do you communicate degraded mode to risk ops?"],
-          "hints": ["Degraded != off.", "Combine stricter caps with rules."],
-          "referenceFix": "Circuit-break to rules engine with lower amount thresholds, velocity limits, and manual review backlog; restore ML when healthy and re-score async."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Implement a strict timeout and circuit breaker to gracefully degrade to the rules engine.",
+            "opener": "The model serving cluster restarted, and checkout latency immediately spiked to 30 seconds, causing the payment gateway to time out. What failed and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies the missing timeout. Recommends adding a strict RPC timeout (e.g., 50ms) and a circuit breaker that trips to the Rules Engine for graceful degradation when the model is unavailable.",
+              "adequate": "Suggests adding a timeout so the request fails faster.",
+              "weak": "Focuses on preventing the model serving cluster from restarting."
+            },
+            "probes": [
+              "If the model times out, should we decline the transaction, approve it, or do something else?"
+            ],
+            "hints": [
+              "Why is the payment gateway waiting 30 seconds instead of failing fast?",
+              "If Model Serving is unreachable, is there another component we could use to make a basic decision?"
+            ],
+            "referenceFix": "Configure a strict 50ms timeout on the Fraud Service's call to Model Serving. Implement a circuit breaker that falls back to the Rules Engine to make decisions based on static heuristics when the model is down.",
+            "misconceptions": [
+              {
+                "id": "model.prevent_restart",
+                "pattern": "Ensure the model serving cluster never goes down.",
+                "challenge": "Hardware fails and deployments happen. How should the fraud service behave when the model is unreachable?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
+    },
+    {
+      "id": "online-fraud-model/serial-critical-path",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Fraud scoring breaches latency SLO",
+      "minutes": 4,
+      "parentAgendaItemId": "hl.api",
+      "scenario": {
+        "symptoms": "Fraud scoring p99 latency is 160ms, breaching the 100ms SLO. Sub-component latencies look healthy: Features take 40ms, thresholds 20ms, rules 30ms, and the model 60ms.",
+        "interviewerSetup": "The Fraud Service is executing its dependencies serially (40+20+30+60 = 150ms). They need to be executed in parallel to meet the 100ms budget."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-fraud-svc",
+          "n-threshold-svc",
+          "n-feature-store",
+          "n-rules-engine"
+        ],
+        "edgeIds": [],
+        "headline": "Serial execution of dependencies exceeds the latency budget"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Parallelize independent data fetches and rule evaluations before calling the model.",
+            "opener": "Our fraud scoring p99 latency is 160ms, breaching the 100ms SLO. Features take 40ms, thresholds 20ms, rules 30ms, and the model 60ms. What's wrong and how do we fix it?",
+            "evidence": {
+              "strong": "Observes that the sum of the latencies matches the total p99, indicating serial execution. Proposes fetching features, thresholds, and evaluating basic rules in parallel, then joining the results to call the model.",
+              "adequate": "Notices the math adds up and suggests parallelizing the calls.",
+              "weak": "Suggests optimizing the feature store or model to be faster without changing the orchestration."
+            },
+            "probes": [
+              "Which of these calls are independent and can actually be parallelized?",
+              "What is the trade-off of fanning out requests in parallel compared to serial execution?"
+            ],
+            "hints": [
+              "Add up the latencies of the sub-components. Notice anything?",
+              "Do we need the thresholds or the rules output to fetch the features?"
+            ],
+            "referenceFix": "Refactor the Fraud Service to use concurrent futures/goroutines. Fetch thresholds, features, and evaluate basic rules in parallel. Join these results, and then call the ML model, reducing the theoretical minimum latency to max(40, 20, 30) + 60 = 100ms.",
+            "misconceptions": [
+              {
+                "id": "latency.optimize_db",
+                "pattern": "We need to add more caching or scale the feature store to reduce the 40ms latency.",
+                "challenge": "Even if features took 0ms, 20+30+60 is still 110ms, which breaches our 100ms SLO. What else can we change?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "online-fraud-model/hot-merchant-key",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Flash sale melts the feature store",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.hot_keys",
+      "scenario": {
+        "symptoms": "During a flash sale for a single large merchant, the feature store CPU on one shard hit 100%. Fraud service p99 jumped to 400ms specifically for requests to that merchant.",
+        "interviewerSetup": "Features are keyed by merchant_id. A flash sale causes a hot key issue on a single Redis shard. Adding a local cache mitigates it but risks stale features."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-fraud-svc",
+          "n-feature-store"
+        ],
+        "edgeIds": [
+          "e-fraud-features"
+        ],
+        "headline": "Hot key on a single merchant shard overloads the feature store"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Mitigate the hot key using local caching or key salting, balancing performance with feature freshness.",
+            "opener": "During a flash sale for a single large merchant, the feature store CPU on one shard hit 100%, and fraud service p99 jumped to 400ms for that merchant. What broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies the hot key problem caused by the merchant ID. Recommends adding an in-memory LRU cache with a short TTL (e.g., 1-2 seconds) in the Fraud Service, and discusses the trade-off of slightly stale velocity features.",
+              "adequate": "Identifies the hot key and suggests adding read replicas or a cache.",
+              "weak": "Suggests scaling up the entire feature store cluster."
+            },
+            "probes": [
+              "If we cache the merchant's velocity features locally, how does that affect our fraud detection accuracy?"
+            ],
+            "hints": [
+              "Why is only one shard hitting 100% CPU?",
+              "If thousands of requests per second are asking for the exact same merchant's features, where can we store that data closer to the compute?"
+            ],
+            "referenceFix": "Implement an in-memory local cache in the Fraud Service with a very short TTL (e.g., 1 second) for hot merchant keys. This absorbs the massive read spikes while accepting a 1-second staleness in velocity data as a trade-off.",
+            "misconceptions": [
+              {
+                "id": "hotkey.scale_up",
+                "pattern": "Add more nodes to the feature store.",
+                "challenge": "If all traffic for this merchant hashes to the exact same key, how will adding more nodes help?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "online-fraud-model/streaming-velocity-lag",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Velocity rules fail during an attack",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.features",
+      "scenario": {
+        "symptoms": "During a credential stuffing attack, our 'deny > 5 tx in 1 min' rule failed to trigger immediately. Attackers slipped 30 transactions through before being blocked.",
+        "interviewerSetup": "The async pipeline (Kafka -> Flink -> Redis) is lagging by several seconds under heavy load. The Fraud Service is reading stale velocity counters."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-events-queue",
+          "n-feature-stream",
+          "n-feature-store"
+        ],
+        "edgeIds": [
+          "e-stream-features"
+        ],
+        "headline": "Asynchronous streaming lag causes stale velocity features"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 3,
+            "required": true,
+            "goal": "Handle processing lag by using local synchronous counting or dynamic scaling, ensuring strict velocity limits.",
+            "opener": "During a credential stuffing attack, our 'deny > 5 tx in 1 min' rule failed to trigger immediately. Attackers slipped 30 transactions through before being blocked. What failed and how do we fix it?",
+            "evidence": {
+              "strong": "Diagnoses processing lag in the async events-to-feature-stream pipeline. Recommends a hybrid approach: the Fraud Service synchronously increments a short-lived local or Redis counter for immediate velocity checks, while the heavy stream processor handles complex aggregations asynchronously.",
+              "adequate": "Identifies the async lag and suggests scaling up the feature stream processor.",
+              "weak": "Suggests changing the rule to 'deny > 1 tx in 1 min'."
+            },
+            "probes": [
+              "If we scale up the stream processor, we still have theoretical async lag. How can we guarantee an attacker never gets more than 5 attempts?",
+              "What are the trade-offs of incrementing a counter synchronously in the critical path?"
+            ],
+            "hints": [
+              "Look at the path from the Payment Gateway to the Events Queue, Stream, and Feature Store. What happens to this path under a sudden load spike?",
+              "If the feature store is receiving delayed updates, how can the Fraud Service know about the very recent transactions it just processed?"
+            ],
+            "referenceFix": "Implement an immediate synchronous increment in Redis for simple velocity counters (e.g., attempts_per_minute) directly from the Fraud Service, while leaving complex windowed aggregations in the async Flink pipeline.",
+            "misconceptions": [
+              {
+                "id": "lag.sync_everything",
+                "pattern": "Make the raw events write synchronously to the feature store before returning the score.",
+                "challenge": "If we do complex feature aggregations synchronously on the critical path, what happens to our 100ms latency budget?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "online-fraud-model/point-in-time-features",
+      "level": 6,
+      "difficulty": "hard",
+      "title": "Data scientists cannot retrain the model",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.labels",
+      "scenario": {
+        "symptoms": "Data scientists report they cannot retrain the ML model. The data lake has the final fraud scores and chargeback labels, but offline evaluation metrics don't match production accuracy.",
+        "interviewerSetup": "The Fraud Service only logs the final score to the Data Lake. It does not log the point-in-time features. Retraining on current feature store state introduces data leakage."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-fraud-svc",
+          "n-data-lake"
+        ],
+        "edgeIds": [
+          "e-fraud-dl"
+        ],
+        "headline": "Missing point-in-time feature logging prevents model retraining"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 3,
+            "required": true,
+            "goal": "Log request payloads, features, and scores synchronously or via outbox, to guarantee exact point-in-time feature states for retraining.",
+            "opener": "Data scientists report they can't retrain the model. The data lake has the final fraud scores and chargeback labels, but offline evaluation metrics don't match production. What's missing and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that point-in-time features are not being logged. Recommends modifying the Fraud Service to bundle the exact features fetched from the Feature Store along with the score, and log this entire payload to the Data Lake to prevent feature leakage during retraining.",
+              "adequate": "Realizes the features are missing from the data lake and suggests logging them.",
+              "weak": "Suggests querying the feature store at retraining time to get the features."
+            },
+            "probes": [
+              "If we log a massive payload of features asynchronously to the data lake, what happens if the Fraud Service crashes immediately after scoring?",
+              "How do we join these logged features with the chargeback labels that arrive 30 days later?"
+            ],
+            "hints": [
+              "When the model scored a transaction yesterday, it used yesterday's velocity features. Where are those specific values stored today?",
+              "If we only log the output score to the Data Lake, what is the model learning from when we retrain it?"
+            ],
+            "referenceFix": "Update the Fraud Service to capture the exact feature vector used during inference. Serialize the request, feature vector, and score, and log it to the Data Lake asynchronously. Join this immutable log with delayed chargeback labels for retraining.",
+            "misconceptions": [
+              {
+                "id": "ml.query_later",
+                "pattern": "The data scientists can just query the feature store to see what the features were.",
+                "challenge": "The feature store holds the *current* state. If a transaction happened two weeks ago, how do we know what the user's account age or velocity was exactly at that millisecond?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
     }
   ]
 }

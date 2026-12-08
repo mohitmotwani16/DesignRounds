@@ -1,267 +1,553 @@
 {
+  "schemaVersion": 2,
   "promptId": "service-platform",
   "packVersion": "pack-e3305b70",
   "inputsFingerprint": "12e99d084d2c52bcb41888524bea09043515f390d8df6e56c0083add5ea6751c",
+  "design": {
+    "summary": "This internal developer platform provides a centralised portal and orchestrator to streamline service creation. Developers request a new service via the portal, which triggers an orchestrator to scaffold a repository from templates and register it in the catalog. The CI/CD pipelines and IaC controllers then handle building images, validating policies, and provisioning resources in the target cluster.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-dev",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "user",
+            "label": "Developer"
+          }
+        },
+        {
+          "id": "n-portal",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "dashboard",
+            "label": "Developer Portal"
+          }
+        },
+        {
+          "id": "n-catalog",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "service",
+            "label": "Service Catalog API"
+          }
+        },
+        {
+          "id": "n-orchestrator",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "orchestrator",
+            "label": "Provisioning Engine"
+          }
+        },
+        {
+          "id": "n-catalog-db",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "database",
+            "label": "Catalog DB"
+          }
+        },
+        {
+          "id": "n-template-repo",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "storage",
+            "label": "Template Repository"
+          }
+        },
+        {
+          "id": "n-vcs",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 430
+          },
+          "data": {
+            "kind": "registry",
+            "label": "Source Control"
+          }
+        },
+        {
+          "id": "n-registry",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "image-store",
+            "label": "Image Registry"
+          }
+        },
+        {
+          "id": "n-ci-cd",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "ci-cd",
+            "label": "CI/CD Pipeline"
+          }
+        },
+        {
+          "id": "n-policy",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 430
+          },
+          "data": {
+            "kind": "guardrails",
+            "label": "Policy Engine"
+          }
+        },
+        {
+          "id": "n-iac",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 300
+          },
+          "data": {
+            "kind": "t-terraform",
+            "label": "IaC Controller"
+          }
+        },
+        {
+          "id": "n-cluster",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 300
+          },
+          "data": {
+            "kind": "t-kubernetes",
+            "label": "Target Cluster"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "c-dev",
+          "target": "n-portal",
+          "label": "creates service"
+        },
+        {
+          "id": "e2",
+          "source": "n-portal",
+          "target": "n-catalog",
+          "label": "reads metadata"
+        },
+        {
+          "id": "e3",
+          "source": "n-catalog",
+          "target": "n-catalog-db",
+          "label": "stores state"
+        },
+        {
+          "id": "e4",
+          "source": "n-portal",
+          "target": "n-orchestrator",
+          "label": "triggers provision"
+        },
+        {
+          "id": "e5",
+          "source": "n-orchestrator",
+          "target": "n-template-repo",
+          "label": "fetches template"
+        },
+        {
+          "id": "e6",
+          "source": "n-orchestrator",
+          "target": "n-vcs",
+          "label": "creates repo"
+        },
+        {
+          "id": "e7",
+          "source": "n-vcs",
+          "target": "n-ci-cd",
+          "label": "triggers pipeline",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e8",
+          "source": "n-ci-cd",
+          "target": "n-registry",
+          "label": "pushes image"
+        },
+        {
+          "id": "e9",
+          "source": "n-ci-cd",
+          "target": "n-policy",
+          "label": "checks compliance"
+        },
+        {
+          "id": "e10",
+          "source": "n-ci-cd",
+          "target": "n-iac",
+          "label": "applies manifest",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e11",
+          "source": "n-iac",
+          "target": "n-cluster",
+          "label": "provisions infra"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "service-platform/template_drift_prod_incident",
-      "title": "Hand-Edited Production Service Drifts from Golden Template",
+      "id": "service-platform/slow-catalog-load",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Sluggish Developer Dashboard",
       "minutes": 3,
-      "parentAgendaItemId": "deep.templates",
+      "parentAgendaItemId": "hl.catalog",
       "scenario": {
-        "symptoms": "On-call cannot reproduce payments-service prod config from the standard template. Missing metrics sidecar and wrong autoscaling limits caused a 2-hour outage.",
-        "interviewerSetup": "An engineer hot-fixed production YAML six months ago; changes were never backported to the scaffold template. New deploys from template overwrite critical prod-only patches unpredictably."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-template", "type": "systemNode", "position": { "x": 80, "y": 120 }, "data": { "kind": "config", "label": "Golden Template" } },
-          { "id": "node-prod", "type": "systemNode", "position": { "x": 320, "y": 120 }, "data": { "kind": "microservice", "label": "payments-service Prod" } },
-          { "id": "node-git", "type": "systemNode", "position": { "x": 200, "y": 260 }, "data": { "kind": "git", "label": "Service Repo" } },
-          { "id": "node-cd", "type": "systemNode", "position": { "x": 480, "y": 120 }, "data": { "kind": "deployment", "label": "Deploy Pipeline" } }
-        ],
-        "edges": [
-          { "id": "e-tmpl-cd", "source": "node-template", "target": "node-cd", "label": "Scaffold defaults" },
-          { "id": "e-git-prod", "source": "node-git", "target": "node-prod", "label": "Manual prod edits" },
-          { "id": "e-cd-prod", "source": "node-cd", "target": "node-prod", "label": "Redeploy overwrites" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "The Developer Portal takes 12 seconds to load the 'My Services' view for users. CPU utilisation on the Catalog DB is constantly hovering around 90%.",
+        "interviewerSetup": "The catalog database is missing an index on the 'owner_id' or 'team_id' column, causing full table scans every time a developer loads their specific dashboard view."
       },
       "incident": {
-        "nodeIds": ["node-prod", "node-template"],
-        "edgeIds": ["e-git-prod"],
-        "headline": "Production services diverge from templates, causing fragile redeploys and missing platform defaults"
+        "nodeIds": [
+          "n-catalog",
+          "n-catalog-db"
+        ],
+        "edgeIds": [
+          "e3"
+        ],
+        "headline": "Catalog DB CPU maxes out on dashboard loads"
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_template_drift",
-          "stage": "incident",
-          "dimension": "architecture",
-          "weight": 3,
-          "required": true,
-          "goal": "Keep services aligned with versioned golden templates via codegen, lint, and required override files.",
-          "opener": "Prod payments-service no longer matches our standard template and the next deploy might drop the metrics sidecar. How do templates stay the source of truth?",
-          "evidence": {
-            "strong": "Versioned templates, codegen on create, CI diff against golden path, allowed extension points, automated backport bot, template upgrade runbooks.",
-            "adequate": "Copy-paste template once at create with no drift checks.",
-            "weak": "Every team writes YAML from scratch."
-          },
-          "misconceptions": [{ "id": "tmpl.once", "pattern": "Believes scaffolding once at repo creation is enough.", "challenge": "What happens when the platform adds mandatory security sidecars six months later?" }],
-          "probes": ["How do teams customize without forking the whole template?", "How are template version upgrades rolled out?"],
-          "hints": ["Separate platform defaults from service-specific knobs.", "CI should fail on unexpected diffs."],
-          "referenceFix": "Golden templates with semver, generated base + owned overlay, CI policy gates on drift."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 1,
+            "required": true,
+            "goal": "Identify the missing database index and apply it to resolve the full table scans.",
+            "opener": "Developers are complaining the portal is sluggish. The dashboard takes 12 seconds to load and the catalog DB is running hot. What's breaking here and how do we fix it?",
+            "evidence": {
+              "strong": "Instantly identifies that querying the database by owner or team is likely causing full table scans. Recommends adding a B-tree index on the queried columns to drop read latency and CPU usage.",
+              "adequate": "Suspects a database bottleneck and suggests adding an index or caching the response in a CDN or Redis.",
+              "weak": "Suggests scaling up the database vertically or rewriting the portal UI in a faster framework without addressing the query efficiency."
+            },
+            "probes": [
+              "How would you verify this is the root cause before making changes?",
+              "If the team size grows to 10,000 engineers, does this fix still hold up?"
+            ],
+            "hints": [
+              "Look at the interaction between the Catalog API and the Catalog DB.",
+              "If finding a specific team's services drives the CPU to 90%, what database mechanism makes lookups faster?"
+            ],
+            "referenceFix": "Add a composite index on `team_id` and `owner_id` in the Catalog DB to prevent full table scans on read.",
+            "misconceptions": [
+              {
+                "id": "cache.more_servers",
+                "pattern": "Add a Redis cache in front of the catalog so it doesn't hit the DB.",
+                "challenge": "A cache would help with static data, but user-specific 'My Services' dashboards are highly varied. How does caching solve the underlying 90% CPU usage when the DB is inevitably queried?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "service-platform/escape_hatch_bypasses_guardrails",
-      "title": "Emergency SSH Escape Hatch Bypasses All Guardrails",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.escape_hatches",
-      "scenario": {
-        "symptoms": "A Sev-1 fix required kubectl exec into production as root, disabling network policy and exporting customer data to a laptop. Post-incident review finds no approval trail.",
-        "interviewerSetup": "Platform guardrails block direct prod access by default, but a shared break-glass role with static credentials was circulated in chat."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-eng", "type": "systemNode", "position": { "x": 60, "y": 150 }, "data": { "kind": "user", "label": "Engineer" } },
-          { "id": "node-break", "type": "systemNode", "position": { "x": 260, "y": 150 }, "data": { "kind": "iam", "label": "Break-Glass Role" } },
-          { "id": "node-prod", "type": "systemNode", "position": { "x": 460, "y": 150 }, "data": { "kind": "kubernetes", "label": "Production Cluster" } },
-          { "id": "node-audit", "type": "systemNode", "position": { "x": 260, "y": 300 }, "data": { "kind": "logging", "label": "Audit (disabled for role)" } }
-        ],
-        "edges": [
-          { "id": "e-eng-break", "source": "node-eng", "target": "node-break", "label": "Shared static creds" },
-          { "id": "e-break-prod", "source": "node-break", "target": "node-prod", "label": "Full admin access" },
-          { "id": "e-break-audit", "source": "node-break", "target": "node-audit", "label": "Logging exempt" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
-      },
-      "incident": {
-        "nodeIds": ["node-break", "node-audit"],
-        "edgeIds": ["e-break-prod"],
-        "headline": "Unaudited break-glass access circumvents platform safety controls during incident response"
-      },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_escape_hatch",
-          "stage": "incident",
-          "dimension": "reliability",
-          "weight": 3,
-          "required": true,
-          "goal": "Provide time-bound, approved escape hatches with full audit and automatic expiry.",
-          "opener": "During the outage someone used a shared break-glass account and turned off network policy. How should emergency access work on your platform?",
-          "evidence": {
-            "strong": "Just-in-time elevation with manager approval, max 1h TTL, session recorded, automatic revert, no static shared passwords, post-incident review required.",
-            "adequate": "Break-glass role exists but without time bounds.",
-            "weak": "Permanent admin kubeconfig for all senior engineers."
-          },
-          "misconceptions": [{ "id": "esc.speed", "pattern": "Assumes guardrails must be permanently removed for fast incident response.", "challenge": "Can you grant scoped access for one pod for 30 minutes with audit?" }],
-          "probes": ["Who approves break-glass and for how long?", "What gets logged during a session?"],
-          "hints": ["JIT beats shared credentials.", "Auto-expire privileges."],
-          "referenceFix": "Approved JIT break-glass, immutable audit stream, automatic policy restore."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "service-platform/policy_gate_bypass_deploy",
-      "title": "Deploy Pipeline Skips CPU Limit Policy Gate",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.guardrails",
-      "scenario": {
-        "symptoms": "A new service deploys without CPU limits and starves neighboring pods on shared nodes. Noisy neighbor causes cluster-wide latency spike.",
-        "interviewerSetup": "Admission controller policy requires limits, but the deploy pipeline used an emergency `--skip-policy` flag that was never removed from the template."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-pipeline", "type": "systemNode", "position": { "x": 80, "y": 150 }, "data": { "kind": "deployment", "label": "Deploy Pipeline" } },
-          { "id": "node-admission", "type": "systemNode", "position": { "x": 280, "y": 150 }, "data": { "kind": "policy", "label": "Admission Controller" } },
-          { "id": "node-cluster", "type": "systemNode", "position": { "x": 480, "y": 150 }, "data": { "kind": "kubernetes", "label": "Shared Node Pool" } },
-          { "id": "node-bad", "type": "systemNode", "position": { "x": 480, "y": 300 }, "data": { "kind": "microservice", "label": "Service (no limits)" } }
-        ],
-        "edges": [
-          { "id": "e-pipe-adm", "source": "node-pipeline", "target": "node-admission", "label": "Bypass flag" },
-          { "id": "e-adm-cluster", "source": "node-admission", "target": "node-cluster", "label": "Allow deploy" },
-          { "id": "e-bad-cluster", "source": "node-bad", "target": "node-cluster", "label": "CPU hog" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
-      },
-      "incident": {
-        "nodeIds": ["node-admission", "node-bad"],
-        "edgeIds": ["e-pipe-adm"],
-        "headline": "Policy guardrails bypassed in CI allow unbounded workloads onto shared infrastructure"
-      },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_guardrails",
-          "stage": "incident",
-          "dimension": "reliability",
-          "weight": 3,
-          "required": true,
-          "goal": "Enforce guardrails at admission and in CI with no silent bypass except audited break-glass.",
-          "opener": "A deploy without CPU limits took down neighbors on the node pool. What guardrails should have blocked it?",
-          "evidence": {
-            "strong": "OPA/Gatekeeper policies on limits, probes, labels; CI renders manifests and fails on violation; no permanent skip flags; periodic audit of live cluster vs policy.",
-            "adequate": "Documentation says set limits but no enforcement.",
-            "weak": "Review in PR comments only."
-          },
-          "misconceptions": [{ "id": "guard.doc", "pattern": "Believes written standards replace automated enforcement.", "challenge": "Who checks every deploy at 2am?" }],
-          "probes": ["Where are policies enforced: CI, admission, or both?", "How are exceptions granted?"],
-          "hints": ["Admission is the last line of defense.", "Remove bypass from default pipeline."],
-          "referenceFix": "Mandatory policy checks in CI and admission, exception workflow with expiry."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "service-platform/terraform_state_lock_contention",
-      "title": "Shared Terraform State Blocks All Service Provisioning",
+      "id": "service-platform/iac-lock-contention",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Deployment Pipelines Stalled",
       "minutes": 4,
       "parentAgendaItemId": "deep.iac",
       "scenario": {
-        "symptoms": "Fifty teams queue on a single Terraform state lock for the shared platform stack. A stuck apply from yesterday prevents any new service onboarding.",
-        "interviewerSetup": "All microservices share one monolithic state file in S3. One engineer's local apply crashed after acquiring the lock."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-teams", "type": "systemNode", "position": { "x": 60, "y": 150 }, "data": { "kind": "user", "label": "Service Teams" } },
-          { "id": "node-tf", "type": "systemNode", "position": { "x": 260, "y": 150 }, "data": { "kind": "deployment", "label": "Terraform Apply" } },
-          { "id": "node-state", "type": "systemNode", "position": { "x": 460, "y": 150 }, "data": { "kind": "database", "label": "Monolithic State + Lock" } },
-          { "id": "node-cloud", "type": "systemNode", "position": { "x": 460, "y": 300 }, "data": { "kind": "cloud", "label": "Cloud Resources" } }
-        ],
-        "edges": [
-          { "id": "e-teams-tf", "source": "node-teams", "target": "node-tf", "label": "Queued applies" },
-          { "id": "e-tf-state", "source": "node-tf", "target": "node-state", "label": "Stuck lock" },
-          { "id": "e-tf-cloud", "source": "node-tf", "target": "node-cloud", "label": "Provision" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "Fifty distinct CI/CD deployment pipelines are stuck in the 'Provisioning' stage. The IaC controller logs reveal frequent lock acquisition timeouts. No infrastructure changes have successfully applied in two hours.",
+        "interviewerSetup": "All microservices share a single monolithic Terraform state file. Because the IaC controller acquires a state lock during deployment, parallel CI/CD runs bottleneck, leading to massive contention."
       },
       "incident": {
-        "nodeIds": ["node-state", "node-tf"],
-        "edgeIds": ["e-tf-state"],
-        "headline": "Monolithic IaC state creates global lock contention and blocks independent service provisioning"
+        "nodeIds": [
+          "n-ci-cd",
+          "n-iac"
+        ],
+        "edgeIds": [
+          "e10"
+        ],
+        "headline": "Massive lock contention stalls all infrastructure provisioning"
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_iac_state",
-          "stage": "incident",
-          "dimension": "scalability",
-          "weight": 3,
-          "required": true,
-          "goal": "Split IaC into scoped state per service or domain with automated pipelines and lock timeout hygiene.",
-          "opener": "Onboarding froze because one Terraform lock never released. How is infrastructure code organized for hundreds of services?",
-          "evidence": {
-            "strong": "State per service or domain, remote runs in CI only, lock force with audit, module library, blast-radius limited stacks.",
-            "adequate": "Single state with manual lock break.",
-            "weak": "ClickOps in console without IaC."
-          },
-          "misconceptions": [{ "id": "iac.one", "pattern": "Prefers one state file to see everything.", "challenge": "What happens when two teams apply unrelated changes simultaneously?" }],
-          "probes": ["How big should a Terraform state be?", "Who is allowed to run apply locally?"],
-          "hints": ["Split state by ownership boundary.", "CI runners hold locks briefly."],
-          "referenceFix": "Sharded Terraform state, pipeline-only apply, stale lock automation."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 2,
+            "required": true,
+            "goal": "Identify the monolithic state file bottleneck and propose sharding state per service or domain.",
+            "opener": "Deployments have ground to a halt. Pipelines are timing out waiting for the IaC controller, and infrastructure changes are queued up. What's causing this bottleneck and how should we redesign it?",
+            "evidence": {
+              "strong": "Understands Terraform/IaC state locks are blocking parallel applies because a single global state is used. Proposes splitting the state files per service or per environment, isolating blast radii and removing the shared lock contention.",
+              "adequate": "Identifies that a lock is stuck and suggests manually breaking the lock, then proposes separating the state files.",
+              "weak": "Suggests increasing the lock timeout duration or scaling up the IaC controller hardware."
+            },
+            "probes": [
+              "What are the operational trade-offs of splitting one state file into hundreds?",
+              "How do you share outputs (like VPC IDs) if the state is no longer monolithic?"
+            ],
+            "hints": [
+              "The lock acquisition is doing exactly what it's designed to do: prevent concurrent mutations.",
+              "If fifty different microservices are trying to deploy, why are they all waiting on the same lock?"
+            ],
+            "referenceFix": "Shard the IaC state files per microservice. Use remote state data sources to share necessary platform-level outputs like VPC IDs.",
+            "misconceptions": [
+              {
+                "id": "iac.scale_up",
+                "pattern": "Deploy more replicas of the IaC controller to handle the load.",
+                "challenge": "If we add more IaC controllers, they all still need to acquire a lock on the same remote state file. Will that decrease the contention?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "service-platform/cve_unpatched_base_image",
-      "title": "Critical CVE in Shared Base Image Hits Every Service",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.cve",
+      "id": "service-platform/noisy-neighbor-bypass",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Rogue Service Starves Cluster",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.guardrails",
       "scenario": {
-        "symptoms": "Scanner flags CVE-2024-XXXX in OpenSSL across 400 services. Only 12% rebuilt images after the platform team published a patched base tag two weeks ago.",
-        "interviewerSetup": "Services pin `platform-base:2024.01` without auto-rebuild. No policy blocks deploy of images older than N days."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-base", "type": "systemNode", "position": { "x": 80, "y": 150 }, "data": { "kind": "container", "label": "platform-base Image" } },
-          { "id": "node-services", "type": "systemNode", "position": { "x": 320, "y": 150 }, "data": { "kind": "microservice", "label": "400 Service Images" } },
-          { "id": "node-scan", "type": "systemNode", "position": { "x": 320, "y": 300 }, "data": { "kind": "security", "label": "Vulnerability Scanner" } },
-          { "id": "node-registry", "type": "systemNode", "position": { "x": 520, "y": 150 }, "data": { "kind": "registry", "label": "Container Registry" } }
-        ],
-        "edges": [
-          { "id": "e-base-svc", "source": "node-base", "target": "node-services", "label": "FROM pin" },
-          { "id": "e-scan-svc", "source": "node-scan", "target": "node-services", "label": "Critical CVE" },
-          { "id": "e-svc-reg", "source": "node-services", "target": "node-registry", "label": "Still deployed" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "A newly deployed service consumed 100% of the CPU on several nodes in the target cluster, causing latency spikes for 15 other services. The policy engine logs show no validation records for the new service.",
+        "interviewerSetup": "The CI/CD pipeline allows developers to delete or comment out the policy validation step. Because policy is only enforced in CI, the target cluster happily accepted a pod with no resource limits."
       },
       "incident": {
-        "nodeIds": ["node-base", "node-services"],
-        "edgeIds": ["e-base-svc"],
-        "headline": "Stale base image pins leave fleet exposed after centralized patch release"
+        "nodeIds": [
+          "n-policy",
+          "n-ci-cd",
+          "n-cluster"
+        ],
+        "edgeIds": [
+          "e9",
+          "e11"
+        ],
+        "headline": "Rogue deployment bypasses policy engine and causes noisy neighbor"
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_cve_rollout",
-          "stage": "incident",
-          "dimension": "reliability",
-          "weight": 3,
-          "required": true,
-          "goal": "Roll out base image CVE fixes with rebuild automation, deploy deadlines, and admission deny on critical CVEs.",
-          "opener": "A critical OpenSSL CVE is in our shared base and most services never rebuilt. How does the platform drive fleet-wide patching?",
-          "evidence": {
-            "strong": "Automated rebuild on new base tag, SBOM tracking, policy blocking critical CVEs at admission, dashboard of lagging services, canary base rollout.",
-            "adequate": "Email announcement to rebuild manually.",
-            "weak": "Teams choose any base image."
-          },
-          "misconceptions": [{ "id": "cve.app", "pattern": "Assumes app code changes are required to pick up OS patches.", "challenge": "If only the base layer changed, what triggers a new deploy?" }],
-          "probes": ["How do you know which running pods are still vulnerable?", "What deadline policy is reasonable?"],
-          "hints": ["Central base image with semver tags.", "Block deploy if scan fails."],
-          "referenceFix": "Automated downstream rebuilds on base publish, admission deny list for critical CVEs."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Identify that CI-only policy is insufficient and mandate admission controllers at the cluster level.",
+            "opener": "We had a severe noisy neighbor incident in the target cluster because a service deployed without resource limits. The policy engine didn't even log it. How did this slip through, and how can we enforce these guardrails securely?",
+            "evidence": {
+              "strong": "Notes that CI pipelines can be tampered with. Proposes deploying an admission controller (like OPA Gatekeeper or Kyverno) directly in the target cluster to fail closed and reject non-compliant manifests at the API server level.",
+              "adequate": "Recognises the CI step was skipped and suggests locking down the pipeline configuration so developers cannot edit the YAML.",
+              "weak": "Suggests writing a runbook to remind developers to set CPU limits, or adding an alert when a pod uses too much CPU."
+            },
+            "probes": [
+              "If we enforce this at the cluster, how do developers find out their deployment is invalid before it fails in production?",
+              "What happens if the admission controller goes down? Do we fail open or fail closed?"
+            ],
+            "hints": [
+              "Relying solely on the CI/CD pipeline means trusting the client sending the deployment.",
+              "How can the Kubernetes API server itself defend against invalid manifests?"
+            ],
+            "referenceFix": "Implement a mutating and validating admission webhook in the target cluster to enforce resource quotas and block non-compliant pods regardless of CI.",
+            "misconceptions": [
+              {
+                "id": "policy.lock_ci",
+                "pattern": "We should remove permissions for developers to edit their own CI/CD files.",
+                "challenge": "If developers can't edit CI/CD configurations, how do they add new environment variables or change build steps? Does that hurt developer velocity?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
+    },
+    {
+      "id": "service-platform/stale-template-drift",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Critical CVE Persists After Patch",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.cve",
+      "scenario": {
+        "symptoms": "A critical CVE in a shared base Docker image was patched in the Template Repository two weeks ago. However, security scans show 300 out of 400 production services are still running the vulnerable image version.",
+        "interviewerSetup": "The platform relies on Day-0 scaffolding. When a service is created, the template is cloned, but there is no mechanism to propagate upstream template changes to existing repositories."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-template-repo",
+          "n-vcs",
+          "n-registry"
+        ],
+        "edgeIds": [
+          "e6"
+        ],
+        "headline": "Base image updates fail to propagate to existing service repositories"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 3,
+            "required": true,
+            "goal": "Identify that templates only provide scaffolding and design a continuous update mechanism like automated PRs or centralised modules.",
+            "opener": "We patched a critical CVE in our base templates, but weeks later, 300 services are still vulnerable. Why didn't the update propagate, and how do we design a system to keep fleet-wide configurations up to date?",
+            "evidence": {
+              "strong": "Identifies the 'scaffolding drift' problem. Recommends using a tool like Renovate or Dependabot to automatically open PRs across all 400 service repositories when the base image updates, coupled with automated mass-merging if CI passes.",
+              "adequate": "Notices the disconnect between templates and existing repos. Suggests writing a script to find and replace the image tags in all repositories.",
+              "weak": "Suggests developers are being lazy and we need to send an email demanding they update their repositories."
+            },
+            "probes": [
+              "What happens if an automated PR breaks a service's build? How do we detect and handle that?",
+              "How do we roll out this update to 400 services safely without overwhelming the target cluster?"
+            ],
+            "hints": [
+              "When the Provisioning Engine creates a repo, it copies the template once. What happens the next day?",
+              "How do you update a dependency across hundreds of Git repositories without manual intervention?"
+            ],
+            "referenceFix": "Use an automated dependency management tool to generate PRs across all repositories. Roll out merges in phases, using CI checks to prevent merging breaking changes.",
+            "misconceptions": [
+              {
+                "id": "cve.force_redeploy",
+                "pattern": "Just trigger the CI/CD pipelines for all 400 services so they rebuild the image.",
+                "challenge": "If a service repository has a hardcoded tag like `base-image:v1.0` in its Dockerfile, will triggering a pipeline change that tag?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "service-platform/orchestrator-partial-failure",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Ghost Services Block Onboarding",
+      "minutes": 5,
+      "parentAgendaItemId": "hl.provisioning",
+      "scenario": {
+        "symptoms": "Users clicking 'Create Service' sometimes see a 504 Gateway Timeout. When they retry, the portal rejects the request with 'Repository already exists', but the CI/CD pipeline and IaC are not configured.",
+        "interviewerSetup": "The Provisioning Engine executes steps synchronously without tracking persistent state. A timeout halfway through (after repo creation) leaves the system in an inconsistent state. Lack of idempotency breaks the retry."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-portal",
+          "n-orchestrator",
+          "n-vcs"
+        ],
+        "edgeIds": [
+          "e4",
+          "e6"
+        ],
+        "headline": "Synchronous provisioning timeouts leave services in unrecoverable half-built states"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 3,
+            "required": true,
+            "goal": "Identify the lack of distributed state management and idempotency, proposing an event-driven or persistent workflow.",
+            "opener": "Developers are getting stuck during onboarding. If the provisioning orchestrator times out, their service is left half-built, and retrying just throws an error. What's the root cause here and how do we make this workflow resilient?",
+            "evidence": {
+              "strong": "Diagnoses a partial failure in a non-idempotent, synchronous workflow. Proposes moving to an asynchronous orchestration pattern (like the Saga pattern or a Temporal workflow) and making each step (create repo, set up CI) strictly idempotent so retries can safely resume from the point of failure.",
+              "adequate": "Suggests checking if the repository exists first, and if it does, skipping that step and continuing the rest of the script.",
+              "weak": "Suggests increasing the timeout limit on the gateway so the orchestrator has more time to finish."
+            },
+            "probes": [
+              "How do we provide feedback to the developer in the portal if the provisioning is now asynchronous?",
+              "If creating a repository fails, how does the system know whether to retry or give up?"
+            ],
+            "hints": [
+              "The orchestrator assumes all steps succeed in one go. What happens when step 2 out of 4 fails?",
+              "If a developer hits retry, the orchestrator starts from step 1 again. How do we make step 1 safe to run multiple times?"
+            ],
+            "referenceFix": "Refactor the Provisioning Engine to use asynchronous, stateful workflows. Ensure every API call (VCS, IaC) is idempotent so retries reconcile rather than crash.",
+            "misconceptions": [
+              {
+                "id": "orchestrator.delete_retry",
+                "pattern": "We should write a catch block that deletes the repository if the rest of the process fails.",
+                "challenge": "Compensating transactions are good, but what if the orchestrator crashes entirely before the catch block runs? The repository still exists."
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
     }
   ]
 }

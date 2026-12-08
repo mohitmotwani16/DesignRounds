@@ -1,135 +1,333 @@
 {
+  "schemaVersion": 2,
   "promptId": "micro-frontend-platform",
   "packVersion": "pack-c31454c5",
   "inputsFingerprint": "c197b0c67d9adaa7ca6310fa16f8b093438b60075b1d5a1e5a786410056d2aa8",
+  "design": {
+    "summary": "This micro-frontend architecture composes independent applications at runtime within the browser. The App Shell fetches a remote registry from the Manifest Service to discover micro-frontend entry points, then dynamically downloads and mounts them. A CI/CD pipeline continuously pushes content-hashed assets to storage and updates the manifest, allowing teams to deploy independently without rebuilding the host shell.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "n-user",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {
+            "kind": "user",
+            "label": "End User"
+          }
+        },
+        {
+          "id": "n-devs",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 560
+          },
+          "data": {
+            "kind": "users",
+            "label": "MFE Teams"
+          }
+        },
+        {
+          "id": "n-browser",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 300
+          },
+          "data": {
+            "kind": "client",
+            "label": "Web Browser"
+          }
+        },
+        {
+          "id": "n-cicd",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 560
+          },
+          "data": {
+            "kind": "ci-cd",
+            "label": "CI/CD Pipeline"
+          }
+        },
+        {
+          "id": "n-eventbus",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "event-bus",
+            "label": "Global Event Bus"
+          }
+        },
+        {
+          "id": "n-shell",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "router",
+            "label": "App Shell"
+          }
+        },
+        {
+          "id": "n-manifest-svc",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 560
+          },
+          "data": {
+            "kind": "service",
+            "label": "Manifest API"
+          }
+        },
+        {
+          "id": "n-cart",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "client",
+            "label": "Cart MFE"
+          }
+        },
+        {
+          "id": "n-boundary",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 430
+          },
+          "data": {
+            "kind": "guardrails",
+            "label": "Error Boundary"
+          }
+        },
+        {
+          "id": "n-manifest-db",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 560
+          },
+          "data": {
+            "kind": "kv-store",
+            "label": "Manifest DB"
+          }
+        },
+        {
+          "id": "n-cdn",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "cdn",
+            "label": "CDN Edge"
+          }
+        },
+        {
+          "id": "n-recs",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 430
+          },
+          "data": {
+            "kind": "client",
+            "label": "Recs MFE"
+          }
+        },
+        {
+          "id": "n-storage",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "storage",
+            "label": "Asset Storage"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e-user-browser",
+          "source": "n-user",
+          "target": "n-browser",
+          "label": "Web traffic"
+        },
+        {
+          "id": "e-devs-cicd",
+          "source": "n-devs",
+          "target": "n-cicd",
+          "label": "Code commits",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-browser-shell",
+          "source": "n-browser",
+          "target": "n-shell",
+          "label": "Init shell"
+        },
+        {
+          "id": "e-shell-cart",
+          "source": "n-shell",
+          "target": "n-cart",
+          "label": "Mount"
+        },
+        {
+          "id": "e-shell-boundary",
+          "source": "n-shell",
+          "target": "n-boundary",
+          "label": "Mount"
+        },
+        {
+          "id": "e-boundary-recs",
+          "source": "n-boundary",
+          "target": "n-recs",
+          "label": "Safe render"
+        },
+        {
+          "id": "e-cart-bus",
+          "source": "n-cart",
+          "target": "n-eventbus",
+          "label": "Events",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-recs-bus",
+          "source": "n-recs",
+          "target": "n-eventbus",
+          "label": "Events",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-shell-cdn",
+          "source": "n-shell",
+          "target": "n-cdn",
+          "label": "Static assets"
+        },
+        {
+          "id": "e-cart-cdn",
+          "source": "n-cart",
+          "target": "n-cdn",
+          "label": "Dynamic chunks"
+        },
+        {
+          "id": "e-recs-cdn",
+          "source": "n-recs",
+          "target": "n-cdn",
+          "label": "Dynamic chunks"
+        },
+        {
+          "id": "e-shell-manifest",
+          "source": "n-shell",
+          "target": "n-manifest-svc",
+          "label": "Registry JSON"
+        },
+        {
+          "id": "e-cicd-manifest",
+          "source": "n-cicd",
+          "target": "n-manifest-svc",
+          "label": "Updates"
+        },
+        {
+          "id": "e-cicd-storage",
+          "source": "n-cicd",
+          "target": "n-storage",
+          "label": "JS bundles"
+        },
+        {
+          "id": "e-manifest-db",
+          "source": "n-manifest-svc",
+          "target": "n-manifest-db",
+          "label": "Registry data"
+        },
+        {
+          "id": "e-cdn-storage",
+          "source": "n-cdn",
+          "target": "n-storage",
+          "label": "Cache miss"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "micro-frontend-platform/deep-composition",
-      "title": "Runtime Script Tag Order Breaks Shared Shell",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.composition",
+      "id": "micro-frontend-platform/stale-manifest",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Stale Manifest Serves Old Code",
+      "minutes": 2,
+      "parentAgendaItemId": "deep.deployment",
       "scenario": {
-        "symptoms": "Checkout micro-frontend loads before shell router; white screen on 20% of page loads due to race.",
-        "interviewerSetup": "Teams inject bundles via unordered async script tags without module federation manifest orchestration."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-shell",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Shell App"
-            }
-          },
-          {
-            "id": "node-mfe-a",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 80
-            },
-            "data": {
-              "kind": "client",
-              "label": "Team A MFE"
-            }
-          },
-          {
-            "id": "node-mfe-b",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 220
-            },
-            "data": {
-              "kind": "client",
-              "label": "Team B MFE"
-            }
-          },
-          {
-            "id": "node-cdn",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "cdn",
-              "label": "Bundle CDN"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-shell",
-            "target": "node-mfe-a",
-            "label": "Async script"
-          },
-          {
-            "id": "e2",
-            "source": "node-shell",
-            "target": "node-mfe-b",
-            "label": "Async script"
-          },
-          {
-            "id": "e3",
-            "source": "node-cdn",
-            "target": "node-mfe-a",
-            "label": "Serve JS"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "After the Cart team merges a critical hotfix, users complain they are still seeing the bug. Logs confirm the old MFE code is running for 90% of users, even hours after the deploy.",
+        "interviewerSetup": "The CDN caches the Manifest API without revalidation, so the shell keeps getting the old registry entries."
       },
       "incident": {
         "nodeIds": [
-          "node-shell",
-          "node-mfe-a"
+          "n-manifest-svc",
+          "n-cdn"
         ],
-        "edgeIds": [
-          "e1"
-        ],
-        "headline": "Unorchestrated script loading races break shell composition"
+        "edgeIds": [],
+        "headline": "Manifest cached aggressively by CDN"
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_composition",
+            "id": "incident.fix",
             "stage": "incident",
-            "dimension": "architecture",
-            "weight": 3,
+            "dimension": "reliability",
+            "weight": 1,
             "required": true,
-            "goal": "Detail the specific mechanism used to compose the application at runtime.",
-            "opener": "How exactly are the different teams' JavaScript bundles composed into a single running application?",
+            "goal": "Ensure the shell always fetches the latest MFE manifest.",
+            "opener": "Users are still getting the old Cart MFE hours after the deploy. Looking at the Manifest Service and CDN, what broke and how do we fix it?",
             "evidence": {
-              "strong": "Evaluates runtime composition via Module Federation or import maps, explaining the mechanics of remote entry resolution.",
-              "adequate": "Chooses a runtime method but lacks depth on how the browser actually resolves the dependencies.",
-              "weak": "Proposes build-time NPM packages, completely violating the independent deployment requirement."
+              "strong": "Sets `Cache-Control: no-cache` or a very short TTL on the manifest endpoint, forcing the CDN to revalidate while keeping immutable caching for the MFE assets themselves.",
+              "adequate": "Reduces the cache TTL on the CDN for the manifest route so updates appear faster.",
+              "weak": "Suggests manually purging the CDN after every deployment, which is error-prone and scales poorly."
             },
-            "misconceptions": [
-              {
-                "id": "build-time-coupling",
-                "pattern": "Believing NPM packages allow independent deployments.",
-                "challenge": "If Team A updates their NPM package, how does that change reach the live production site?"
-              }
-            ],
             "probes": [
-              "How does the host app execute the remote code?",
-              "What format are these bundles served in?"
+              "If we disable caching on the manifest, won't it overload the origin service?"
             ],
             "hints": [
-              "Think about modern bundler features that allow dynamic code loading.",
-              "How does Webpack 5 handle sharing code between separate builds?"
+              "If the Manifest Service returns the new registry JSON, but the browser sees the old one, what is sitting between them?",
+              "How long does the CDN cache the manifest API response? How can we tell the CDN to always check for a newer version?"
             ],
-            "referenceFix": "Chose a runtime composition mechanism like Module Federation to enable independent deploys."
+            "referenceFix": "Set `Cache-Control: no-cache` on the Manifest API response so the CDN revalidates with the origin via ETags on every request, ensuring the shell always gets the freshest registry.",
+            "misconceptions": [
+              {
+                "id": "cdn.purge",
+                "pattern": "Manually purge the CDN cache on every deployment.",
+                "challenge": "Purging the CDN is a manual or imperative step that can fail. How can we use HTTP headers to ensure the CDN naturally always checks for a new manifest while still being fast?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -138,551 +336,271 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "micro-frontend-platform/deep-dependencies",
-      "title": "Users Download React Four Times on One Page",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.dependencies",
-      "scenario": {
-        "symptoms": "Lighthouse shows 1.2MB duplicate React bundles from four micro-frontends on dashboard.",
-        "interviewerSetup": "Each MFE bundles its own React version; shared dependency config not enforced in build pipeline."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-user",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "user",
-              "label": "Browser"
-            }
-          },
-          {
-            "id": "node-shell",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Shell"
-            }
-          },
-          {
-            "id": "node-mfe1",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 80
-            },
-            "data": {
-              "kind": "client",
-              "label": "MFE 1"
-            }
-          },
-          {
-            "id": "node-mfe2",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 220
-            },
-            "data": {
-              "kind": "client",
-              "label": "MFE 2"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-user",
-            "target": "node-shell",
-            "label": "Load shell"
-          },
-          {
-            "id": "e2",
-            "source": "node-shell",
-            "target": "node-mfe1",
-            "label": "React 18"
-          },
-          {
-            "id": "e3",
-            "source": "node-shell",
-            "target": "node-mfe2",
-            "label": "React 17"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-mfe1",
-          "node-mfe2"
-        ],
-        "edgeIds": [
-          "e2",
-          "e3"
-        ],
-        "headline": "Duplicate shared library bundles inflate page weight"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_dependencies",
-            "stage": "incident",
-            "dimension": "scalability",
-            "weight": 3,
-            "required": true,
-            "goal": "Design a strategy to share heavy libraries without causing version conflicts or redundant downloads.",
-            "opener": "If multiple teams use React and the same design system, how do you prevent the user from downloading these libraries multiple times?",
-            "evidence": {
-              "strong": "Proposes singletons for core libraries, defines a strict sharing contract, and handles fallback if versions mismatch.",
-              "adequate": "Mentions sharing libraries via a CDN or bundler but misses the singleton requirement for stateful frameworks.",
-              "weak": "Forces every micro-frontend to bundle its own dependencies, leading to massive performance hits."
-            },
-            "misconceptions": [
-              {
-                "id": "share-everything",
-                "pattern": "Attempting to share every single library across all teams.",
-                "challenge": "What happens to team autonomy if they have to coordinate updating a minor utility library?"
-              }
-            ],
-            "probes": [
-              "React crashes if two copies are running. How do you guarantee only one copy is instantiated?",
-              "How is the design system package distributed and versioned?"
-            ],
-            "hints": [
-              "Module Federation has a 'shared' configuration. How does it work?",
-              "Consider the difference between libraries that maintain internal state and pure utility libraries."
-            ],
-            "referenceFix": "Set up shared dependency singletons for core frameworks while letting teams bundle specific utilities."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "micro-frontend-platform/deep-isolation",
-      "title": "Team A Exception Crashes Entire Shell",
+      "id": "micro-frontend-platform/cascading-mfe-crash",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Team MFE Crash Takes Down Shell",
       "minutes": 3,
       "parentAgendaItemId": "deep.isolation",
       "scenario": {
-        "symptoms": "Uncaught TypeError in recommendations widget takes down navigation and payments MFEs.",
-        "interviewerSetup": "All micro-frontends share same JS realm without error boundaries or iframe sandbox isolation."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-shell",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "App Shell"
-            }
-          },
-          {
-            "id": "node-mfe-bug",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 80
-            },
-            "data": {
-              "kind": "client",
-              "label": "Buggy MFE"
-            }
-          },
-          {
-            "id": "node-mfe-ok",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 220
-            },
-            "data": {
-              "kind": "client",
-              "label": "Healthy MFE"
-            }
-          },
-          {
-            "id": "node-user",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "user",
-              "label": "User Browser"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-user",
-            "target": "node-shell",
-            "label": "Single page"
-          },
-          {
-            "id": "e2",
-            "source": "node-shell",
-            "target": "node-mfe-bug",
-            "label": "Throw error"
-          },
-          {
-            "id": "e3",
-            "source": "node-shell",
-            "target": "node-mfe-ok",
-            "label": "Unmount cascade"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "A missing null check in the Recs MFE throws an unhandled TypeError. Instead of just a broken widget, the entire page goes completely white for all users.",
+        "interviewerSetup": "The shell mounts remote components directly into its React tree. Without an Error Boundary, the error bubbles up and unmounts the entire root."
       },
       "incident": {
         "nodeIds": [
-          "node-mfe-bug",
-          "node-shell"
+          "n-shell",
+          "n-boundary",
+          "n-recs"
         ],
         "edgeIds": [
-          "e2"
+          "e-shell-boundary",
+          "e-boundary-recs"
         ],
-        "headline": "Missing fault isolation lets one MFE crash entire application shell"
+        "headline": "Unhandled MFE error unmounts root tree"
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_isolation",
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Isolate MFE rendering failures so they don't cascade to the host.",
+            "opener": "A single TypeError in the Recommendations MFE caused a total white screen for the whole app. Looking at the Shell, the Error Boundary, and the Recs MFE, what happened and how do we fix it?",
+            "evidence": {
+              "strong": "Wraps each remote MFE in its own React Error Boundary within the Shell. On error, it renders a localized fallback UI instead of crashing the host application.",
+              "adequate": "Adds try/catch blocks globally or uses error boundaries but doesn't isolate them per MFE.",
+              "weak": "Suggests checking for nulls more carefully in the child code, completely missing the architectural isolation requirement."
+            },
+            "probes": [
+              "How does the shell know what fallback UI to render if an MFE crashes?"
+            ],
+            "hints": [
+              "The Shell is directly rendering the Recs MFE in its React tree. If a child throws an error during render, what happens to the parent tree?",
+              "What framework-level component can we wrap around the remote MFE to catch rendering errors and show a fallback UI?"
+            ],
+            "referenceFix": "Implement React Error Boundaries around every MFE mount point in the Shell, guaranteeing that a crash in a child component is caught and isolated to that specific DOM node.",
+            "misconceptions": [
+              {
+                "id": "mfe.trycatch",
+                "pattern": "Put a try/catch block inside the MFE components.",
+                "challenge": "Standard try/catch doesn't catch errors thrown during React's render phase. What framework-level feature natively catches rendering errors?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "micro-frontend-platform/duplicate-react-bundles",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Users Download React Three Times",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.dependencies",
+      "scenario": {
+        "symptoms": "Performance monitoring shows the JavaScript payload on the homepage jumped to 2.5MB. Network traces reveal `react` and `react-dom` are being downloaded three times in separate MFE chunks.",
+        "interviewerSetup": "Each MFE is statically bundling its own copy of the framework instead of relying on the shell to provide it as a singleton via Module Federation shared dependencies."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-shell",
+          "n-cart",
+          "n-recs"
+        ],
+        "edgeIds": [
+          "e-shell-cart",
+          "e-shell-boundary"
+        ],
+        "headline": "Redundant framework dependencies in bundles"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Share core libraries to reduce payload size while avoiding version conflicts.",
+            "opener": "Our JS payload just spiked. Network traces show users are downloading React three times. Looking at the Shell and the MFEs, what's causing this and how do we fix it?",
+            "evidence": {
+              "strong": "Configures Module Federation to mark core frameworks (like React) as shared singletons provided by the Shell. Discusses the trade-off of forcing MFEs to align on compatible dependency versions.",
+              "adequate": "Suggests extracting React to an external CDN script tag to avoid bundling it multiple times.",
+              "weak": "Tells the teams to run minification or tree-shaking, failing to realize the same library is fully duplicated."
+            },
+            "probes": [
+              "If we enforce a singleton React version, what happens when one team wants to upgrade to a newer major release?"
+            ],
+            "hints": [
+              "Each MFE's build process bundles all the libraries it imports, meaning React is packed inside the Cart and Recs bundles independently.",
+              "In a Module Federation setup, how can we designate core libraries to be loaded only once and shared across all remotes?"
+            ],
+            "referenceFix": "Define `react` and `react-dom` as singletons in the Module Federation `shared` configuration so the shell loads it once and child MFEs reuse the shell's runtime instance.",
+            "misconceptions": [
+              {
+                "id": "cdn.shared",
+                "pattern": "Load React from a global CDN script tag.",
+                "challenge": "Global script tags pollute the window object and break strict version management. How can we use Module Federation directly to share dependencies across bundles?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "micro-frontend-platform/event-bus-state-loss",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Lost Cart Count on Navigation",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.communication",
+      "scenario": {
+        "symptoms": "Users click 'Add to Cart' and the header updates. But if they navigate to the checkout page, the header cart count resets to zero. Refreshing the page fixes it.",
+        "interviewerSetup": "The Cart MFE fires an event when an item is added. The header listens to it. But on navigation, the header might unmount and remount, losing the transient state. The Event Bus is fire-and-forget."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-eventbus",
+          "n-shell",
+          "n-cart"
+        ],
+        "edgeIds": [
+          "e-cart-bus"
+        ],
+        "headline": "Transient events fail to persist state across mounts"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Ensure cross-MFE state is durable across component mounts and navigations.",
+            "opener": "The cart count resets to zero when navigating between pages, even though the items are saved. Looking at the Event Bus, Shell, and Cart MFE, what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Changes the event bus to retain the latest state (e.g., using ReplaySubject or a shared state manager in the Shell) so newly mounted MFEs immediately receive the current cart count, rather than relying on ephemeral events.",
+              "adequate": "Proposes saving the cart count in LocalStorage so the header can read it on mount.",
+              "weak": "Suggests having the header poll the backend API every second to stay up to date."
+            },
+            "probes": [
+              "If multiple MFEs need this state, does pushing state management down to a generic event bus create a hidden monolith?"
+            ],
+            "hints": [
+              "The Event Bus just fires an event into the void. If the Cart MFE fires 'cart_updated' before the header is fully mounted, what does the header see?",
+              "Instead of standard fire-and-forget events, how can we use a stateful bus (like a BehaviorSubject) that remembers the last known value for new subscribers?"
+            ],
+            "referenceFix": "Upgrade the Event Bus to a stateful implementation (like RxJS BehaviorSubject) so that late-subscribing components instantly receive the most recent state upon mounting.",
+            "misconceptions": [
+              {
+                "id": "localstorage",
+                "pattern": "Save the cart count to LocalStorage so the header can read it.",
+                "challenge": "LocalStorage requires polling or listening to storage events, which is clunky for in-browser state. What synchronous event bus pattern can give late subscribers the last known value?"
+              },
+              {
+                "id": "api.poll",
+                "pattern": "Make the header fetch from the backend API every second.",
+                "challenge": "Polling the backend wastes network resources. Since the browser already knows the cart changed, how can we share that state locally?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "micro-frontend-platform/deployment-chunk-errors",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Chunk Loading Errors During Deploys",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.deployment",
+      "scenario": {
+        "symptoms": "During every Cart MFE deployment, alert channels light up with 'ChunkLoadError'. Around 3% of active users are unable to load the cart module or its async chunks until they hard refresh.",
+        "interviewerSetup": "CI/CD deletes old chunks when uploading new ones, or updates the manifest before the new assets are fully propagated across the CDN. Active sessions request old chunks that no longer exist."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-cicd",
+          "n-storage",
+          "n-manifest-svc",
+          "n-cdn"
+        ],
+        "edgeIds": [
+          "e-cicd-storage",
+          "e-cicd-manifest",
+          "e-cdn-storage"
+        ],
+        "headline": "Overwritten chunks break active user sessions"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
             "stage": "incident",
             "dimension": "reliability",
             "weight": 3,
             "required": true,
-            "goal": "Ensure failures in one micro-frontend do not cascade to the shell or other micro-frontends.",
-            "opener": "Let's say Team A ships a bug that causes an unhandled JavaScript exception. What happens to the rest of the page?",
+            "goal": "Design a safe, immutable deployment pipeline that supports active sessions.",
+            "opener": "Every time we deploy the Cart MFE, a wave of 'ChunkLoadError' crashes hits active users. Looking at the CI/CD pipeline, CDN, Asset Storage, and Manifest Service, what's failing and how do we fix it?",
             "evidence": {
-              "strong": "Uses framework Error Boundaries to catch render errors, provides graceful fallbacks, and uses CSS modules or Shadow DOM for style isolation.",
-              "adequate": "Mentions catching errors but misses style leakage or infinite loop protections.",
-              "weak": "Allows a single broken component to white-screen the entire application."
+              "strong": "Proposes an immutable deployment strategy: assets are built with content hashes, uploaded alongside old assets (never overwriting), and the manifest is updated atomically only after assets propagate. Old chunks are retained for active sessions.",
+              "adequate": "Realizes old chunks are being deleted and proposes keeping them, but doesn't structure the deployment steps to wait for CDN propagation.",
+              "weak": "Suggests forcing a page reload for all users via a websocket whenever a new deployment happens."
             },
+            "probes": [
+              "If we never delete old chunks, how do we prevent our storage costs from growing infinitely?",
+              "What happens if the manifest updates before the CDN cache invalidates the remote entry?"
+            ],
+            "hints": [
+              "When CI/CD pushes a new build, what happens to the old chunk files on storage? If an active user navigates to a new route, their browser requests a chunk ID from the old version.",
+              "To achieve zero downtime, we must decouple uploading assets from updating the registry. How should we name our chunk files so they never overwrite old ones?"
+            ],
+            "referenceFix": "Implement immutable deployments: CI/CD uploads newly content-hashed JS chunks without deleting old ones. Then, it updates the Manifest API only after uploads succeed, allowing active sessions to load old chunks while new sessions fetch the new code.",
             "misconceptions": [
               {
-                "id": "global-try-catch",
-                "pattern": "Believing window.onerror is sufficient to recover the UI.",
-                "challenge": "If a React component throws during render, how does a global error handler restore the rest of the component tree?"
-              }
-            ],
-            "probes": [
-              "How do you prevent Team B's CSS from overwriting Team A's buttons?",
-              "What if a micro-frontend takes 10 seconds to respond?"
-            ],
-            "hints": [
-              "How does React natively handle component crashes?",
-              "How can you scope CSS so it doesn't leak globally?"
-            ],
-            "referenceFix": "Applied error boundaries and scoped CSS to strictly isolate micro-frontend failures."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "micro-frontend-platform/deep-communication",
-      "title": "Global Window Events Break Cross-Team Contracts",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.communication",
-      "scenario": {
-        "symptoms": "Cart MFE listens to ad-hoc window events; refactor in checkout team breaks cart count silently.",
-        "interviewerSetup": "Cross-MFE communication uses undocumented global CustomEvents instead of versioned event bus."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-cart",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "client",
-              "label": "Cart MFE"
-            }
-          },
-          {
-            "id": "node-checkout",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "client",
-              "label": "Checkout MFE"
-            }
-          },
-          {
-            "id": "node-bus",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "event-bus",
-              "label": "Shared Event Bus"
-            }
-          },
-          {
-            "id": "node-shell",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Shell"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-checkout",
-            "target": "node-cart",
-            "label": "window.dispatch"
-          },
-          {
-            "id": "e2",
-            "source": "node-cart",
-            "target": "node-bus",
-            "label": "Not connected"
-          },
-          {
-            "id": "e3",
-            "source": "node-shell",
-            "target": "node-bus",
-            "label": "Unused contract"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-cart",
-          "node-checkout"
-        ],
-        "edgeIds": [
-          "e1"
-        ],
-        "headline": "Ad-hoc global events create fragile cross-MFE coupling"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_communication",
-            "stage": "incident",
-            "dimension": "architecture",
-            "weight": 3,
-            "required": true,
-            "goal": "Establish a decoupled contract for cross-micro-frontend communication.",
-            "opener": "How do two micro-frontends on the same page share state or communicate with each other?",
-            "evidence": {
-              "strong": "Proposes a decoupled event bus or explicit prop passing via the shell, avoiding shared global state.",
-              "adequate": "Suggests storing state in local storage or the URL without a clear notification mechanism.",
-              "weak": "Tries to share a single global state store across independent builds, tightly coupling all teams."
-            },
-            "misconceptions": [
+                "id": "deploy.maintenance",
+                "pattern": "Put the app in maintenance mode or force users to refresh when deploying.",
+                "challenge": "We want zero downtime. How can we upload new code without deleting the old code that active users are still requesting?"
+              },
               {
-                "id": "shared-redux",
-                "pattern": "Using a single global Redux store for all teams.",
-                "challenge": "If Team A changes their state shape, how do you prevent Team B's code from breaking?"
+                "id": "session.sticky",
+                "pattern": "Use sticky sessions on the CDN to route old users to old files.",
+                "challenge": "Static files on a CDN don't use sticky sessions. If the old chunk files are physically overwritten in S3, they are gone. How should we name our files so they never collide?"
               }
-            ],
-            "probes": [
-              "How do you ensure the event payloads don't introduce tight coupling?",
-              "What if the receiving micro-frontend hasn't loaded yet when the event fires?"
-            ],
-            "hints": [
-              "How do native DOM elements communicate?",
-              "Consider a publish-subscribe pattern isolated to the browser."
-            ],
-            "referenceFix": "Designed a decoupled event bus for cross-app communication."
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "micro-frontend-platform/deep-deployment",
-      "title": "Stale Manifest Serves Old MFE After Deploy",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.deployment",
-      "scenario": {
-        "symptoms": "Team ships fix but users still hit broken bundle for 30 minutes; CDN and manifest cache not invalidated together.",
-        "interviewerSetup": "Shell fetches manifest cached 24h at edge while MFE bundle URL version not tied to manifest epoch."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-ci",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "deployer",
-              "label": "Team CI"
-            }
-          },
-          {
-            "id": "node-registry",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "registry",
-              "label": "MFE Manifest"
-            }
-          },
-          {
-            "id": "node-cdn",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "cdn",
-              "label": "CDN Edge"
-            }
-          },
-          {
-            "id": "node-shell",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Shell"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-ci",
-            "target": "node-registry",
-            "label": "Publish version"
-          },
-          {
-            "id": "e2",
-            "source": "node-shell",
-            "target": "node-registry",
-            "label": "Cached manifest"
-          },
-          {
-            "id": "e3",
-            "source": "node-cdn",
-            "target": "node-shell",
-            "label": "Old bundle URL"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-registry",
-          "node-cdn"
-        ],
-        "edgeIds": [
-          "e2",
-          "e3"
-        ],
-        "headline": "Manifest and asset cache skew delays MFE deploy visibility"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_deployment",
-            "stage": "incident",
-            "dimension": "scalability",
-            "weight": 3,
-            "required": true,
-            "goal": "Design the deployment lifecycle, from code push to updating the registry/manifest.",
-            "opener": "Walk me through the exact steps when a team clicks deploy. How does their new code reach the live shell?",
-            "evidence": {
-              "strong": "Describes building assets, uploading to a CDN with content hashes, and updating a central manifest that the shell fetches dynamically.",
-              "adequate": "Mentions deploying to a CDN but is vague on how the shell discovers there is a new version.",
-              "weak": "Requires rebuilding the entire shell app to deploy a child micro-frontend."
-            },
-            "misconceptions": [],
-            "probes": [
-              "How do you roll back a bad deployment instantly?",
-              "How does the shell fetch the latest manifest without caching stale versions?"
-            ],
-            "hints": [
-              "The shell needs to know the exact URL of the new JavaScript file.",
-              "Where is the mapping between the section name and its bundle URL stored?"
-            ],
-            "referenceFix": "Outlined a manifest-driven deployment flow with content-hashed CDN assets."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

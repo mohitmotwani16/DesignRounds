@@ -1,20 +1,107 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowRight, ChevronRight, Dices, LayoutGrid, LoaderCircle } from "lucide-react";
-import { nuggets } from "../data/nuggets.js";
+import { ArrowRight, ChevronRight, Dices, LayoutGrid, LoaderCircle, Play } from "lucide-react";
+import { DIFFICULTIES, difficultyMeta, difficultyMix, loadNuggetDesign, nuggets, validDifficulty } from "../data/nuggets.js";
 import { findPrompt, getTrack, prompts, tracks } from "../data/prompts.js";
 import { api } from "../api.js";
-import { useAuth } from "../auth.jsx";
-import { NuggetCard, NuggetParentCard, RoundCardSkeleton, SiteFooter } from "../components/site.jsx";
+import { isPlus, useAuth } from "../auth.jsx";
+import { LadderMix, NuggetCard, NuggetParentCard, RoundCardSkeleton, SiteFooter } from "../components/site.jsx";
 import { promptIcon, trackIcon } from "../components/ui.jsx";
 import { Link, navigate, useRoute } from "../router.js";
 
-function nuggetsHref({ track = "all", parent = "", browse = "" } = {}) {
+function nuggetsHref({ track = "all", parent = "", browse = "", difficulty = "" } = {}) {
   const query = new URLSearchParams();
   if (track && track !== "all") query.set("track", track);
   if (parent) query.set("q", parent);
   if (browse === "drills" || browse === "free") query.set("browse", browse);
+  if (difficulty && (parent || browse)) query.set("difficulty", difficulty);
   const qs = query.toString();
   return qs ? `/nuggets?${qs}` : "/nuggets";
+}
+
+// The design every drill is played on, drawn small: the canvas's own components at their
+// grid positions, with their connections. Boxes are a little wider than on the canvas so
+// the labels stay readable at this size. Units are canvas pixels.
+const BOX_W = 212;
+const BOX_H = 70;
+const PAD = 24;
+const ROW_GAP_MID = 65; // half the canvas row pitch: the clear lane between two rows
+
+function labelLines(label) {
+  if (label.length <= 14) return [label];
+  const words = label.split(" ");
+  let first = words.shift();
+  while (words.length > 1 && `${first} ${words[0]}`.length <= 14) first = `${first} ${words.shift()}`;
+  return words.length ? [first, words.join(" ")] : [first];
+}
+
+function edgePath([ax, ay], [bx, by]) {
+  if (ay === by) {
+    // Neighbours in a row meet side to side; farther ones go round through the lane below.
+    if (Math.abs(bx - ax) <= 250) return `M${ax} ${ay}H${bx > ax ? bx - BOX_W / 2 : bx + BOX_W / 2}`;
+    return `M${ax} ${ay}V${ay + ROW_GAP_MID}H${bx}V${by + BOX_H / 2}`;
+  }
+  const down = by > ay;
+  const end = down ? by - BOX_H / 2 : by + BOX_H / 2;
+  if (ax === bx) return `M${ax} ${ay}V${end}`;
+  const lane = ay + (down ? ROW_GAP_MID : -ROW_GAP_MID);
+  return `M${ax} ${ay}V${lane}H${bx}V${end}`;
+}
+
+function DesignDrawing({ diagram, components }) {
+  const centres = diagram.nodes.map(([, x, y]) => [x + PAD + BOX_W / 2, y + PAD + BOX_H / 2]);
+  const width = Math.max(...diagram.nodes.map(([, x]) => x)) + BOX_W + PAD * 2;
+  const height = Math.max(...diagram.nodes.map(([, , y]) => y)) + BOX_H + PAD * 2;
+  return (
+    <div className="nuggets-design-canvas" role="region" aria-label="Design diagram" tabIndex={0}>
+      <svg viewBox={`0 0 ${width} ${height}`} style={{ "--w": width }} role="img" aria-label={`The design’s components: ${components.join(", ")}.`}>
+        <defs>
+          <marker id="nuggets-design-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 1 L9 5 L0 9 z" className="nuggets-design-arrowhead" />
+          </marker>
+        </defs>
+        <g className="nuggets-design-edges">
+          {diagram.edges.map(([from, to]) => (
+            <path key={`${from}-${to}`} d={edgePath(centres[from], centres[to])} markerEnd="url(#nuggets-design-arrow)" />
+          ))}
+        </g>
+        {diagram.nodes.map(([label], index) => {
+          const [cx, cy] = centres[index];
+          const lines = labelLines(label);
+          return (
+            <g key={index} className="nuggets-design-node">
+              <rect x={cx - BOX_W / 2} y={cy - BOX_H / 2} width={BOX_W} height={BOX_H} rx="12" />
+              <text x={cx} y={cy + 8 - (lines.length - 1) * 14} textAnchor="middle">
+                {lines.map((line, i) => <tspan key={i} x={cx} dy={i ? 28 : 0}>{line}</tspan>)}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+// The design the question's drills share, with what the system must do and how it works.
+function NuggetBrief({ prompt, design }) {
+  return (
+    <section className="nuggets-brief" aria-labelledby="nuggets-brief-title">
+      <h3 id="nuggets-brief-title">The design you’ll debug</h3>
+      <p className="nuggets-brief-lede">It’s already on the canvas when you start. Each level breaks one part of it: you find what failed and explain the fix.</p>
+      <DesignDrawing diagram={design.diagram} components={design.components} />
+      <div className="nuggets-brief-notes">
+        {prompt.requirements?.length > 0 && (
+          <div>
+            <h4>What it must do</h4>
+            <ul>{prompt.requirements.map((requirement) => <li key={requirement}>{requirement}</li>)}</ul>
+          </div>
+        )}
+        <div>
+          <h4>How it works</h4>
+          <p>{design.summary}</p>
+        </div>
+      </div>
+    </section>
+  );
 }
 
 const validTrackId = (id) => (tracks.some((track) => track.id === id) ? id : "all");
@@ -26,7 +113,32 @@ function groupByParent(items) {
     list.push(item);
     map.set(item.parentPromptId, list);
   }
+  for (const list of map.values()) list.sort((a, b) => (a.level ?? 0) - (b.level ?? 0));
   return map;
+}
+
+const LADDER_COPY = {
+  easy: "One component, one well-known fix. Start here.",
+  medium: "Two parts interact and the fix has a trade-off.",
+  hard: "Failures across components, under load or partial failure.",
+};
+
+// All / Easy / Medium / Hard, with how many drills each holds in the current view.
+function DifficultyFilter({ items, active, hrefFor }) {
+  const mix = difficultyMix(items);
+  return (
+    <nav className="nuggets-difficulty-filter" aria-label="Filter by difficulty">
+      <span>Difficulty</span>
+      <Link className="nuggets-difficulty-chip" to={hrefFor("")} aria-current={!active ? "true" : undefined}>
+        All <small>{items.length}</small>
+      </Link>
+      {DIFFICULTIES.map(({ id, label }) => (
+        <Link key={id} className={`nuggets-difficulty-chip difficulty-${id}`} to={hrefFor(id)} aria-current={active === id ? "true" : undefined}>
+          <i aria-hidden="true" />{label} <small>{mix[id]}</small>
+        </Link>
+      ))}
+    </nav>
+  );
 }
 
 function nuggetAccess(item) {
@@ -44,6 +156,7 @@ function parentsFromNuggetCatalog(items) {
       track: prompt.track,
       access: prompt.access,
       nuggetCount: drills.length,
+      mix: difficultyMix(drills),
     });
   }
   list.sort((a, b) => a.title.localeCompare(b.title));
@@ -58,8 +171,10 @@ export default function NuggetsPage({ onLockRound }) {
   const browseAllDrills = browseParam === "drills" && !parentFilter;
   const browseFreeDrills = browseParam === "free" && !parentFilter;
   const activeBrowse = browseAllDrills ? "drills" : browseFreeDrills ? "free" : "";
+  const difficultyFilter = parentFilter || activeBrowse ? validDifficulty(params.get("difficulty") || "") : "";
   const activeTrack = tracks.find((item) => item.id === trackFilter);
   const { status, user, humanCheckRequired, humanLaunch, humanVisible } = useAuth();
+  const isPlusUser = isPlus(user);
   const [parents, setParents] = useState([]);
   const [loadingParents, setLoadingParents] = useState(true);
   const [starting, setStarting] = useState(false);
@@ -80,16 +195,28 @@ export default function NuggetsPage({ onLockRound }) {
     return () => { cancelled = true; };
   }, []);
 
-  const filtered = useMemo(() => {
+  // Drills in scope before the difficulty filter (the filter chips count these).
+  const scoped = useMemo(() => {
     let items = nuggets;
     if (parentFilter) items = items.filter((item) => item.parentPromptId === parentFilter);
     else if (trackFilter !== "all") items = items.filter((item) => item.track === trackFilter);
     if (browseFreeDrills) items = items.filter((item) => nuggetAccess(item) === "free");
     return items;
   }, [parentFilter, trackFilter, browseFreeDrills]);
+  const filtered = useMemo(() => (
+    difficultyFilter ? scoped.filter((item) => item.difficulty === difficultyFilter) : scoped
+  ), [scoped, difficultyFilter]);
+  const ladder = useMemo(() => (parentFilter ? groupByParent(scoped).get(parentFilter) ?? [] : []), [parentFilter, scoped]);
   const grouped = useMemo(() => groupByParent(filtered), [filtered]);
   const catalogParents = useMemo(() => parentsFromNuggetCatalog(nuggets), []);
   const parentMeta = parentFilter ? findPrompt(parentFilter) : null;
+  const [design, setDesign] = useState(null);
+  useEffect(() => {
+    let current = true;
+    setDesign(null);
+    if (parentFilter) loadNuggetDesign(parentFilter).then((value) => { if (current) setDesign(value); });
+    return () => { current = false; };
+  }, [parentFilter]);
   const resolvedParents = useMemo(() => {
     if (parents.length) return parents;
     if (loadingParents) return [];
@@ -137,16 +264,16 @@ export default function NuggetsPage({ onLockRound }) {
 
   const startRandom = useCallback(() => {
     if (parentFilter) {
-      start({ parentPromptId: parentFilter, pick: "random_nugget" });
+      start({ parentPromptId: parentFilter, pick: "random_nugget", ...(difficultyFilter ? { difficulty: difficultyFilter } : {}) });
       return;
     }
-    if (trackFilter !== "all" && filtered.length) {
+    if ((trackFilter !== "all" || difficultyFilter) && filtered.length) {
       const pick = filtered[Math.floor(Math.random() * filtered.length)];
       start({ nuggetId: pick.id });
       return;
     }
     start({ pick: "random_nugget" });
-  }, [parentFilter, trackFilter, filtered, start]);
+  }, [parentFilter, trackFilter, difficultyFilter, filtered, start]);
 
   const primaryLabel = !authReady
     ? "Loading…"
@@ -197,7 +324,7 @@ export default function NuggetsPage({ onLockRound }) {
             <span className="kicker">Incident drills</span>
             <h1>Short drills when you have five minutes</h1>
             <div className="lib-hero-lede">
-              <p className="lib-hero-sub">The architecture on the canvas is already broken. Walk through what failed and how you would fix it — same AI interviewer as a full round.</p>
+              <p className="lib-hero-sub">Every library question comes with its design already drawn and five or six incidents on it, from easy to hard. Find what broke and how you'd fix it, with the same AI interviewer as a full round.</p>
               <div className="lp-hero-actions">
                 <button type="button" className="btn lp-btn" disabled={!authReady || (signedIn && !canStart) || !filtered.length} onClick={startRandom}>
                   {starting && <LoaderCircle size={17} className="spin" />}
@@ -210,7 +337,7 @@ export default function NuggetsPage({ onLockRound }) {
           </>
         )}
         {parentFilter && parentMeta && (
-          <p className="lib-hero-lean">Incident drills for this question. Start one below or roll random.</p>
+          <p className="lib-hero-lean">One design, a ladder of incidents from easy to hard. Start at level 1 or jump to any level.</p>
         )}
         {needsHuman && (
           <p className="form-hint" role="status">
@@ -303,17 +430,27 @@ export default function NuggetsPage({ onLockRound }) {
                 <div className="nuggets-focus-main">
                   <span className="round-icon"><Icon size={20} strokeWidth={1.9} /></span>
                   <div>
-                    <span className="nuggets-focus-kicker">{track.shortLabel} · {filtered.length} drill{filtered.length === 1 ? "" : "s"}</span>
+                    <span className="nuggets-focus-kicker">{track.shortLabel} · {ladder.length} drill{ladder.length === 1 ? "" : "s"} on one design</span>
                     <h2>{parentMeta.title}</h2>
-                    <p>Pick a scenario or roll random from this question.</p>
+                    <p>{parentMeta.description}</p>
+                    <LadderMix mix={difficultyMix(ladder)} />
                   </div>
                 </div>
                 <div className="nuggets-focus-actions">
-                  <button type="button" className="btn btn-primary" disabled={!authReady || (signedIn && !canStart)} onClick={() => start({ parentPromptId: parentFilter, pick: "random_nugget" })}>
-                    <Dices size={16} /> Random drill
+                  {ladder[0] && (
+                    <button type="button" className="btn btn-primary" disabled={!authReady || (signedIn && !canStart)} onClick={() => {
+                      if (parentMeta.access !== "free" && !isPlusUser) { onLockRound?.(parentFilter); return; }
+                      startNugget(ladder[0].id);
+                    }}>
+                      <Play size={15} /> Start at level 1
+                    </button>
+                  )}
+                  <button type="button" className="btn btn-ghost btn-sm" disabled={!authReady || (signedIn && !canStart)} onClick={startRandom}>
+                    <Dices size={16} /> {difficultyFilter ? `Random ${difficultyMeta(difficultyFilter).label.toLowerCase()} drill` : "Random drill"}
                   </button>
                   <Link className="btn btn-ghost btn-sm" to={nuggetsHref({ track: parentMeta.track || trackFilter })}>All questions</Link>
                 </div>
+                {design && <NuggetBrief prompt={parentMeta} design={design} />}
               </div>
             );
           })()}
@@ -348,6 +485,14 @@ export default function NuggetsPage({ onLockRound }) {
             </div>
           )}
 
+          {showDrillGrid && scoped.length > 0 && (
+            <DifficultyFilter
+              items={scoped}
+              active={difficultyFilter}
+              hrefFor={(difficulty) => nuggetsHref({ track: trackFilter, parent: parentFilter, browse: activeBrowse, difficulty })}
+            />
+          )}
+
           {showDrillGrid && showBrowseDrillList && grouped.size > 0 && (
             <header className="nuggets-section-head nuggets-section-head-compact">
               <p className="lib-count" aria-live="polite"><strong>{filtered.length}</strong> drill{filtered.length === 1 ? "" : "s"}</p>
@@ -371,28 +516,44 @@ export default function NuggetsPage({ onLockRound }) {
                     <Link className="btn btn-ghost btn-sm" to={nuggetsHref({ track: trackFilter, parent: parentId })}>View all</Link>
                   </div>
                 )}
-                <div className="rounds">
-                  {items.map((item) => {
-                    const index = cardIndex;
-                    cardIndex += 1;
-                    return (
-                      <NuggetCard
-                        key={item.id}
-                        nugget={item}
-                        index={index}
-                        disabled={startDisabled}
-                        onStart={startNugget}
-                        onLockRound={onLockRound}
-                      />
-                    );
-                  })}
-                </div>
+                {(parentFilter ? DIFFICULTIES.filter(({ id }) => items.some((item) => item.difficulty === id)) : [null]).map((section) => {
+                  const sectionItems = section ? items.filter((item) => item.difficulty === section.id) : items;
+                  return (
+                    <div key={section?.id ?? "all"} className="nuggets-ladder-section">
+                      {section && (
+                        <div className={`nuggets-ladder-head difficulty-${section.id}`}>
+                          <h3>{section.label}</h3>
+                          <p>{LADDER_COPY[section.id]}</p>
+                        </div>
+                      )}
+                      <div className="rounds">
+                        {sectionItems.map((item) => {
+                          const index = cardIndex;
+                          cardIndex += 1;
+                          return (
+                            <NuggetCard
+                              key={item.id}
+                              nugget={item}
+                              index={index}
+                              showParent={false}
+                              disabled={startDisabled}
+                              onStart={startNugget}
+                              onLockRound={onLockRound}
+                            />
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             );
           })}
           {!filtered.length && !showQuestionGrid && (
             <div className="lib-empty">
-              <p>{browseFreeDrills
+              <p>{difficultyFilter && scoped.length
+                ? `No ${difficultyFilter} drills here. Try another difficulty.`
+                : browseFreeDrills
                 ? "No free incident drills yet. Try All drills or browse by question."
                 : trackFilter !== "all" && !parentFilter
                   ? `No incident drills for ${activeTrack?.shortLabel ?? "this discipline"} yet. Try another tab or check back soon.`
