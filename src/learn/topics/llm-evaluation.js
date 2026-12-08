@@ -97,7 +97,7 @@ export default {
     "Evaluate RAG retrieval and generation separately.",
     "Feed production failures back into the golden set.",
   ],
-  related: ["llmops-observability", "prompt-engineering", "retrieval-augmented-generation", "ai-agent-architecture", "ml-evaluation-metrics", "choosing-an-llm"],
+  related: ["llmops-observability", "prompt-engineering", "retrieval-augmented-generation", "ai-agent-architecture", "ml-evaluation-metrics", "choosing-an-llm", "agent-evaluation"],
   practice: ["llm-eval-platform", "rag-search", "model-monitoring"],
   reading: [
     { title: "Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena", publisher: "Zheng et al., NeurIPS 2023", url: "https://arxiv.org/abs/2306.05685" },

@@ -63,6 +63,14 @@ group by d.month, p.category;
     { type: "h2", text: "Dimensional modeling vs other approaches" },
     { type: "p", text: "Third normal form models (sometimes the Inmon approach) keep an integrated, normalised enterprise layer and build marts from it. Data vault models separate hubs, links and satellites to absorb change from many sources. One big table (OBT) flattens everything into a single wide table for a specific use. They aren't exclusive: many platforms use a normalised or vault-style integration layer and serve dimensional marts on top, or derive wide tables from a star for dashboards." },
 
+    { type: "table", head: ["", "3NF (normalised)", "Star schema (dimensional)"], rows: [
+      ["Built for", "Transactional systems and integrated enterprise layers", "Analytics, reporting and BI tools"],
+      ["Redundancy", "Removed: each fact stored once", "Accepted: dimension attributes repeated for simpler queries"],
+      ["Joins per query", "Many, across small normalised tables", "Few: one fact table to each dimension"],
+      ["Writes", "Cheap, small updates in one place", "Batch loads; attribute history handled with SCDs"],
+      ["Who can query it", "Engineers who know the model", "Analysts and BI tools, by business process"],
+    ] },
+
     { type: "h2", text: "Going deeper in this section" },
     { type: "ul", items: [
       "[The four-step design process](/learn/four-step-dimensional-design): business process, grain, dimensions, facts.",

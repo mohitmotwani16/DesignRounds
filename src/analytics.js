@@ -17,6 +17,8 @@
 // - A name or email shown elsewhere carries the "ph-mask" class and data-clarity-mask.
 // - Any email address left in page text is masked in PostHog recordings regardless.
 
+import { searchTerm } from "./search-term.js";
+
 const POSTHOG_KEY = import.meta.env.VITE_POSTHOG_KEY;
 const POSTHOG_HOST = import.meta.env.VITE_POSTHOG_HOST || "https://us.i.posthog.com";
 const CLARITY_ID = import.meta.env.VITE_CLARITY_ID;
@@ -79,9 +81,18 @@ export function startAnalytics() {
   else window.addEventListener("load", whenIdle, { once: true });
 }
 
-// A product event. Properties are ids, names and counts only, never user-written text.
+// A product event. Properties are ids, names and counts only, never user-written text
+// (the one exception is a site search, cleaned by trackSearch below).
 export function track(event, properties) {
   withPostHog((client) => client.capture(event, properties));
+}
+
+// What people look for in the handbook and library, and what we don't have: searches with
+// no results are the backlog of guides to write. The term is cleaned first (search-term.js).
+export function trackSearch({ surface, query, results }) {
+  const term = searchTerm(query);
+  if (term.length < 2) return;
+  track("site_search", { surface, query: term, results, has_results: results > 0 });
 }
 
 // Links events to the signed-in account by its internal id; no email or name is sent.

@@ -3,7 +3,7 @@ import { resetConsent } from "../analytics.js";
 import { SiteFooter } from "../components/site.jsx";
 import { Link } from "../router.js";
 
-export const PRIVACY_UPDATED = "November 5, 2026";
+export const PRIVACY_UPDATED = "December 8, 2026";
 export const CONTACT_EMAIL = "designrounds.app@gmail.com";
 
 // This page says only what the law requires (DPDP Act and Rules, IT Act SPDI Rules, GDPR
@@ -41,7 +41,7 @@ export default function PrivacyPage() {
           <h2 id="analytics">Analytics and cookies</h2>
           <p>We use PostHog and Microsoft Clarity to understand how the site is used. See the <a href="https://www.microsoft.com/privacy/privacystatement" rel="noopener noreferrer">Microsoft Privacy Statement</a> for how Microsoft handles data.</p>
           <ul>
-            <li><strong>Without your consent:</strong> PostHog counts page visits and key steps under a random ID that lasts only for the open tab.</li>
+            <li><strong>Without your consent:</strong> PostHog counts page visits, key steps and the words typed into the handbook and library search boxes under a random ID that lasts only for the open tab.</li>
             <li><strong>If you accept:</strong> PostHog and Clarity set cookies to recognise return visits and record how you use pages (scrolling, clicks and page layout) to produce session replays and heatmaps. Form inputs and your practice work are masked or blocked. If you're signed in, this is linked to your internal account ID and plan.</li>
           </ul>
           <p>We also use essential cookies that keep you signed in for up to 30 days and protect Google sign-in, and local storage for your preferences. You can <button type="button" className="link-button" onClick={resetConsent}>change your analytics choice</button> at any time.</p>

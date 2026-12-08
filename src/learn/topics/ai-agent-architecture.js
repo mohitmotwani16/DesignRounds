@@ -100,7 +100,7 @@ export default {
     "Set step, token and time budgets, repeated-action detection and an escalation path.",
     "Require human approval for irreversible actions and verify outcomes in the system of record.",
   ],
-  related: ["llm-tool-calling-mcp", "multi-agent-systems", "agent-memory", "prompt-injection", "llm-evaluation", "design-customer-support-ai-agent"],
+  related: ["llm-tool-calling-mcp", "multi-agent-systems", "agent-memory", "prompt-injection", "llm-evaluation", "design-customer-support-ai-agent", "context-engineering", "agent-evaluation"],
   practice: ["support-ai-agent", "voice-ai-agent", "rag-search"],
   reading: [
     { title: "Building effective agents", publisher: "Anthropic", url: "https://www.anthropic.com/research/building-effective-agents" },

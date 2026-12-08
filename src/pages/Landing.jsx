@@ -6,6 +6,7 @@ import { FAQS } from "../data/faqs.js";
 import { SiteFooter, useReveal } from "../components/site.jsx";
 import { isPlus, useAuth } from "../auth.jsx";
 import { StartRoundButton } from "../components/StartRound.jsx";
+import { TrendingGuides } from "../components/TrendingGuides.jsx";
 import { Link, useRoute } from "../router.js";
 import { LEARN_PATH, topicPath } from "../learn/catalog.js";
 import { roundPath, trackPath } from "../seo.js";
@@ -40,6 +41,9 @@ export default function LandingPage({ onStart }) {
       <RoleRounds />
       <Rubric />
       <Pricing onStart={onStart} />
+      <div className="lp-section wrap reveal">
+        <TrendingGuides variant="home" limit={6} title="Free guides engineers are reading this week" lede="Not ready to practise yet? Start with the handbook: free, no sign-in." />
+      </div>
       <Faq />
       <Close onStart={onStart} />
       <SiteFooter />
