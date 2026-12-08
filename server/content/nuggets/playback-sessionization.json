@@ -1,137 +1,514 @@
 {
+  "schemaVersion": 2,
   "promptId": "playback-sessionization",
+  "packVersion": "pack-6d570af9",
+  "inputsFingerprint": "eefc14b7a6cb914064210c82c66bfe9d113dde0f34cec089182418fdba97505d",
+  "design": {
+    "summary": "This architecture ingests video player heartbeats to compute real-time quality-of-experience (QoE) metrics and daily viewing sessions. Events flow through an API gateway into Kafka, where they split into a streaming path (Flink to ClickHouse) for real-time dashboards, and a batch path (S3 to Spark to Snowflake) for exact daily aggregations.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "n-player",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "client",
+            "label": "Video Player"
+          }
+        },
+        {
+          "id": "n-gateway",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "Ingestion Gateway"
+          }
+        },
+        {
+          "id": "n-schema",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "registry",
+            "label": "Schema Registry"
+          }
+        },
+        {
+          "id": "n-kafka",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-kafka",
+            "label": "Event Bus"
+          }
+        },
+        {
+          "id": "n-flink",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-flink",
+            "label": "Stream Processor"
+          }
+        },
+        {
+          "id": "n-lake",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-s3",
+            "label": "Data Lake"
+          }
+        },
+        {
+          "id": "n-olap",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-clickhouse",
+            "label": "Real-time OLAP"
+          }
+        },
+        {
+          "id": "n-spark",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-spark",
+            "label": "Batch Processor"
+          }
+        },
+        {
+          "id": "n-dashboard",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-grafana",
+            "label": "QoE Dashboard"
+          }
+        },
+        {
+          "id": "n-warehouse",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-snowflake",
+            "label": "Data Warehouse"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e-ingest",
+          "source": "n-player",
+          "target": "n-gateway",
+          "label": "heartbeats"
+        },
+        {
+          "id": "e-validate",
+          "source": "n-gateway",
+          "target": "n-schema",
+          "label": "validate"
+        },
+        {
+          "id": "e-publish",
+          "source": "n-gateway",
+          "target": "n-kafka",
+          "label": "publish",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-stream",
+          "source": "n-kafka",
+          "target": "n-flink",
+          "label": "consume",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-archive",
+          "source": "n-kafka",
+          "target": "n-lake",
+          "label": "raw events",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-upsert",
+          "source": "n-flink",
+          "target": "n-olap",
+          "label": "upsert metrics"
+        },
+        {
+          "id": "e-query",
+          "source": "n-olap",
+          "target": "n-dashboard",
+          "label": "query"
+        },
+        {
+          "id": "e-batch",
+          "source": "n-lake",
+          "target": "n-spark",
+          "label": "read daily",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-gold",
+          "source": "n-spark",
+          "target": "n-warehouse",
+          "label": "write gold sessions"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "playback-sessionization/session-gap-split",
-      "title": "One movie counted as dozens of sessions",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.sessions",
+      "id": "playback-sessionization/missing-partition-key",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Fragmented sessions and network bottleneck",
+      "minutes": 3,
+      "parentAgendaItemId": "hl.ingest",
       "scenario": {
-        "symptoms": "Analytics shows average session length of 4 minutes for a 2-hour film. Heartbeat events every 30s create a new session whenever mobile OS pauses the app briefly.",
-        "interviewerSetup": "Sessionization uses a rigid 5-minute inactivity gap with no merge logic for background audio or casting handoffs."
+        "symptoms": "Flink task managers show excessive network shuffle traffic. Session analytics show average session lengths of 30 seconds, and thousands of session start events are dropped due to out-of-order arrival.",
+        "interviewerSetup": "The API gateway publishes events to Kafka using a round-robin strategy with no partition key. Flink has to shuffle all events across the network to group them by session. Events for the same session land in different partitions and are processed out of order, often falling behind watermarks and getting dropped."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-client", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "mobile", "label": "Player app" } },
-          { "id": "n-collect", "type": "systemNode", "position": { "x": 280, "y": 120 }, "data": { "kind": "ingestion", "label": "Event collector" } },
-          { "id": "n-sess", "type": "systemNode", "position": { "x": 520, "y": 120 }, "data": { "kind": "stream-processor", "label": "Session job" } },
-          { "id": "n-dash", "type": "systemNode", "position": { "x": 760, "y": 120 }, "data": { "kind": "dashboard", "label": "Engagement metrics" } }
+      "incident": {
+        "nodeIds": [
+          "n-gateway",
+          "n-kafka",
+          "n-flink"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-client", "target": "n-collect", "label": "Heartbeats" },
-          { "id": "e2", "source": "n-collect", "target": "n-sess", "label": "Gap splits" },
-          { "id": "e3", "source": "n-sess", "target": "n-dash", "label": "Short sessions" }
-        ]
+        "edgeIds": [
+          "e-publish",
+          "e-stream"
+        ],
+        "headline": "Massive network shuffle and dropped events in the stream processor."
       },
-      "incident": { "nodeIds": ["n-sess"], "edgeIds": ["e2"], "headline": "Aggressive inactivity timeout fragments continuous viewing into many sessions" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "data", "weight": 3, "required": true,
-          "goal": "Define playback sessions that match real viewing behavior.",
-          "opener": "A single movie became 30 sessions—how should session boundaries be defined?",
-          "evidence": {
-            "strong": "Tune gap by content type, merge on same content id, handle cast/background states, and use explicit session end events.",
-            "adequate": "Increase timeout globally without content-aware rules.",
-            "weak": "Every app open is a new session regardless of playback."
-          },
-          "misconceptions": [{ "id": "sess.fixed_gap", "pattern": "One global inactivity gap for all surfaces.", "challenge": "Background audio may pause heartbeats—is that a new session?" }],
-          "probes": ["What events mark session start vs continuation?", "How do you sessionize offline downloads playing later?"],
-          "hints": ["Same content + user + device may continue one session.", "Explicit pause/stop events help."],
-          "referenceFix": "Use content-aware timeouts, continue sessions across brief gaps on same asset, emit session_end on stop, and validate against known runtime distributions."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 1,
+            "required": true,
+            "goal": "Ensure events for the same session are routed to the same stream processor task in order.",
+            "opener": "We are seeing massive network shuffle in Flink, and lots of dropped events. Look at the gateway and Kafka. What broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that Kafka messages lack a partition key. Recommends hashing by playback session ID at the gateway so all events for a session land in the same Kafka partition, guaranteeing order and eliminating the need for Flink to shuffle data across task managers.",
+              "adequate": "Suggests partitioning by session ID in Kafka but does not fully explain the impact on Flink network shuffle or strict ordering.",
+              "weak": "Suggests adding more Flink task managers, increasing network buffer sizes, or grouping by user ID instead of session ID."
+            },
+            "probes": [
+              "How does partitioning by session ID affect Kafka partition balance if some sessions are much longer than others?"
+            ],
+            "hints": [
+              "If the gateway sends heartbeats for Session A to partitions 1, 2, and 3, what does Flink have to do to calculate the total length of Session A?",
+              "How can we guarantee that Flink task manager 1 receives all events for Session A in the exact order they were sent?"
+            ],
+            "referenceFix": "Configure the API Gateway to use the playback session ID as the Kafka partition key. This ensures all events for a session land in the same partition, maintaining strict ordering and eliminating Flink network shuffle.",
+            "misconceptions": [
+              {
+                "id": "kafka.more_partitions",
+                "pattern": "Increase the number of Kafka partitions to handle the load.",
+                "challenge": "If we add more partitions but still use round-robin, how does that help Flink group events for the same session?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "playback-sessionization/watchtime-double-count",
-      "title": "Watch time inflated on seek/scrub",
+      "id": "playback-sessionization/watch-time-inflated",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Watch time exceeds content duration",
       "minutes": 3,
       "parentAgendaItemId": "deep.watchtime",
       "scenario": {
-        "symptoms": "Reported watch minutes exceed available content duration by 3x for binge watchers. Scrubbing backward generates overlapping progress events summed naively.",
-        "interviewerSetup": "Watch time aggregator sums delta position without capping at content length or deduping overlapping intervals."
+        "symptoms": "Daily reports show binge-watchers accumulating 5 hours of watch time on 2-hour movies. Users who seek backward frequently have the highest inflated times.",
+        "interviewerSetup": "The Flink job calculates watch time by blindly summing the playhead position or positive deltas. Seeks are not excluded, and long heartbeat intervals (like a client waking up from background) add massive deltas."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-player", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "client", "label": "Player" } },
-          { "id": "n-events", "type": "systemNode", "position": { "x": 280, "y": 120 }, "data": { "kind": "ingestion", "label": "Progress events" } },
-          { "id": "n-agg", "type": "systemNode", "position": { "x": 520, "y": 120 }, "data": { "kind": "stream-processor", "label": "Watch time job" } },
-          { "id": "n-wh", "type": "systemNode", "position": { "x": 760, "y": 120 }, "data": { "kind": "warehouse", "label": "Metrics warehouse" } }
+      "incident": {
+        "nodeIds": [
+          "n-flink"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-player", "target": "n-events", "label": "Seek/scrub" },
-          { "id": "e2", "source": "n-events", "target": "n-agg", "label": "Sum deltas" },
-          { "id": "e3", "source": "n-agg", "target": "n-wh", "label": "3x duration" }
-        ]
+        "edgeIds": [],
+        "headline": "Watch time metrics sum to impossible durations for active users."
       },
-      "incident": { "nodeIds": ["n-agg"], "edgeIds": ["e2"], "headline": "Naive delta summing double-counts time when users seek backward" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "data", "weight": 3, "required": true,
-          "goal": "Compute accurate unique watch time per user and asset.",
-          "opener": "Watch minutes exceed movie length—what is wrong with the aggregation logic?",
-          "evidence": {
-            "strong": "Interval merge on timeline, cap at asset duration, heartbeat max jump, and QoE-validated playhead monotonic segments.",
-            "adequate": "Ignore negative deltas only.",
-            "weak": "Sum all reported progress deltas."
-          },
-          "misconceptions": [],
-          "probes": ["How do you count rewatched segments?", "What if heartbeats arrive out of order?"],
-          "hints": ["Think interval coverage on a timeline.", "Rewatch may count separately if product requires."],
-          "referenceFix": "Build merged intervals per session capped to content runtime, discard out-of-order noise, and document whether rewatches add to unique watch time."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 1,
+            "required": true,
+            "goal": "Compute watch time accurately from discrete heartbeats regardless of seeks or pauses.",
+            "opener": "Our reports show users watching 5 hours of a 2-hour movie. Take a look at the stream processor. What broke and how do we fix it?",
+            "evidence": {
+              "strong": "Calculates watch time using the delta between consecutive playhead positions. Caps the maximum allowed delta at the heartbeat interval to ignore massive jumps from backgrounding, and explicitly excludes negative deltas from seeks.",
+              "adequate": "Suggests capping the total watch time at the movie duration, or ignoring negative deltas, but misses capping individual heartbeat deltas.",
+              "weak": "Suggests tracking only start and stop events, ignoring that users might pause, seek, or that stop events often fail to send."
+            },
+            "probes": [
+              "How do we handle a user watching at 1.5x speed? Do we count real-world time or content time?"
+            ],
+            "hints": [
+              "If a user watches to minute 10, then seeks back to minute 2 and watches again, what does the raw sum of positions look like?",
+              "How can we safely use the delta between two heartbeats, knowing the heartbeat interval is exactly 10 seconds?"
+            ],
+            "referenceFix": "Compute watch time using playhead position deltas between consecutive heartbeats. Cap the delta at the expected heartbeat interval to discard large jumps from backgrounding, and drop negative deltas caused by scrubbing backward.",
+            "misconceptions": [
+              {
+                "id": "watchtime.start_stop",
+                "pattern": "Just subtract the start timestamp from the stop timestamp.",
+                "challenge": "What if the user app crashes and never sends a stop event? Or what if they pause for 30 minutes?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "playback-sessionization/late-event-reorder",
-      "title": "Late mobile events corrupt session order",
-      "minutes": 3,
+      "id": "playback-sessionization/heartbeat-retries-duplicates",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Watch time spikes on network recovery",
+      "minutes": 4,
       "parentAgendaItemId": "deep.late",
       "scenario": {
-        "symptoms": "Session funnels show impossible sequences: ‘complete’ before ‘start’. Devices offline for hours upload buffered events that land out of order in the stream processor.",
-        "interviewerSetup": "Flink job uses processing time windows without event-time watermarks or client timestamps."
+        "symptoms": "During a brief mobile ISP outage, users experience buffering. When connectivity restores, their reported watch time for that hour doubles, even though they watched a normal amount of video.",
+        "interviewerSetup": "The player SDK retries failed heartbeat payloads when the network comes back. Because the heartbeats lack unique identifiers, Flink processes them as new, separate events, double-counting the watch time."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-mobile", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "mobile", "label": "Offline player" } },
-          { "id": "n-bus", "type": "systemNode", "position": { "x": 280, "y": 120 }, "data": { "kind": "t-kafka", "label": "Playback events" } },
-          { "id": "n-job", "type": "systemNode", "position": { "x": 520, "y": 120 }, "data": { "kind": "stream-processor", "label": "Sessionizer" } },
-          { "id": "n-store", "type": "systemNode", "position": { "x": 760, "y": 120 }, "data": { "kind": "warehouse", "label": "Session table" } }
+      "incident": {
+        "nodeIds": [
+          "n-player",
+          "n-flink"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-mobile", "target": "n-bus", "label": "Buffered burst" },
-          { "id": "e2", "source": "n-bus", "target": "n-job", "label": "Processing time" },
-          { "id": "e3", "source": "n-job", "target": "n-store", "label": "Out-of-order rows" }
-        ]
+        "edgeIds": [
+          "e-ingest",
+          "e-stream"
+        ],
+        "headline": "Client retries after network drops cause duplicate watch time counting."
       },
-      "incident": { "nodeIds": ["n-job"], "edgeIds": ["e2"], "headline": "Processing-time sessionization misorders late-arriving playback events" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "reliability", "weight": 3, "required": true,
-          "goal": "Sessionize using event time with tolerance for offline buffering.",
-          "opener": "Sessions show end before start after offline sync—how should the pipeline handle late events?",
-          "evidence": {
-            "strong": "Event-time watermarks, client event timestamps, allowed lateness, and idempotent upserts keyed by session id.",
-            "adequate": "Sort batch replay only without streaming watermarks.",
-            "weak": "Drop late events silently."
-          },
-          "misconceptions": [],
-          "probes": ["How long should allowed lateness be for mobile offline?", "What id keys tie events to one session?"],
-          "hints": ["Processing time != when user watched.", "Watermarks bound lateness."],
-          "referenceFix": "Use client event timestamps with watermarks and allowed lateness, reorder within session key, and upsert session state idempotently when late events arrive."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 2,
+            "required": true,
+            "goal": "Deduplicate retried client events efficiently without unbounded state growth.",
+            "opener": "When users recover from network drops, their watch time doubles. Look at the player and the stream processor. What broke and how do we fix it?",
+            "evidence": {
+              "strong": "States that the client must attach a monotonically increasing sequence number to each heartbeat. Flink then deduplicates events using session_id and sequence_number. Notes the trade-off: Flink must store seen sequence numbers in state, so the state must be bounded using a sliding window or by only tracking the highest contiguous sequence number seen so far.",
+              "adequate": "Suggests deduplicating by generating a UUID for each heartbeat, but does not address the massive state size required to store all UUIDs in Flink.",
+              "weak": "Suggests disabling client retries entirely, or relying on Kafka exactly-once semantics."
+            },
+            "probes": [
+              "If we store sequence numbers in Flink state, how do we prevent that state from growing infinitely for long sessions?"
+            ],
+            "hints": [
+              "If the client sends the exact same heartbeat twice, how can Flink tell it is a retry and not just the user watching another 10 seconds?",
+              "If we use a unique ID for every heartbeat, how much memory will Flink need? Is there a lighter way using counters?"
+            ],
+            "referenceFix": "Have the player SDK attach an incrementing sequence number to each heartbeat within a session. Flink deduplicates by tracking the highest contiguous sequence number seen per session. This prevents duplicate counting while keeping Flink state minimal.",
+            "misconceptions": [
+              {
+                "id": "dedupe.kafka_exactly_once",
+                "pattern": "Enable exactly-once processing in Kafka and Flink to prevent duplicates.",
+                "challenge": "Exactly-once in Kafka prevents duplicates from Kafka retries. How does it know that two identical HTTP requests from the client are actually the same heartbeat?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
+    },
+    {
+      "id": "playback-sessionization/late-events-watermarks",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Impossible session event sequences",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.late",
+      "scenario": {
+        "symptoms": "The dashboard shows corrupted sessions where complete happens before start. Devices that are offline for hours upload buffered events that land at the end of the session, completely skewing the timeline.",
+        "interviewerSetup": "Flink is using processing-time windows instead of event-time watermarks. Buffered events uploaded hours later are processed as if they just happened, corrupting session order and metrics."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-flink",
+          "n-dashboard"
+        ],
+        "edgeIds": [
+          "e-upsert"
+        ],
+        "headline": "Offline devices upload buffered events that corrupt session timelines."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Process late-arriving events in their correct historical order and update sessions safely.",
+            "opener": "We are seeing sessions where the complete event happens before start, especially from mobile devices. Look at the stream processor. What broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that Flink is likely using processing time. Proposes using event time based on client-generated timestamps, configuring watermarks with allowed lateness, and holding session state open long enough to absorb late events. Explains the trade-off: allowing more lateness increases state retention and memory usage, while tighter watermarks drop data.",
+              "adequate": "Suggests using client timestamps and sorting them, but misses the stream processing concept of watermarks and allowed lateness to bound state.",
+              "weak": "Suggests sorting the events in the dashboard, or discarding any event older than 5 minutes."
+            },
+            "probes": [
+              "If we allow 4 hours of lateness, what happens to the memory usage of the Flink cluster?"
+            ],
+            "hints": [
+              "Whose clock is Flink using to determine when an event happened: its own server clock, or the player clock?",
+              "In streaming, how do we tell the system to wait for late events before finalizing a time window?"
+            ],
+            "referenceFix": "Switch Flink to use event time based on client timestamps. Configure watermarks with an allowed lateness threshold (e.g., 4 hours). Flink will reorder events within the session state and emit updated metrics when late events arrive.",
+            "misconceptions": [
+              {
+                "id": "late.sort_db",
+                "pattern": "Just sort by timestamp when querying the OLAP database.",
+                "challenge": "The OLAP database stores pre-aggregated minute-level metrics. If Flink assigns a late event to the wrong minute bucket, how can the database fix it?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "playback-sessionization/qoe-cardinality-blowup",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "OLAP CPU spikes and incorrect rebuffering",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.qoe",
+      "scenario": {
+        "symptoms": "The real-time OLAP database CPU spikes to 100% and queries time out. When they succeed, the overall rebuffering ratio across all users is reported as 15%, but manual sampling shows it is actually 2%.",
+        "interviewerSetup": "Flink is writing raw session events with high-cardinality dimensions (individual IP addresses or rare ISPs) without pre-aggregating, causing OLAP memory bloat. Furthermore, Flink emits pre-calculated ratios, and OLAP averages them (average of averages), skewing the math."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-flink",
+          "n-olap"
+        ],
+        "edgeIds": [
+          "e-upsert",
+          "e-query"
+        ],
+        "headline": "High-cardinality dimensions and bad ratio math crash the OLAP store."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "tradeoffs",
+            "weight": 3,
+            "required": true,
+            "goal": "Pre-aggregate metrics in the stream safely and compute accurate ratios in OLAP.",
+            "opener": "Our OLAP database is melting down, and the overall rebuffering ratio is wildly inaccurate. Check the stream processor and OLAP store. What broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies two distinct issues. First, Flink is not pre-aggregating, and high cardinality is overwhelming OLAP; fixes this by rolling up data into minute-level buckets and capping long-tail dimensions (grouping rare ISPs into Other). Second, identifies the average of averages math error; fixes this by emitting numerator (sum of rebuffer time) and denominator (sum of watch time)",
+              "adequate": "Identifies the average of averages issue and separates numerator and denominator. Suggests pre-aggregating in Flink but misses capping the high-cardinality long-tail dimensions.",
+              "weak": "Suggests upgrading the OLAP database to a larger instance, or sampling the events at the gateway to reduce load."
+            },
+            "probes": [
+              "How do we handle counting unique viewers per minute if we pre-aggregate in Flink?"
+            ],
+            "hints": [
+              "Why would averaging the rebuffering ratio of a 10-second session and a 2-hour session give a mathematically wrong result?",
+              "If we track metrics by every unique IP address, how many rows will Flink send to OLAP every minute?"
+            ],
+            "referenceFix": "Emit the numerator (rebuffer time) and denominator (watch time) separately from Flink so OLAP computes sum(rebuffer)/sum(watch). Pre-aggregate metrics into minute-level buckets in Flink, and group rare ISPs into an Other bucket to bound OLAP cardinality.",
+            "misconceptions": [
+              {
+                "id": "qoe.avg_of_avgs",
+                "pattern": "Calculate the rebuffering ratio for each user in Flink, and just average those ratios in OLAP.",
+                "challenge": "If User A watches for 10 seconds and rebuffers for 5 (50%), and User B watches for 10 hours and rebuffers for 0 (0%), what is the true overall rebuffering ratio? Is it 25%?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
     }
   ]
 }

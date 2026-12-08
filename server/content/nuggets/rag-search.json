@@ -1,137 +1,561 @@
 {
+  "schemaVersion": 2,
   "promptId": "rag-search",
+  "packVersion": "pack-b7fba369",
+  "inputsFingerprint": "26784e5fe26cb46b15c3266d54a5b7f2c0234303629e00d64478cee7502d616e",
+  "design": {
+    "summary": "This architecture separates a synchronous retrieval path from an asynchronous document ingestion pipeline. The ingestion worker chunks incoming documents, generates embeddings, and populates both the vector index and document store. During a query, the service embeds the user's prompt, retrieves semantically similar chunks, and provides them as context to the LLM to generate a grounded answer.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-user",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "client",
+            "label": "User App"
+          }
+        },
+        {
+          "id": "api-gw",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "s-ingest-api",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 430
+          },
+          "data": {
+            "kind": "service",
+            "label": "Ingestion API"
+          }
+        },
+        {
+          "id": "s-auth",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "auth-service",
+            "label": "Auth Service"
+          }
+        },
+        {
+          "id": "s-rag",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "service",
+            "label": "Query Service"
+          }
+        },
+        {
+          "id": "q-ingest",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 430
+          },
+          "data": {
+            "kind": "queue",
+            "label": "Ingestion Queue"
+          }
+        },
+        {
+          "id": "m-embed-query",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "embedding",
+            "label": "Query Embedding"
+          }
+        },
+        {
+          "id": "w-chunker",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 430
+          },
+          "data": {
+            "kind": "worker",
+            "label": "Chunking Worker"
+          }
+        },
+        {
+          "id": "m-llm",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "llm",
+            "label": "Language Model"
+          }
+        },
+        {
+          "id": "db-vector",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "vector-db",
+            "label": "Vector DB"
+          }
+        },
+        {
+          "id": "db-docs",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "document-store",
+            "label": "Document Store"
+          }
+        },
+        {
+          "id": "m-embed-doc",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 560
+          },
+          "data": {
+            "kind": "embedding",
+            "label": "Doc Embedding"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "c-user",
+          "target": "api-gw",
+          "label": "Query / Upload"
+        },
+        {
+          "id": "e2",
+          "source": "api-gw",
+          "target": "s-auth",
+          "label": "Verify Token"
+        },
+        {
+          "id": "e3",
+          "source": "api-gw",
+          "target": "s-rag",
+          "label": "Ask Query"
+        },
+        {
+          "id": "e4",
+          "source": "api-gw",
+          "target": "s-ingest-api",
+          "label": "Upload Doc"
+        },
+        {
+          "id": "e5",
+          "source": "s-rag",
+          "target": "m-embed-query",
+          "label": "Embed Query"
+        },
+        {
+          "id": "e6",
+          "source": "s-rag",
+          "target": "db-vector",
+          "label": "Search Chunks"
+        },
+        {
+          "id": "e7",
+          "source": "s-rag",
+          "target": "db-docs",
+          "label": "Fetch Meta"
+        },
+        {
+          "id": "e8",
+          "source": "s-rag",
+          "target": "m-llm",
+          "label": "Generate"
+        },
+        {
+          "id": "e9",
+          "source": "s-ingest-api",
+          "target": "q-ingest",
+          "label": "Enqueue",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e10",
+          "source": "q-ingest",
+          "target": "w-chunker",
+          "label": "Pull Job",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e11",
+          "source": "w-chunker",
+          "target": "m-embed-doc",
+          "label": "Embed Chunk"
+        },
+        {
+          "id": "e12",
+          "source": "w-chunker",
+          "target": "db-vector",
+          "label": "Upsert Vector"
+        },
+        {
+          "id": "e13",
+          "source": "w-chunker",
+          "target": "db-docs",
+          "label": "Upsert Doc"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "rag-search/acl-leak-retrieval",
-      "title": "Search returns docs user cannot access",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.permissions",
-      "scenario": {
-        "symptoms": "An employee asked the assistant about a confidential HR policy and received excerpts from executive-only docs. Vector search ranked by similarity only; ACL filter ran after top-k retrieval.",
-        "interviewerSetup": "Embeddings index lacks per-chunk permission metadata enforced at query time. Post-filter shrinks results below k without backfill from allowed docs."
-      },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-user", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "user", "label": "Employee" } },
-          { "id": "n-rag", "type": "systemNode", "position": { "x": 260, "y": 120 }, "data": { "kind": "service", "label": "RAG API" } },
-          { "id": "n-vec", "type": "systemNode", "position": { "x": 480, "y": 120 }, "data": { "kind": "service", "label": "Vector index" } },
-          { "id": "n-acl", "type": "systemNode", "position": { "x": 480, "y": 240 }, "data": { "kind": "service", "label": "ACL filter (late)" } }
-        ],
-        "edges": [
-          { "id": "e1", "source": "n-user", "target": "n-rag", "label": "Question" },
-          { "id": "e2", "source": "n-rag", "target": "n-vec", "label": "Top-k similar" },
-          { "id": "e3", "source": "n-rag", "target": "n-acl", "label": "Filter after fetch" }
-        ]
-      },
-      "incident": { "nodeIds": ["n-vec", "n-acl"], "edgeIds": ["e2", "e3"], "headline": "Retrieval returns forbidden chunks before ACL filtering" },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "requirements", "weight": 3, "required": true,
-          "goal": "Never surface document content the caller is not authorized to read.",
-          "opener": "The bot quoted an executive-only doc—where should permissions be enforced in RAG?",
-          "evidence": {
-            "strong": "ACL-aware retrieval with filter at index query, over-fetch then filter with backfill, deny by default, audit logs.",
-            "adequate": "Strip text in UI but chunks still retrieved in logs.",
-            "weak": "Similarity-only vector search."
-          },
-          "misconceptions": [{ "id": "acl.post_llm", "pattern": "Asking the LLM not to mention secrets.", "challenge": "If forbidden text is already in the prompt context, is it truly protected?" }],
-          "probes": ["How do you index chunks for multi-tenant ACLs?", "What if fewer than k docs pass the filter?"],
-          "hints": ["Filter must happen before prompt assembly.", "Metadata filters in vector DBs are common."],
-          "referenceFix": "Store permission sets on each chunk, apply metadata filter during vector query, over-retrieve and backfill from allowed set, and block generation if insufficient authorized context."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "rag-search/stale-index-answer",
-      "title": "Assistant cites revoked policy",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.updates",
-      "scenario": {
-        "symptoms": "Support bot told customers an old refund policy after legal published an update. Search index refresh runs nightly; doc deletes are not tombstoned in the vector store.",
-        "interviewerSetup": "Ingestion upserts new chunks but never deletes embeddings for removed paragraphs, so stale vectors still match queries."
-      },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-cms", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "service", "label": "Doc CMS" } },
-          { "id": "n-ingest", "type": "systemNode", "position": { "x": 280, "y": 120 }, "data": { "kind": "worker", "label": "Indexer" } },
-          { "id": "n-vec", "type": "systemNode", "position": { "x": 520, "y": 120 }, "data": { "kind": "service", "label": "Vector store" } },
-          { "id": "n-bot", "type": "systemNode", "position": { "x": 760, "y": 120 }, "data": { "kind": "service", "label": "RAG bot" } }
-        ],
-        "edges": [
-          { "id": "e1", "source": "n-cms", "target": "n-ingest", "label": "Policy update" },
-          { "id": "e2", "source": "n-ingest", "target": "n-vec", "label": "Upsert only" },
-          { "id": "e3", "source": "n-bot", "target": "n-vec", "label": "Stale chunk match" }
-        ]
-      },
-      "incident": { "nodeIds": ["n-ingest", "n-vec"], "edgeIds": ["e2"], "headline": "Index updates without deletes leave obsolete embeddings searchable" },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "data", "weight": 3, "required": true,
-          "goal": "Keep retrieved knowledge in sync with source document lifecycle.",
-          "opener": "Bot cited an old policy—how should indexing handle edits and deletes?",
-          "evidence": {
-            "strong": "Versioned doc ids, delete vectors on tombstone events, near-real-time incremental index, and cite source updated_at in answers.",
-            "adequate": "Nightly full reindex without incremental deletes.",
-            "weak": "Append-only embedding inserts."
-          },
-          "misconceptions": [],
-          "probes": ["How do you chunk a doc that changed one paragraph?", "What SLA for legal policy updates?"],
-          "hints": ["Treat delete as first-class index operation.", "Chunk ids should include doc version."],
-          "referenceFix": "Emit delete events for removed chunks, re-embed on version bump with stable chunk keys, stream index updates within minutes, and surface source timestamp to users."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "rag-search/hallucination-no-grounding",
-      "title": "Model answers without supporting chunks",
+      "id": "rag-search/ungrounded-hallucination",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Model answers without supporting context",
       "minutes": 3,
       "parentAgendaItemId": "deep.grounding",
       "scenario": {
-        "symptoms": "Users received confident wrong answers about API rate limits. Retrieval returned weak matches but the LLM still generated specifics not present in any chunk.",
-        "interviewerSetup": "Prompt does not require citations or abstention when retrieval score is below threshold."
+        "symptoms": "Users report the assistant is confidently inventing API rate limits. Retrieval logs show the highest vector similarity score for these queries is below 0.5, but the generation proceeds anyway.",
+        "interviewerSetup": "The query fails to find relevant chunks in the vector DB. Because there is no relevance threshold and the system prompt isn't strictly instructing the LLM to refuse, it relies on its internal weights and hallucinates an answer."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-user", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "user", "label": "Developer" } },
-          { "id": "n-rag", "type": "systemNode", "position": { "x": 260, "y": 120 }, "data": { "kind": "service", "label": "RAG orchestrator" } },
-          { "id": "n-vec", "type": "systemNode", "position": { "x": 480, "y": 40 }, "data": { "kind": "service", "label": "Retrieval" } },
-          { "id": "n-llm", "type": "systemNode", "position": { "x": 480, "y": 200 }, "data": { "kind": "service", "label": "LLM" } }
+      "incident": {
+        "nodeIds": [
+          "s-rag",
+          "m-llm"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-user", "target": "n-rag" },
-          { "id": "e2", "source": "n-rag", "target": "n-vec", "label": "Low score hits" },
-          { "id": "e3", "source": "n-rag", "target": "n-llm", "label": "Ungrounded answer" }
-        ]
+        "edgeIds": [
+          "e8"
+        ],
+        "headline": "Assistant hallucinates facts missing from retrieved context"
       },
-      "incident": { "nodeIds": ["n-rag", "n-llm"], "edgeIds": ["e3"], "headline": "LLM fills gaps when retrieval confidence is too low" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "requirements", "weight": 3, "required": true,
-          "goal": "Ensure answers stay grounded in retrieved evidence or refuse safely.",
-          "opener": "Bot invented rate limits not in docs—how do you enforce grounding?",
-          "evidence": {
-            "strong": "Similarity threshold with abstain, cite-only prompting, answer validation against chunks, and logging retrieval scores.",
-            "adequate": "Ask model to cite but no enforcement.",
-            "weak": "Pure LLM completion after weak retrieval."
-          },
-          "misconceptions": [],
-          "probes": ["What should the bot say when no chunk matches?", "How do you detect hallucinations in eval?"],
-          "hints": ["Low retrieval score should trigger refuse/clarify.", "Force quotes from provided context."],
-          "referenceFix": "Reject generation below score threshold, require inline citations mapped to chunk ids, run post-check that claims appear in context, and return ‘I don’t know’ otherwise."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Prevent the LLM from answering when retrieval fails to find highly relevant context.",
+            "opener": "Users are complaining that the assistant invents API limits when it doesn't know the answer. The retrieval similarity scores are extremely low. Take a look at the query service and the LLM—what's causing this and how do we fix it?",
+            "evidence": {
+              "strong": "Adds a similarity threshold to drop weak chunks entirely, and updates the system prompt to explicitly state: 'Answer using only the provided context. If the answer is not in the context, reply I don't know.'",
+              "adequate": "Suggests changing the prompt to tell the model not to hallucinate, but misses dropping the weak chunks.",
+              "weak": "Suggests fine-tuning the model to teach it the right answers."
+            },
+            "probes": [
+              "What if the vector database returns 5 results, but none of them are actually related to the query?"
+            ],
+            "hints": [
+              "Look at what the query service is passing to the LLM when the similarity score is below 0.5.",
+              "How can we instruct the LLM to behave when the text context we provide it is useless?"
+            ],
+            "referenceFix": "Enforce a strict cosine similarity threshold (e.g., > 0.75) in the query service. If no chunks pass the threshold, short-circuit and return a canned refusal. If chunks do pass, prepend a system prompt demanding the model only use the provided text.",
+            "misconceptions": [
+              {
+                "id": "llm.finetuning",
+                "pattern": "Fine-tune the model on the missing data.",
+                "challenge": "Fine-tuning updates weights but doesn't guarantee factual grounding. How can we enforce accurate answers strictly at query time?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
+    },
+    {
+      "id": "rag-search/context-fragmentation",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Answers miss surrounding document context",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.chunking",
+      "scenario": {
+        "symptoms": "When querying a 50-page legal contract, the assistant's answers are incomplete. It often misses conditions that immediately follow the matched clause in the original text, returning a partial truth.",
+        "interviewerSetup": "The chunking worker splits documents by fixed character counts with no overlap. Semantic concepts and sentences are literally sliced in half, meaning retrieving one chunk often misses the surrounding context."
+      },
+      "incident": {
+        "nodeIds": [
+          "w-chunker",
+          "db-vector"
+        ],
+        "edgeIds": [
+          "e12"
+        ],
+        "headline": "Fixed chunking splits semantic boundaries causing fragmented answers"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Ensure generated chunks retain semantic meaning and sequential continuity.",
+            "opener": "We're getting complaints that answers from long legal contracts are missing crucial follow-up clauses, even though the text is clearly in the document. Take a look at the chunking worker and the vector database—what's breaking down here?",
+            "evidence": {
+              "strong": "Identifies that naive character chunking cuts off context. Proposes structural or semantic chunking (by paragraph) and introducing a chunk overlap window (e.g., 10-20%) so context boundaries aren't completely severed.",
+              "adequate": "Suggests drastically increasing the chunk size to capture more text at once.",
+              "weak": "Suggests sending the entire 50-page document to the LLM."
+            },
+            "probes": [
+              "If we just increase the chunk size, what happens to the precision of the vector similarity search?",
+              "How do we handle a sentence that perfectly straddles a chunk boundary?"
+            ],
+            "hints": [
+              "Think about how the worker arbitrarily divides the text string before generating embeddings.",
+              "If a clause ends at character 1000 and the condition starts at character 1001, how can we ensure both are captured together?"
+            ],
+            "referenceFix": "Update the chunking worker to use semantic splitters (e.g., splitting by paragraphs or markdown headers) rather than strict character limits, and configure a 15-20% chunk overlap. This slightly increases vector database storage but prevents severed context.",
+            "misconceptions": [
+              {
+                "id": "chunk.send_all",
+                "pattern": "Bypass chunking and send the whole document to the LLM.",
+                "challenge": "The document is 50 pages long. How does this affect our token limits, cost, and latency on every query?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "rag-search/acl-leak-post-filter",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Valid queries blocked by access control filtering",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.permissions",
+      "scenario": {
+        "symptoms": "An employee queried standard onboarding docs, but the assistant returned 'I don't know'. Logs show the vector DB retrieved 10 highly relevant chunks from executive-only docs, which the app then correctly filtered out for security. Zero chunks were left for the LLM.",
+        "interviewerSetup": "Permissions are enforced as a post-filter after retrieving the top-K vectors. Since the top-K chunks were all inaccessible to this user, the final context provided to the LLM was empty."
+      },
+      "incident": {
+        "nodeIds": [
+          "s-rag",
+          "db-vector"
+        ],
+        "edgeIds": [
+          "e6"
+        ],
+        "headline": "Post-retrieval filtering shrinks context window to zero for valid queries"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Apply access control safely without artificially shrinking the user's retrieved result set.",
+            "opener": "An employee searched for onboarding docs but got an empty answer. The logs show the vector DB retrieved 10 executive docs first, which the service then dropped for security, leaving nothing for the LLM. How do we fix this flaw?",
+            "evidence": {
+              "strong": "Identifies the trap of post-filtering. Proposes attaching permission ACLs as metadata to the chunks in the vector DB, and pushing the filter down into the vector search query (metadata pre-filtering) so it only traverses accessible nodes.",
+              "adequate": "Suggests over-fetching a much larger K (e.g., top 100) before filtering to ensure enough valid docs remain.",
+              "weak": "Suggests giving the LLM all the documents and asking it not to reveal the secret ones."
+            },
+            "probes": [
+              "How does pushing the filter down into the vector database affect the efficiency of an HNSW graph traversal?"
+            ],
+            "hints": [
+              "Right now we retrieve the top K results blindly, and then we filter them. Can we reverse that order?",
+              "How can the vector database know about the user's permissions during the similarity search itself?"
+            ],
+            "referenceFix": "Store document ACLs or role tags as metadata on every chunk in the vector database. Modify the query service to pass the user's roles in the vector search request, relying on the database's metadata pre-filtering to restrict the search space before computing top-K.",
+            "misconceptions": [
+              {
+                "id": "filter.increase_k",
+                "pattern": "Retrieve the top 1000 chunks instead of 10 before filtering.",
+                "challenge": "What if there are 2000 executive docs? We are wasting memory, compute, and network bandwidth over-fetching data we will just discard."
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "rag-search/stale-vector-tombstones",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Assistant cites revoked policies",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.updates",
+      "scenario": {
+        "symptoms": "Legal published an updated refund policy. The document store shows the new text, but the assistant is still quoting the old revoked policy. The vector database contains chunks from both versions, and the old ones happen to score slightly higher on similarity.",
+        "interviewerSetup": "The ingestion pipeline appends new chunks for updated documents, but fails to issue deletes for the old chunks. This creates duplicates and stale data in the vector index."
+      },
+      "incident": {
+        "nodeIds": [
+          "w-chunker",
+          "db-vector",
+          "db-docs"
+        ],
+        "edgeIds": [
+          "e12"
+        ],
+        "headline": "Vector database serves stale document versions due to missing deletes"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 3,
+            "required": true,
+            "goal": "Ensure the vector database remains strictly synchronized with document modifications and deletions.",
+            "opener": "Legal updated a policy, but the bot is still quoting the old one. We checked, and the new text was ingested fine, but the old text is still winning the vector search. What went wrong in the pipeline and how do we resolve it?",
+            "evidence": {
+              "strong": "Identifies that chunks are being appended rather than replaced. Proposes maintaining a parent-child relationship. When a document updates, the worker queries and deletes all existing chunks for that `document_id` before inserting the new ones.",
+              "adequate": "Suggests hashing the chunk text to create deterministic IDs so exact duplicates overwrite.",
+              "weak": "Suggests clearing the whole vector index and rebuilding it from scratch every night."
+            },
+            "probes": [
+              "What happens if the chunking worker crashes halfway through deleting the old chunks?",
+              "How do we handle a document being deleted entirely from the system?"
+            ],
+            "hints": [
+              "When the worker processes an update, how does the vector database know which chunks belonged to the previous version?",
+              "Think about what a relational database does before inserting replacement rows for an entity."
+            ],
+            "referenceFix": "Add a parent `document_id` metadata field to every chunk in the vector database. When the chunking worker receives an update or delete event, it first issues a delete command for all chunks matching that `document_id`, then batch-inserts the newly generated chunks.",
+            "misconceptions": [
+              {
+                "id": "sync.reindex",
+                "pattern": "Re-index the entire document store nightly.",
+                "challenge": "Our collection has 10 million documents. Re-embedding everything every night is far too expensive. How can we do incremental, real-time updates?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "rag-search/query-timeout-bottleneck",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "RAG endpoint times out during peak concurrency",
+      "minutes": 5,
+      "parentAgendaItemId": "hl.query",
+      "scenario": {
+        "symptoms": "At 9 AM today, API Gateway returned 504 Gateway Timeouts for query requests. Metrics show the Query Service CPU is low, but active connections are maxed out waiting on the LLM, which takes up to 25 seconds per generation.",
+        "interviewerSetup": "Synchronous, blocking requests to the LLM are exhausting the connection pool on the query service. As traffic spikes, the gateway times out before the slow LLM finishes generating the text."
+      },
+      "incident": {
+        "nodeIds": [
+          "api-gw",
+          "s-rag",
+          "m-llm"
+        ],
+        "edgeIds": [
+          "e3",
+          "e8"
+        ],
+        "headline": "Synchronous LLM generation exhausts connection pools causing gateway timeouts"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 3,
+            "required": true,
+            "goal": "Handle high LLM latency without exhausting connection pools or causing load balancer timeouts.",
+            "opener": "At 9 AM, the API gateway threw 504 timeouts. The query service's connection pool maxed out waiting on the LLM, which takes 20+ seconds to generate full answers. How do we architect this to survive the morning traffic spike?",
+            "evidence": {
+              "strong": "Proposes streaming the LLM response via Server-Sent Events (SSE) to keep HTTP connections active. Additionally suggests scaling LLM replicas and adding a strict max-concurrency limit to shed excess load.",
+              "adequate": "Suggests aggressively scaling up the LLM replicas and increasing the API Gateway timeout settings.",
+              "weak": "Suggests caching the answers or making the LLM use a smaller, faster model."
+            },
+            "probes": [
+              "If we stream the response piece-by-piece, how does that affect our ability to run safety checks on the final complete answer?",
+              "How do we prevent the LLM from being completely overwhelmed if traffic doubles again?"
+            ],
+            "hints": [
+              "A 25-second blocking HTTP call is dangerous for thread pools. Is there a way to send the answer back to the client continuously?",
+              "How can we protect the LLM from receiving more requests than it can physically compute?"
+            ],
+            "referenceFix": "Switch the API and query service to use Server-Sent Events (SSE) to stream generated tokens back to the client immediately, preventing timeouts and improving perceived latency. Implement a strict concurrency limit (rate limiting) on the query service to shed load (returning 429) before it crashes the LLM.",
+            "misconceptions": [
+              {
+                "id": "scale.timeout",
+                "pattern": "Just increase the API gateway timeout to 60 seconds.",
+                "challenge": "That stops the 504s, but the query service will still exhaust its connection threads holding those long requests open. How do we reduce the thread blocking?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
     }
   ]
 }

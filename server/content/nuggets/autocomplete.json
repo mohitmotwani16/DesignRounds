@@ -1,135 +1,287 @@
 {
+  "schemaVersion": 2,
   "promptId": "autocomplete",
   "packVersion": "pack-a831a30d",
   "inputsFingerprint": "0cb7de0a43afff729fec4004eff1ffa185fbcb62c4c591c53545c15201a74f63",
+  "design": {
+    "summary": "This autocomplete architecture provides an extremely fast read path by serving suggestions from an in-memory Trie, fronted by a CDN and an API gateway. Asynchronous query logs are ingested via Kafka, feeding both a real-time stream processor for fast-moving trends and a daily batch pipeline that rebuilds the main Trie index from scratch.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "n-client",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "mobile",
+            "label": "Mobile & Web"
+          }
+        },
+        {
+          "id": "n-cdn",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "cdn",
+            "label": "CDN Cache"
+          }
+        },
+        {
+          "id": "n-lb",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "load-balancer",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "n-api",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "search-service",
+            "label": "Autocomplete Service"
+          }
+        },
+        {
+          "id": "n-trie",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "in-memory-db",
+            "label": "Trie Shards"
+          }
+        },
+        {
+          "id": "n-updater",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 40
+          },
+          "data": {
+            "kind": "worker",
+            "label": "Index Deployer"
+          }
+        },
+        {
+          "id": "n-cache",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "distributed-cache",
+            "label": "Trends Redis"
+          }
+        },
+        {
+          "id": "n-kafka",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "t-kafka",
+            "label": "Event Stream"
+          }
+        },
+        {
+          "id": "n-flink",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "t-flink",
+            "label": "Stream Aggregator"
+          }
+        },
+        {
+          "id": "n-spark",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 430
+          },
+          "data": {
+            "kind": "t-spark",
+            "label": "Batch Pipeline"
+          }
+        },
+        {
+          "id": "n-s3",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 430
+          },
+          "data": {
+            "kind": "t-s3",
+            "label": "Batch Index Bucket"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e-1",
+          "source": "n-client",
+          "target": "n-cdn",
+          "label": "Keystrokes"
+        },
+        {
+          "id": "e-2",
+          "source": "n-cdn",
+          "target": "n-lb"
+        },
+        {
+          "id": "e-3",
+          "source": "n-lb",
+          "target": "n-api"
+        },
+        {
+          "id": "e-4",
+          "source": "n-api",
+          "target": "n-trie",
+          "label": "Prefix read"
+        },
+        {
+          "id": "e-5",
+          "source": "n-api",
+          "target": "n-cache",
+          "label": "Trending read"
+        },
+        {
+          "id": "e-6",
+          "source": "n-api",
+          "target": "n-kafka",
+          "label": "Query logs",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-7",
+          "source": "n-kafka",
+          "target": "n-flink",
+          "label": "Live logs",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-8",
+          "source": "n-flink",
+          "target": "n-cache",
+          "label": "Update trends"
+        },
+        {
+          "id": "e-9",
+          "source": "n-kafka",
+          "target": "n-spark",
+          "label": "Batch logs",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-10",
+          "source": "n-spark",
+          "target": "n-s3",
+          "label": "Save index",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-11",
+          "source": "n-s3",
+          "target": "n-updater",
+          "label": "Pull index"
+        },
+        {
+          "id": "e-12",
+          "source": "n-updater",
+          "target": "n-trie",
+          "label": "Swap index"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "autocomplete/trie-traversal-latency-spike",
-      "title": "Autocomplete Trie Traversal Latency Spike",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.trie",
+      "id": "autocomplete/client-debounce",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Excessive Request Rate from Clients",
+      "minutes": 2,
+      "parentAgendaItemId": "high_level.api",
       "scenario": {
-        "symptoms": "p99 autocomplete query latency spiked from 4ms to 850ms on single-character queries during morning traffic peaks. Application CPU utilization hit 100%.",
-        "interviewerSetup": "Our search autocomplete system uses an in-memory Trie index. During peak morning hours, whenever users type single letters like 'a' or 's', search nodes spike to 100% CPU and experience heavy query queueing."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-client",
-            "type": "systemNode",
-            "position": {
-              "x": 50,
-              "y": 150
-            },
-            "data": {
-              "kind": "client",
-              "label": "Web / Mobile Client"
-            }
-          },
-          {
-            "id": "node-lb",
-            "type": "systemNode",
-            "position": {
-              "x": 250,
-              "y": 150
-            },
-            "data": {
-              "kind": "load-balancer",
-              "label": "Load Balancer"
-            }
-          },
-          {
-            "id": "node-search-svc",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 150
-            },
-            "data": {
-              "kind": "search-service",
-              "label": "Autocomplete Service"
-            }
-          },
-          {
-            "id": "node-trie-index",
-            "type": "systemNode",
-            "position": {
-              "x": 700,
-              "y": 150
-            },
-            "data": {
-              "kind": "search-index",
-              "label": "In-Memory Trie Index"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "edge-1",
-            "source": "node-client",
-            "target": "node-lb",
-            "label": "GET /autocomplete?q=a"
-          },
-          {
-            "id": "edge-2",
-            "source": "node-lb",
-            "target": "node-search-svc",
-            "label": "Forward Query"
-          },
-          {
-            "id": "edge-3",
-            "source": "node-search-svc",
-            "target": "node-trie-index",
-            "label": "Trie Lookup"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "Autocomplete API receives 500,000 RPS during peak hours, saturating network ingress. Logs show queries for 'c', 'ca', 'cat' arriving 15 milliseconds apart from the exact same session.",
+        "interviewerSetup": "The mobile application is firing an HTTP request instantly on every keypress without waiting for the user to pause, flooding the backend."
       },
       "incident": {
         "nodeIds": [
-          "node-trie-index",
-          "node-search-svc"
+          "n-client"
         ],
         "edgeIds": [
-          "edge-3"
+          "e-1"
         ],
-        "headline": "Full subtree traversal for short prefix queries causing severe CPU exhaustion on search nodes."
+        "headline": "Network ingress is saturated by rapid successive requests."
       },
       "miniPack": {
         "agenda": [
           {
             "id": "incident.fix",
             "stage": "incident",
-            "dimension": "data",
-            "weight": 3,
-            "goal": "Precompute top-K suggestions at each Trie node to achieve O(prefix_length) response time without subtree traversal.",
-            "opener": "Looking at the Trie node, queries with short prefixes are scanning millions of downstream leaf nodes. How can we restructure the Trie data stored in memory to resolve this incident?",
+            "dimension": "scalability",
+            "weight": 1,
+            "required": true,
+            "goal": "Reduce client request volume efficiently without sacrificing user experience.",
+            "opener": "We're seeing an enormous spike in requests hitting our Autocomplete API from mobile clients, saturating our network ingress. The logs show partial words arriving milliseconds apart. What's broke, and how can we fix it?",
             "evidence": {
-              "strong": "Proposes storing precomputed top-k sorted suggestions directly inside each Trie node during index generation, enabling O(length) lookups without subtree DFS/BFS.",
-              "adequate": "Identifies that subtree traversal is the root cause and suggests caching top results for 1-2 letter prefixes in Redis.",
-              "weak": "Suggests scaling out search nodes or adding SQL indexes to handle the traversal load."
+              "strong": "Suggests implementing a debounce strategy on the client (e.g., waiting 100-200ms after a keystroke) and cancelling any pending in-flight requests if a new keystroke occurs.",
+              "adequate": "Recommends debouncing the client keystrokes, but doesn't mention cancelling in-flight requests.",
+              "weak": "Suggests auto-scaling the backend or adding more load balancers to absorb the traffic."
             },
-            "misconceptions": [
-              {
-                "id": "runtime-dfs",
-                "pattern": "Traversing the entire subtrie at query time and sorting results on the fly.",
-                "challenge": "If a prefix matches 500,000 terms, traversing every branch to rank top 5 terms will consume excessive CPU. How can we avoid traversing downstream nodes?"
-              }
-            ],
             "probes": [
-              "What is the memory trade-off when storing top-k lists at every prefix node?",
-              "How does precomputing top-k impact index build time and updates?"
+              "What happens if the user types quickly and a previous request takes longer to resolve than a newer one?"
             ],
             "hints": [
-              "Notice how short prefixes like 'a' sit near the root of the tree.",
-              "If the top 5 suggestions rarely change for a prefix, do we need to calculate them on every user keystroke?"
+              "Look at the timing of the requests. If a user types 'c', 'a', 't' in 50 milliseconds, do we really need to send all three partial prefixes to the backend?",
+              "How can we slightly delay the network call on the mobile device until we are confident the user has paused typing?"
             ],
-            "referenceFix": "Store precomputed top-K (e.g., top 10) high-weight suggestion IDs directly on each Trie node during batch index building. On query execution, lookup traverses only the prefix characters and immediately returns the stored list in O(L) time.",
-            "required": true
+            "referenceFix": "Add a 150ms debounce function on the client search input and cancel previous in-flight HTTP requests using AbortController.",
+            "misconceptions": [
+              {
+                "id": "client.throttle",
+                "pattern": "Throttle the user so they can only type one character per second.",
+                "challenge": "That would severely degrade the user experience. How can we delay the network request without stopping the user from typing?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -141,136 +293,208 @@
       "source": "generated"
     },
     {
-      "id": "autocomplete/realtime-trends-stream-desync",
-      "title": "Real-time Trends Index Buffer Exhaustion",
+      "id": "autocomplete/trie-traversal-spike",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Trie Traversal Latency on Short Prefixes",
       "minutes": 3,
-      "parentAgendaItemId": "deep.trends",
+      "parentAgendaItemId": "deep.trie",
       "scenario": {
-        "symptoms": "Breaking news search queries are missing from autocomplete suggestions. Stream processing metrics show rising consumer lag and backpressure.",
-        "interviewerSetup": "During a breaking news event, user search volume for new keywords surged. The static Trie index only updates daily, and the real-time stream processing pipeline feeding top trend overrides is dropping updates under memory pressure."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-client",
-            "type": "systemNode",
-            "position": {
-              "x": 50,
-              "y": 150
-            },
-            "data": {
-              "kind": "client",
-              "label": "User Client"
-            }
-          },
-          {
-            "id": "node-gateway",
-            "type": "systemNode",
-            "position": {
-              "x": 230,
-              "y": 150
-            },
-            "data": {
-              "kind": "api-gateway",
-              "label": "API Gateway"
-            }
-          },
-          {
-            "id": "node-search-svc",
-            "type": "systemNode",
-            "position": {
-              "x": 440,
-              "y": 150
-            },
-            "data": {
-              "kind": "search-service",
-              "label": "Autocomplete Service"
-            }
-          },
-          {
-            "id": "node-static-index",
-            "type": "systemNode",
-            "position": {
-              "x": 650,
-              "y": 70
-            },
-            "data": {
-              "kind": "search-index",
-              "label": "Static Trie Index"
-            }
-          },
-          {
-            "id": "node-flink",
-            "type": "systemNode",
-            "position": {
-              "x": 440,
-              "y": 290
-            },
-            "data": {
-              "kind": "t-flink",
-              "label": "Stream Processor"
-            }
-          },
-          {
-            "id": "node-trends-cache",
-            "type": "systemNode",
-            "position": {
-              "x": 650,
-              "y": 230
-            },
-            "data": {
-              "kind": "t-redis",
-              "label": "Real-time Trends Cache"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "edge-1",
-            "source": "node-client",
-            "target": "node-gateway",
-            "label": "Prefix Query"
-          },
-          {
-            "id": "edge-2",
-            "source": "node-gateway",
-            "target": "node-search-svc",
-            "label": "Route Request"
-          },
-          {
-            "id": "edge-3",
-            "source": "node-search-svc",
-            "target": "node-static-index",
-            "label": "Read Static Top-K"
-          },
-          {
-            "id": "edge-4",
-            "source": "node-search-svc",
-            "target": "node-trends-cache",
-            "label": "Read Trend Overrides"
-          },
-          {
-            "id": "edge-5",
-            "source": "node-flink",
-            "target": "node-trends-cache",
-            "label": "Write Sliding Windows"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "p99 latency spikes to 800ms for single-letter queries ('a', 's'). Trie shards hit 100% CPU, while memory usage remains completely stable.",
+        "interviewerSetup": "The search service is dynamically traversing the entire Trie subtree for short prefixes to find all leaf words, score them, and sort the top 10. This is O(N) where N is millions of nodes."
       },
       "incident": {
         "nodeIds": [
-          "node-flink",
-          "node-trends-cache"
+          "n-api",
+          "n-trie"
         ],
         "edgeIds": [
-          "edge-5"
+          "e-4"
         ],
-        "headline": "Real-time stream processor buffer overload failing to push breaking search trends to the query merge layer."
+        "headline": "High CPU and slow reads on short prefixes due to deep tree traversal."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Optimize the Trie data structure for O(1) read latency regardless of prefix length.",
+            "opener": "Our p99 latency is spiking over 800ms when users type short, common prefixes like 'a' or 's'. The Trie shards are hitting 100% CPU. What broke, and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that traversing the subtree to rank all matches is highly CPU-intensive. Suggests precomputing the top 10 suggestions during the batch build phase and storing them directly at each Trie node for O(1) reads.",
+              "adequate": "Mentions caching single-character prefixes in a separate Redis or CDN layer, but misses the fundamental optimization of the Trie structure itself.",
+              "weak": "Suggests adding more CPU to the shards or requiring users to type at least 3 characters before searching."
+            },
+            "probes": [
+              "What trade-off are we making when we store top suggestions on every single intermediate node?"
+            ],
+            "hints": [
+              "When a user types 'a', the system currently traverses every word starting with 'a', scores them, and sorts them. That's millions of computations.",
+              "Since the batch index is built offline overnight, what data could we store directly on the node for 'a' so we don't have to search its children at runtime?"
+            ],
+            "referenceFix": "Precompute the top-K suggestions during the Spark batch build and attach them to every intermediate Trie node, enabling O(1) lookups at the cost of a larger memory footprint.",
+            "misconceptions": [
+              {
+                "id": "trie.limit_depth",
+                "pattern": "Limit the Trie depth or restrict searches to exact matches.",
+                "challenge": "Autocomplete needs to return suggestions for short prefixes. If we don't traverse, how do we know the most popular words?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "autocomplete/trends-stream-backpressure",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Breaking News Trends Dropped",
+      "minutes": 3,
+      "parentAgendaItemId": "deep.trends",
+      "scenario": {
+        "symptoms": "Trending terms for a major live sports event aren't appearing in autocomplete. Flink consumer lag is climbing rapidly, and Redis write latency has spiked to 200ms.",
+        "interviewerSetup": "Every search log event triggers a discrete update to the Redis sorted set (e.g., ZINCRBY). The sheer volume of events for a single viral query overwhelms Redis writes and backs up the Flink stream."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-flink",
+          "n-cache"
+        ],
+        "edgeIds": [
+          "e-8"
+        ],
+        "headline": "Real-time stream processor dropping updates due to cache write saturation."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 2,
+            "required": true,
+            "goal": "Prevent write amplification to the trends cache during high-velocity events.",
+            "opener": "During a live sports event, the trending terms aren't updating. The Flink stream processor is showing severe consumer lag, and we're seeing timeout exceptions when writing to the Trends Redis cache. What is bottlenecking the stream, and how can we fix it?",
+            "evidence": {
+              "strong": "Identifies that writing every single log event to Redis individually causes massive write amplification. Proposes using time-based windowing (e.g., 5-second tumbling windows) in Flink to aggregate query counts in memory before emitting a single batch update to Redis.",
+              "adequate": "Suggests batching writes to Redis or scaling up Redis shards, but misses the stream windowing aggregation pattern in Flink.",
+              "weak": "Suggests bypassing Kafka or scaling Flink horizontally without changing the write pattern to Redis."
+            },
+            "probes": [
+              "How does windowing affect the freshness of our trending suggestions?"
+            ],
+            "hints": [
+              "If a million users search for 'election' in one minute, Flink is currently trying to send a million individual ZINCRBY commands to Redis.",
+              "How can Flink group these identical events over a short time period and send just one update with the total count?"
+            ],
+            "referenceFix": "Implement a 5-second tumbling window in Flink to aggregate term frequencies in memory, emitting only the summed updates to Redis to prevent write saturation.",
+            "misconceptions": [
+              {
+                "id": "flink.scale_redis",
+                "pattern": "Add more Redis shards so the cache can handle the higher write throughput.",
+                "challenge": "A viral term will still hash to a single Redis shard. How can we reduce the number of writes Flink makes for the same popular term?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "autocomplete/index-update-timeout",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Nightly Latency Spikes During Index Build",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.updates",
+      "scenario": {
+        "symptoms": "Every night at 02:00 UTC, when the Index Deployer updates the Trie Shards, the Autocomplete API reports a 30% error rate and elevated p99 latency for 5 minutes. CPU on the Trie nodes spikes temporarily.",
+        "interviewerSetup": "The deployer updates the live Trie nodes in-place using read-write locks. When a massive batch update arrives, write locks block all incoming read queries."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-updater",
+          "n-trie"
+        ],
+        "edgeIds": [
+          "e-12"
+        ],
+        "headline": "Live reads are blocked by in-place writes during massive batch updates."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 3,
+            "required": true,
+            "goal": "Deploy massive batch index updates to live search nodes with zero downtime.",
+            "opener": "Every night at 02:00 UTC, when the Index Deployer updates the Trie Shards, we see a 30% error rate and massive read timeouts for a few minutes. Why is the update blocking reads, and how can we deploy the index seamlessly?",
+            "evidence": {
+              "strong": "Realizes that modifying a live Trie in-place requires write locks that block incoming reads. Proposes treating the index as immutable: loading the new index version into memory alongside the active one, performing an atomic pointer swap to route traffic, and then garbage-collecting the old index.",
+              "adequate": "Suggests a blue-green deployment at the load balancer level, taking individual nodes out of rotation to update them, which works but is heavier than an internal memory swap.",
+              "weak": "Suggests applying the updates slower, or doing it at an even quieter time."
+            },
+            "probes": [
+              "What happens to queries that are actively reading the old index at the exact moment the pointer is swapped?"
+            ],
+            "hints": [
+              "Modifying the active Trie tree requires taking locks that block the read path for millions of queries.",
+              "Memory is relatively cheap. Instead of modifying the active tree node by node, where else could we build the incoming data before making it live?"
+            ],
+            "referenceFix": "Treat the Trie as an immutable data structure. Load the new daily index into memory passively, execute an atomic pointer swap to make it active, and let the garbage collector clean up the old index.",
+            "misconceptions": [
+              {
+                "id": "update.write_lock",
+                "pattern": "Use granular row-level or node-level locks instead of a global lock.",
+                "challenge": "Granular locks still cause significant contention and slow down reads during a massive tree update. Can we avoid locking the active data entirely?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "autocomplete/viral-trend-hot-shard",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Redis Shard Failure on Viral Trend",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.hot_shard",
+      "scenario": {
+        "symptoms": "One specific Trends Redis shard crashes with an OOM and 100% CPU during a viral event. Upon restart, it immediately crashes again. All other shards sit comfortably at 15% utilization.",
+        "interviewerSetup": "Sharding the Trends Redis by trend key routes all traffic for a highly viral term to a single node. The raw read volume exceeds the physical limitations of that single node."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-api",
+          "n-cache"
+        ],
+        "edgeIds": [
+          "e-5"
+        ],
+        "headline": "A highly viral term creates a hot partition, bringing down a single Redis shard."
       },
       "miniPack": {
         "agenda": [
@@ -279,172 +503,34 @@
             "stage": "incident",
             "dimension": "architecture",
             "weight": 3,
-            "goal": "Architect a resilient real-time trend ingestion pipeline that decoupledly writes short-lived trend prefix scores into a distributed cache and merges them with static Trie results at query time.",
-            "opener": "Why are breaking news terms failing to reach users, and how should we structure the architecture to combine static historical data with real-time trend updates safely?",
+            "required": true,
+            "goal": "Mitigate massive traffic spikes to a single partition without breaking the caching routing logic.",
+            "opener": "During a massive live event, one specific node in our Trends Redis cache hit 100% CPU and crashed with an OOM. The API service is now timing out when fetching trending suggestions. What caused this single node to fail, and how do we fix it?",
             "evidence": {
-              "strong": "Designs a dual-path architecture where a stream processor computes top terms over rolling time windows, stores them in Redis/Memcached, and the query layer merges static Trie and real-time trend results with graceful fallback.",
-              "adequate": "Suggests writing real-time query counts into a fast Redis cache and falling back to static trie if cache reads time out.",
-              "weak": "Recommends triggering a full batch Trie index rebuild every time a term trends."
+              "strong": "Identifies the hot partition problem caused by deterministic key sharding. Resolves it by introducing a short-lived local cache (L1 cache) directly on the Autocomplete API nodes for the top trending queries to absorb the read spike, and discusses the trade-off of slightly stale trend data.",
+              "adequate": "Suggests adding read replicas for the Trends Redis cluster, which helps mitigate the load but reacts slower to sudden bursts than a local API memory cache.",
+              "weak": "Suggests re-sharding by a random hash instead of the trend key, or just vertically scaling the crashed Redis node."
             },
-            "misconceptions": [
-              {
-                "id": "frequent-rebuilds",
-                "pattern": "Rebuilding the primary static batch index every few minutes.",
-                "challenge": "Rebuilding a global Trie index takes substantial compute and minutes of pipeline time. How can we serve real-time trends instantly without full index rebuilds?"
-              }
-            ],
             "probes": [
-              "How do you merge and rank items coming from both the static batch Trie and the real-time trends cache?",
-              "What happens to response latency if the real-time cache becomes unavailable?"
+              "If you use a local cache on the API nodes, how do you prevent that cache from using up all the API node's memory over time?"
             ],
             "hints": [
-              "Consider splitting the problem into long-term popularity vs short-term velocity.",
-              "What if the query layer combines results from two sources: static batch Trie and dynamic Redis trend sets?"
+              "Because we shard by key, all millions of requests for 'celebrity_name' route to the exact same physical Redis machine. The machine's capacity is physically limited.",
+              "To survive millions of identical read requests without hitting the backend Redis shard at all, where is the absolute fastest place to cache the result?"
             ],
-            "referenceFix": "Use stream processing (e.g., Flink/Spark Streaming) with sliding time windows (e.g. 5-15 mins) to write high-velocity prefixes into a low-latency cache (Redis sorted sets). The search service queries both static Trie and dynamic trend cache concurrently, deduplicating and re-ranking the top results in under 5ms.",
-            "required": true
+            "referenceFix": "Implement a short-lived local in-memory cache (L1 cache like Guava/Caffeine) on the API service layer to absorb massive read spikes for highly viral prefixes before they reach the distributed cache.",
+            "misconceptions": [
+              {
+                "id": "shard.hash",
+                "pattern": "Shard the trend data by a hash of the query instead of the key to evenly distribute load.",
+                "challenge": "If we shard by random hash, we have to scatter-gather across all Redis nodes for every single read. How would that impact latency?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "generated"
-    },
-    {
-      "id": "autocomplete/in-place-index-swap-deadlock",
-      "title": "In-Place Trie Index Update Memory Deadlock",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.updates",
-      "scenario": {
-        "symptoms": "Every night at 02:00 UTC when the daily batch index deploys, search servers show 500 error spikes and read timeout rates jump to 35% for 3 minutes.",
-        "interviewerSetup": "Our daily pipeline publishes a new Trie index file to search instances. The search service updates its active in-memory Trie by writing directly into existing nodes using an internal read-write lock."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-lb",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "load-balancer",
-              "label": "Load Balancer"
-            }
-          },
-          {
-            "id": "node-search-svc",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "search-service",
-              "label": "Search Node"
-            }
-          },
-          {
-            "id": "node-trie-index",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "search-index",
-              "label": "Live In-Memory Trie"
-            }
-          },
-          {
-            "id": "node-storage",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 290
-            },
-            "data": {
-              "kind": "block-storage",
-              "label": "New Index Snapshot"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "edge-1",
-            "source": "node-lb",
-            "target": "node-search-svc",
-            "label": "Read Queries"
-          },
-          {
-            "id": "edge-2",
-            "source": "node-search-svc",
-            "target": "node-trie-index",
-            "label": "RWLock Acquire"
-          },
-          {
-            "id": "edge-3",
-            "source": "node-storage",
-            "target": "node-search-svc",
-            "label": "Load New Index snapshot"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-search-svc",
-          "node-trie-index"
-        ],
-        "edgeIds": [
-          "edge-2"
-        ],
-        "headline": "Exclusive write lock during in-place Trie mutations blocking concurrent high-throughput read requests."
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 2,
-            "goal": "Implement zero-downtime index reloading using double buffering with atomic pointer swaps or blue-green node reloads.",
-            "opener": "Why is modifying the live Trie in place causing request timeouts, and how can we swap to the new index without locking read queries?",
-            "evidence": {
-              "strong": "Proposes loading the new index snapshot into a secondary in-memory data structure in the background and performing an atomic pointer swap (or blue-green server deployment), avoiding write locks entirely.",
-              "adequate": "Proposes building a shadow Trie in memory on the node and swapping the reference when ready.",
-              "weak": "Recommends stopping incoming traffic or taking nodes offline sequentially without addressing memory overhead or reload mechanics."
-            },
-            "misconceptions": [
-              {
-                "id": "in-place-update",
-                "pattern": "Modifying the live data structure directly using fine-grained locking.",
-                "challenge": "Even with fine-grained locking, thousands of queries per second encounter lock contention during massive batch updates. How can reads remain 100% lock-free?"
-              }
-            ],
-            "probes": [
-              "What is the memory overhead of maintaining two index copies concurrently during an atomic swap?",
-              "How would you implement this at the cluster level using blue-green deployment of search instances?"
-            ],
-            "hints": [
-              "Think about immutable data structures and pointers.",
-              "If the old Trie is read-only, reading requires no locks. How can we introduce the new Trie without altering the old one in-place?"
-            ],
-            "referenceFix": "Treat the Trie index as immutable. When a new index version arrives, build or load it into memory side-by-side as a passive index pointer. Once fully loaded, perform an atomic pointer swap to direct all incoming traffic to the new index instantly, then garbage collect the old index.",
-            "required": true
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",

@@ -1,103 +1,440 @@
 {
+  "schemaVersion": 2,
   "promptId": "experimentation-analytics",
   "packVersion": "pack-2c8aa7a1",
   "inputsFingerprint": "cce53ec73778c1366f0619f9bc1d64a57ee51b50251c04e5c7b471a7394da646",
+  "design": {
+    "summary": "This analytics pipeline ingests assignment and telemetry events from clients through a gateway into a data lake. A daily orchestrated batch process loads raw events into a data warehouse, joins exposures with metric definitions from a catalog, and exports per-variant statistics to a results database for the scorecard dashboard. Guardrails run alongside the pipeline to monitor experiment health.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "n-client",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "client",
+            "label": "Client App"
+          }
+        },
+        {
+          "id": "n-gateway",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "n-collector",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "ingestion",
+            "label": "Event Collector"
+          }
+        },
+        {
+          "id": "n-raw-events",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "data-lake",
+            "label": "Data Lake"
+          }
+        },
+        {
+          "id": "n-orchestrator",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-airflow",
+            "label": "Orchestrator"
+          }
+        },
+        {
+          "id": "n-warehouse",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "warehouse",
+            "label": "Data Warehouse"
+          }
+        },
+        {
+          "id": "n-catalog",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "data-catalog",
+            "label": "Metric Catalog"
+          }
+        },
+        {
+          "id": "n-srm",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 40
+          },
+          "data": {
+            "kind": "guardrails",
+            "label": "SRM Checker"
+          }
+        },
+        {
+          "id": "n-stats",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "service",
+            "label": "Stats Engine"
+          }
+        },
+        {
+          "id": "n-results-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 300
+          },
+          "data": {
+            "kind": "database",
+            "label": "Results DB"
+          }
+        },
+        {
+          "id": "n-dashboard",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 170
+          },
+          "data": {
+            "kind": "dashboard",
+            "label": "Scorecard UI"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e-client-gateway",
+          "source": "n-client",
+          "target": "n-gateway",
+          "label": "telemetry"
+        },
+        {
+          "id": "e-gateway-collector",
+          "source": "n-gateway",
+          "target": "n-collector",
+          "label": "validate"
+        },
+        {
+          "id": "e-collector-lake",
+          "source": "n-collector",
+          "target": "n-raw-events",
+          "label": "batch write",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-lake-warehouse",
+          "source": "n-raw-events",
+          "target": "n-warehouse",
+          "label": "load events",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-orchestrator-warehouse",
+          "source": "n-orchestrator",
+          "target": "n-warehouse",
+          "label": "trigger sql",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-catalog-warehouse",
+          "source": "n-catalog",
+          "target": "n-warehouse",
+          "label": "definitions"
+        },
+        {
+          "id": "e-warehouse-srm",
+          "source": "n-warehouse",
+          "target": "n-srm",
+          "label": "exposure counts",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-srm-results",
+          "source": "n-srm",
+          "target": "n-results-db",
+          "label": "health status"
+        },
+        {
+          "id": "e-warehouse-results",
+          "source": "n-warehouse",
+          "target": "n-results-db",
+          "label": "export stats",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-dashboard-stats",
+          "source": "n-dashboard",
+          "target": "n-stats",
+          "label": "query results"
+        },
+        {
+          "id": "e-stats-results",
+          "source": "n-stats",
+          "target": "n-results-db",
+          "label": "fetch stats"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "experimentation-analytics/exposure-logging-gap",
-      "title": "Experiment exposure undercounted breaking analysis",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.exposure",
+      "id": "experimentation-analytics/dashboard-timeout-index",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Dashboard timeouts on large experiments",
+      "minutes": 2,
+      "parentAgendaItemId": "hl.flow",
       "scenario": {
-        "symptoms": "Launch review showed neutral results but product saw lift. Exposure logs dropped 35% of mobile sessions after SDK upgrade missed assignment callback.",
-        "interviewerSetup": "Analysis joins outcomes to exposure table with inner join; missing exposure rows treated as never exposed."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-app",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "mobile",
-              "label": "Mobile app"
-            }
-          },
-          {
-            "id": "n-assign",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Assignment svc"
-            }
-          },
-          {
-            "id": "n-exp",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 280
-            },
-            "data": {
-              "kind": "stream",
-              "label": "Exposure log"
-            }
-          },
-          {
-            "id": "n-an",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Experiment analysis"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-app",
-            "target": "n-assign",
-            "label": "Bucket"
-          },
-          {
-            "id": "e2",
-            "source": "n-assign",
-            "target": "n-exp",
-            "label": "Missing callback"
-          },
-          {
-            "id": "e3",
-            "source": "n-exp",
-            "target": "n-an",
-            "label": "Inner join bias"
-          }
-        ]
+        "symptoms": "The scorecard dashboard takes 30+ seconds to load and frequently times out for experiments tracking more than 15 metrics. The results database CPU spikes to 95% during these queries.",
+        "interviewerSetup": "The results database lacks a composite index on experiment_id and metric_id, forcing full table scans when the stats engine fetches results."
       },
       "incident": {
         "nodeIds": [
-          "n-exp"
+          "n-dashboard",
+          "n-results-db"
         ],
         "edgeIds": [
-          "e2",
-          "e3"
+          "e-stats-results"
         ],
-        "headline": "Under-logged exposure biased experiment analysis"
+        "headline": "Scorecard queries time out due to high database load"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 1,
+            "required": true,
+            "goal": "Identify the missing database index and add it to optimize read queries.",
+            "opener": "The scorecard dashboard is timing out for large experiments, and the results database CPU is pinned. Looking at the database and the dashboard, what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Diagnoses a full table scan caused by missing indexes. Recommends adding a composite index on `(experiment_id, metric_id)` in the results database to support fast lookups by the stats engine.",
+              "adequate": "Suggests adding an index or caching the results in a Redis layer to reduce database load.",
+              "weak": "Suggests scaling up the database instance without addressing the query inefficiency."
+            },
+            "probes": [
+              "What exact columns should the index cover based on the stats engine's queries?"
+            ],
+            "hints": [
+              "If a specific query is causing CPU spikes and slow loads, what database structure is usually missing?",
+              "The stats engine queries by experiment and metric. How do we prevent full table scans for these filters?"
+            ],
+            "referenceFix": "Add a composite index on `(experiment_id, metric_id)` to the results database, allowing the stats engine to retrieve variant statistics in milliseconds.",
+            "misconceptions": [
+              {
+                "id": "cache.everything",
+                "pattern": "Add a cache in front of the database.",
+                "challenge": "Caching hides the underlying problem. If the cache misses, the query still takes 30 seconds. How can we make the database query itself faster?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "experimentation-analytics/srm-skewed-split",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Massive lift with skewed traffic split",
+      "minutes": 3,
+      "parentAgendaItemId": "deep.srm",
+      "scenario": {
+        "symptoms": "A new checkout experiment shows a 30% lift in conversions. However, the user split in the warehouse shows 54% treatment and 46% control, despite being configured for a 50/50 split.",
+        "interviewerSetup": "A Sample Ratio Mismatch (SRM) occurred because a bug in the treatment variant prevented exposure logging for some users. The lift is invalid."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-srm",
+          "n-warehouse"
+        ],
+        "edgeIds": [
+          "e-warehouse-srm"
+        ],
+        "headline": "Traffic split deviates from configuration, invalidating results"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Identify SRM, halt or flag the experiment, and investigate logging or assignment bugs.",
+            "opener": "We're seeing a huge lift in a checkout experiment, but the split is 54/46 instead of 50/50. Looking at the warehouse and guardrails, what happened and how do we handle this?",
+            "evidence": {
+              "strong": "Recognizes a Sample Ratio Mismatch (SRM). Explains that a chi-square test in the SRM checker should automatically flag this. Refuses to trust the 30% lift, hiding the results, and points to a likely crash or redirect in the treatment variant dropping exposure logs.",
+              "adequate": "Notices the split is wrong and suggests there is a bug in the assignment logic. Recommends restarting the experiment.",
+              "weak": "Suggests adjusting the math to re-weight the 54/46 split to simulate a 50/50 split and keeping the 30% lift."
+            },
+            "probes": [
+              "What statistical test does the SRM checker use to determine if a 54/46 split is expected noise or a critical failure?",
+              "If assignment is purely 50/50, what client-side issues could cause missing treatment exposures?"
+            ],
+            "hints": [
+              "If treatment users experience a fatal crash before the exposure event fires, how would that affect the traffic counts?",
+              "Can we trust the conversion lift if the populations are no longer randomly distributed?"
+            ],
+            "referenceFix": "Implement a continuous chi-square test for Sample Ratio Mismatch (SRM). Automatically flag the experiment, hide the p-values to prevent shipping on invalid data, and debug the client-side logging discrepancy.",
+            "misconceptions": [
+              {
+                "id": "math.reweight",
+                "pattern": "Just normalize the conversion rates by the actual 54/46 visitor counts.",
+                "challenge": "If a bug prevented 8% of treatment users from logging exposures, are the remaining 54% a truly random, unbiased sample?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "experimentation-analytics/peeking-false-positives",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Significant results vanish after a week",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.peeking",
+      "scenario": {
+        "symptoms": "PMs are stopping experiments on day 3 because the dashboard shows a green 'statistically significant' badge. However, end-of-month metrics show no actual business impact from these shipped features.",
+        "interviewerSetup": "The stats engine calculates standard fixed-horizon p-values daily. Daily peeking inflates the false positive rate, leading teams to ship noise."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-stats",
+          "n-dashboard"
+        ],
+        "edgeIds": [
+          "e-dashboard-stats"
+        ],
+        "headline": "Early experiment stops lead to high false positive rate"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Identify the 'peeking' problem and apply sequential testing or hide p-values.",
+            "opener": "Teams are shipping winning experiments on day 3 based on dashboard badges, but we aren't seeing the expected long-term lift. What's failing in our stats engine, and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies the 'peeking' problem where repeated daily checks with fixed-horizon math inflate false positives. Proposes implementing sequential testing (e.g., mSPRT), always-valid confidence intervals, or enforcing a minimum runtime while hiding daily p-values.",
+              "adequate": "Identifies that running tests for only 3 days is too short and suggests enforcing a strict 2-week minimum duration in the dashboard UI.",
+              "weak": "Suggests the sample size on day 3 is just too small, so we should increase the traffic allocation to 100% faster."
+            },
+            "probes": [
+              "If we want to allow PMs to look at the dashboard every day safely, what changes to the stats engine's math are required?"
+            ],
+            "hints": [
+              "A standard t-test assumes you only look at the results exactly once at the end of the experiment. What happens if you run that test 14 days in a row?",
+              "How can we adjust the statistical thresholds or UI to account for multiple comparisons over time?"
+            ],
+            "referenceFix": "Implement sequential testing (like mSPRT) in the stats engine to provide always-valid confidence intervals, allowing PMs to safely monitor experiments daily without inflating the false positive rate.",
+            "misconceptions": [
+              {
+                "id": "traffic.increase",
+                "pattern": "Increase traffic allocation so we reach significance on day 1 instead.",
+                "challenge": "Even with 100% traffic, checking results every hour still invalidates the fixed-horizon p-value. How do we correct the math for continuous monitoring?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "experimentation-analytics/identity-cross-device-gap",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Exposure counts exceed unique accounts",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.identity",
+      "scenario": {
+        "symptoms": "Exposure counts for the homepage experiment exceed total unique purchasing accounts by 22%. The conversion rate in the warehouse is artificially deflated, and the lift looks negative despite financial metrics going up.",
+        "interviewerSetup": "Assignment happens on device_id (logged out), but conversion events use account_id (logged in). Without an identity bridge, the warehouse treats them as disjoint users."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-collector",
+          "n-warehouse"
+        ],
+        "edgeIds": [
+          "e-lake-warehouse"
+        ],
+        "headline": "Unlinked anonymous and logged-in identities inflate denominator"
       },
       "miniPack": {
         "agenda": [
@@ -107,133 +444,61 @@
             "dimension": "data",
             "weight": 3,
             "required": true,
-            "goal": "Count users from their first exposure and only if they were exposed.",
-            "opener": "Results look flat but product metrics moved—the exposure logging path is highlighted. What bias crept in?",
+            "goal": "Bridge anonymous and known identities in the warehouse to accurately track cross-device conversions.",
+            "opener": "Our homepage experiment has 22% more exposures than unique purchasing accounts, tanking the conversion rate. Looking at ingestion and the warehouse, what broke and how do we fix it?",
             "evidence": {
-              "strong": "Logs an exposure event where the variant is rendered, takes each user's first exposure per experiment, counts only events after that exposure, and explains dilution from counting assigned-but-unexposed users.",
-              "adequate": "Uses exposures but counts events from before exposure, or doesn't take the first one.",
-              "weak": "Counts every assigned user."
+              "strong": "Diagnoses the cross-device identity gap: exposure on `device_id` vs conversion on `account_id`. Recommends building an identity graph in the warehouse to link anonymous IDs to logged-in IDs upon authentication, and enforcing an intent-to-treat analysis strictly on the assignment unit.",
+              "adequate": "Notices that anonymous users are inflating the count. Suggests only running the experiment for users who are already logged in to ensure stable IDs.",
+              "weak": "Suggests joining on IP address or dropping users who don't have an account ID."
             },
-            "misconceptions": [
-              {
-                "id": "exp.assigned",
-                "pattern": "Thinks counting all assigned users is safer.",
-                "challenge": "If nine out of ten assigned users never see the change, what happens to the measured effect size and the power?"
-              }
-            ],
             "probes": [
-              "What if a user is exposed on several days?"
+              "When a user signs up on day 2 of the experiment, how exactly do we backdate their logged-in conversions to their anonymous exposure event?",
+              "Which ID should be the primary key for the experiment's statistical aggregation?"
             ],
             "hints": [
-              "The variant matters only once the user sees it.",
-              "Events before exposure can't be caused by the change."
+              "If a user visits the homepage anonymously, what ID is the exposure logged against? What ID is the checkout logged against?",
+              "How can the event collector or warehouse map that anonymous cookie to the final user account?"
             ],
-            "referenceFix": "Log exposure at assignment time with retry, monitor exposure/outcome ratio, use intent-to-treat analysis, and alert when exposure rate drops vs traffic."
+            "referenceFix": "Implement an identity resolution process in the warehouse. The collector emits a login event linking `device_id` to `account_id`. The warehouse uses this graph to join downstream conversion events back to the original assignment `device_id`.",
+            "misconceptions": [
+              {
+                "id": "require.login",
+                "pattern": "Only trigger the experiment after the user logs in.",
+                "challenge": "If this is a homepage redesign meant to increase sign-ups, how can we restrict it to already logged-in users?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "experimentation-analytics/wrong-ratio-metric",
-      "title": "Click-through computed with wrong denominator",
-      "minutes": 3,
+      "id": "experimentation-analytics/n-squared-pipeline-scaling",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Pipeline duration spikes to 14 hours",
+      "minutes": 5,
       "parentAgendaItemId": "deep.aggregates",
       "scenario": {
-        "symptoms": "Experiment declared winner on 20% CTR lift but metric divided clicks by sessions instead of impressions, overstating lift for heavy users.",
-        "interviewerSetup": "Aggregate job reused session-level rollup for an impression-based metric; analysts did not validate definition."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-events",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "stream",
-              "label": "Click events"
-            }
-          },
-          {
-            "id": "n-agg",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Aggregate job"
-            }
-          },
-          {
-            "id": "n-wh",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "warehouse",
-              "label": "Experiment mart"
-            }
-          },
-          {
-            "id": "n-dash",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 280
-            },
-            "data": {
-              "kind": "dashboard",
-              "label": "Results dashboard"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-events",
-            "target": "n-agg",
-            "label": "Rollup"
-          },
-          {
-            "id": "e2",
-            "source": "n-agg",
-            "target": "n-wh",
-            "label": "Wrong ratio"
-          },
-          {
-            "id": "e3",
-            "source": "n-wh",
-            "target": "n-dash",
-            "label": "False winner"
-          }
-        ]
+        "symptoms": "Warehouse compute costs spiked 400% this month, and the daily Airflow DAG now takes 14 hours instead of 3, delaying dashboard updates. This started when the team scaled from 20 to 100 concurrent experiments.",
+        "interviewerSetup": "The pipeline runs a distinct query for each experiment, scanning raw events repeatedly (O(Experiments * Events)), causing a massive compute fan-out."
       },
       "incident": {
         "nodeIds": [
-          "n-agg",
-          "n-wh"
+          "n-orchestrator",
+          "n-raw-events",
+          "n-warehouse"
         ],
         "edgeIds": [
-          "e2"
+          "e-orchestrator-warehouse",
+          "e-lake-warehouse"
         ],
-        "headline": "Incorrect denominator inflated treatment lift"
+        "headline": "Repeated raw event scans cause massive compute bottleneck"
       },
       "miniPack": {
         "agenda": [
@@ -243,447 +508,38 @@
             "dimension": "scalability",
             "weight": 3,
             "required": true,
-            "goal": "Compute results for hundreds of experiments without scanning raw events per experiment.",
-            "opener": "The winning variant looks too good—the aggregate definition is highlighted. Is CTR computed correctly?",
+            "goal": "Redesign the pipeline to compute per-user aggregates once and reuse them across all experiments.",
+            "opener": "Our daily pipeline duration jumped from 3 hours to 14 hours, and warehouse costs are skyrocketing as we scale to 100 concurrent experiments. What's the bottleneck, and how do we fix the pipeline design?",
             "evidence": {
-              "strong": "Builds daily per-user per-metric aggregates once from raw events (incremental, partitioned by date) and reuses them for all experiments; joins with exposures and reduces to per-variant sufficient statistics (count, sum, sum of squares) from which means and variances follow cheaply.",
-              "adequate": "Pre-aggregates per experiment, or per user but recomputes all history each day.",
-              "weak": "Runs a separate query over raw events for each experiment and metric."
+              "strong": "Identifies the O(E * N) bottleneck where raw events are scanned per experiment. Proposes building incremental daily per-user per-metric aggregates once for all traffic, then joining these pre-computed aggregates with the exposure table to produce per-variant sufficient statistics.",
+              "adequate": "Suggests partitioning the raw events table better or increasing the warehouse compute cluster size to parallelize the 100 experiment queries.",
+              "weak": "Suggests deleting old experiments or reducing the number of metrics tracked to save time."
             },
-            "misconceptions": [
-              {
-                "id": "agg.per_experiment",
-                "pattern": "Believes each experiment needs its own pass over raw events.",
-                "challenge": "A user is in twenty experiments. How many times does your design read their events each day?"
-              }
-            ],
             "probes": [
-              "What is the minimum you need to store per variant to compute a mean and a variance?",
-              "How do you update cumulative results daily without recomputing from the start?"
+              "How do we handle metric definitions that require 30-day lookback windows without scanning 30 days of raw events daily?",
+              "If two experiments track the exact same 'checkout_completed' metric, how does your redesign handle it?"
             ],
             "hints": [
-              "Many experiments share the same users and metrics.",
-              "Mean and variance only need a few running totals."
+              "If 100 experiments all measure 'daily clicks', does the pipeline need to read the raw clicks table 100 times?",
+              "How can we pre-aggregate the raw events before we even look at the experiment assignments?"
             ],
-            "referenceFix": "Document metric definitions, unit tests on sample data, separate impression and session grains, peer review before launch readout, and reconcile to source counts."
+            "referenceFix": "Refactor the Airflow DAG to first build incremental, per-user metric aggregates from raw events. Then, run a single join of these user aggregates against the experiment exposure table to calculate sufficient statistics for all experiments simultaneously.",
+            "misconceptions": [
+              {
+                "id": "scale.warehouse",
+                "pattern": "Just increase the size of the Snowflake/BigQuery warehouse cluster.",
+                "challenge": "Scaling compute fixes the duration but makes the 400% cost spike even worse. How can we reduce the total amount of data scanned?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "experimentation-analytics/sample-ratio-mismatch",
-      "title": "Sample ratio mismatch invalidated experiment",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.srm",
-      "scenario": {
-        "symptoms": "After launch, chi-square test shows 54/46 split instead of 50/50 with p-value 0.001. Browser bug sent more Chrome users to treatment.",
-        "interviewerSetup": "Assignment hash accidentally included user-agent in salt for one variant bucket; SRM check ran manually weekly not continuously."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-user",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "client",
-              "label": "Browsers"
-            }
-          },
-          {
-            "id": "n-assign",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Assignment"
-            }
-          },
-          {
-            "id": "n-log",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "stream",
-              "label": "Exposure log"
-            }
-          },
-          {
-            "id": "n-check",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 280
-            },
-            "data": {
-              "kind": "service",
-              "label": "SRM monitor"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-user",
-            "target": "n-assign",
-            "label": "Skewed hash"
-          },
-          {
-            "id": "e2",
-            "source": "n-assign",
-            "target": "n-log",
-            "label": "Imbalanced"
-          },
-          {
-            "id": "e3",
-            "source": "n-log",
-            "target": "n-check",
-            "label": "Late detect"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-assign"
-        ],
-        "edgeIds": [
-          "e1",
-          "e2"
-        ],
-        "headline": "Biased assignment hash caused sample ratio mismatch"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Detect broken experiments automatically.",
-            "opener": "Traffic split isn't 50/50—the assignment path is highlighted. How do you detect and handle SRM?",
-            "evidence": {
-              "strong": "Runs a sample ratio mismatch check (chi-square on exposure counts versus planned split) daily, flags and hides results for failing experiments, and lists causes: exposure logged differently per variant, bots, redirects or crashes in one variant, assignment bugs; also checks pre-period bias and data freshness.",
-              "adequate": "Notices imbalance but treats it as noise or only checks manually.",
-              "weak": "Has no health checks."
-            },
-            "misconceptions": [
-              {
-                "id": "srm.noise",
-                "pattern": "Thinks a small imbalance in a large experiment is just randomness.",
-                "challenge": "With millions of users, how likely is a two-point imbalance by chance alone?"
-              }
-            ],
-            "probes": [
-              "Should results still be shown for an experiment that fails the check?"
-            ],
-            "hints": [
-              "With large samples, small imbalances are rarely chance.",
-              "Compare observed counts with the planned split."
-            ],
-            "referenceFix": "Stable hash on user id only, automated continuous SRM tests, halt experiment on mismatch, and root-cause assignment bugs before trusting lifts."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "experimentation-analytics/peeking-stopped-early",
-      "title": "Peeking at results stopped experiment too early",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.peeking",
-      "scenario": {
-        "symptoms": "Team stopped experiment at 95% significance day three; effect disappeared by week two. No sequential testing correction applied.",
-        "interviewerSetup": "Dashboard refreshes p-values daily; PM instructed to ship on first significant day."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-dash",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "dashboard",
-              "label": "Live results"
-            }
-          },
-          {
-            "id": "n-stats",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Stats engine"
-            }
-          },
-          {
-            "id": "n-exp",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "experiment",
-              "label": "Experiment"
-            }
-          },
-          {
-            "id": "n-pm",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 280
-            },
-            "data": {
-              "kind": "user",
-              "label": "PM"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-exp",
-            "target": "n-stats",
-            "label": "Daily p-value"
-          },
-          {
-            "id": "e2",
-            "source": "n-stats",
-            "target": "n-dash",
-            "label": "Significant day 3"
-          },
-          {
-            "id": "e3",
-            "source": "n-dash",
-            "target": "n-pm",
-            "label": "Stop early"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-stats",
-          "n-dash"
-        ],
-        "edgeIds": [
-          "e2",
-          "e3"
-        ],
-        "headline": "Repeated peeking without correction inflated false positive rate"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "tradeoffs",
-            "weight": 3,
-            "required": true,
-            "goal": "Handle daily looks at results without inflating false positives.",
-            "opener": "You peeked daily and shipped early—the analysis policy path is highlighted. Why is that dangerous?",
-            "evidence": {
-              "strong": "Explains that repeated looks with fixed-horizon tests inflate false positives; uses sequential or always-valid confidence intervals, or shows results as provisional until the planned end, while guardrails use their own stopping rules.",
-              "adequate": "Knows peeking is risky but only adds a warning.",
-              "weak": "Doesn't see a problem with checking p-values daily."
-            },
-            "misconceptions": [
-              {
-                "id": "peek.fine",
-                "pattern": "Believes checking significance every day is harmless.",
-                "challenge": "If you check twenty times and stop the first time p is below the threshold, what's your real false positive rate?"
-              }
-            ],
-            "probes": [
-              "How do guardrails differ from primary metrics here?"
-            ],
-            "hints": [
-              "Each look is another chance for noise to look significant.",
-              "Some methods stay valid under continuous monitoring."
-            ],
-            "referenceFix": "Pre-register fixed horizon or sequential methods, hide daily p-values from decision makers, require minimum runtime, and use holdout validation after ship."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "experimentation-analytics/cross-device-double-count",
-      "title": "Same user counted twice across devices",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.identity",
-      "scenario": {
-        "symptoms": "Experiment exposure counts exceeded unique users by 22% because assignment used device id while outcomes joined on account id created after login.",
-        "interviewerSetup": "Anonymous browsing assigns bucket on device; conversion logged on account without stable identity bridge."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-dev",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 120
-            },
-            "data": {
-              "kind": "mobile",
-              "label": "Device id"
-            }
-          },
-          {
-            "id": "n-acct",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 240
-            },
-            "data": {
-              "kind": "user",
-              "label": "Account id"
-            }
-          },
-          {
-            "id": "n-id",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Identity graph"
-            }
-          },
-          {
-            "id": "n-an",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Analysis"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-dev",
-            "target": "n-an",
-            "label": "Exposure"
-          },
-          {
-            "id": "e2",
-            "source": "n-acct",
-            "target": "n-an",
-            "label": "Outcomes"
-          },
-          {
-            "id": "e3",
-            "source": "n-id",
-            "target": "n-an",
-            "label": "Not used"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-an"
-        ],
-        "edgeIds": [
-          "e1",
-          "e2"
-        ],
-        "headline": "Mismatched identity keys biased experiment joins"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "data",
-            "weight": 3,
-            "required": true,
-            "goal": "Keep assignment and analysis consistent when users move from logged out to logged in.",
-            "opener": "Exposure and outcomes don't line up on identity—the join path is highlighted. How do you unify users?",
-            "evidence": {
-              "strong": "Chooses the assignment unit per experiment (device for logged-out flows, account for logged-in ones), keeps assignment stable by hashing the chosen id, records the mapping at login, and analyses at the same unit as assignment.",
-              "adequate": "Reassigns at login or analyses at a different unit than assignment.",
-              "weak": "Doesn't consider identity changes."
-            },
-            "misconceptions": [
-              {
-                "id": "id.reassign",
-                "pattern": "Thinks switching the user to their account's variant at login is harmless.",
-                "challenge": "The user saw variant B for two days, then A. Which effect are you measuring?"
-              }
-            ],
-            "probes": [
-              "Which unit would you randomise on for a signup-page test?"
-            ],
-            "hints": [
-              "Analyse at the same unit you randomised on.",
-              "Login creates a link between two ids."
-            ],
-            "referenceFix": "Assign on stable user id with anonymous cookie bridge, identity graph linking device to account, intent-to-treat on assignment id, and monitor join rates."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

@@ -1,122 +1,259 @@
 {
+  "schemaVersion": 2,
   "promptId": "api-gateway",
   "packVersion": "pack-14e868af",
   "inputsFingerprint": "7d8160e338f935ef33cd2e8b58de89dd3d2fab3e670e73ff32db815798e629a0",
+  "design": {
+    "summary": "External API traffic enters through an Edge Load Balancer and hits a horizontally scaled API Gateway, which handles rate limiting, authentication, and routing to various backend services. Operators manage routing rules via an Admin API, which persists state in a database and asynchronously broadcasts configuration updates to the gateway nodes via a pub/sub Config Stream.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-clients",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "client",
+            "label": "API Clients"
+          }
+        },
+        {
+          "id": "n-lb",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "load-balancer",
+            "label": "Edge LB"
+          }
+        },
+        {
+          "id": "n-gateway",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "n-auth-idp",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "idp",
+            "label": "Auth IDP"
+          }
+        },
+        {
+          "id": "n-redis-rl",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-redis",
+            "label": "Redis Rate Limiter"
+          }
+        },
+        {
+          "id": "n-backend-a",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "service",
+            "label": "Service A"
+          }
+        },
+        {
+          "id": "n-backend-b",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "service",
+            "label": "Service B"
+          }
+        },
+        {
+          "id": "n-backend-c",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "service",
+            "label": "Service C"
+          }
+        },
+        {
+          "id": "c-operators",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 430
+          },
+          "data": {
+            "kind": "user",
+            "label": "Operators"
+          }
+        },
+        {
+          "id": "n-admin-api",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 430
+          },
+          "data": {
+            "kind": "admin",
+            "label": "Admin API"
+          }
+        },
+        {
+          "id": "n-config-stream",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "topic",
+            "label": "Config Stream"
+          }
+        },
+        {
+          "id": "n-config-db",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 430
+          },
+          "data": {
+            "kind": "database",
+            "label": "Config DB"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "c-clients",
+          "target": "n-lb",
+          "label": "API traffic"
+        },
+        {
+          "id": "e2",
+          "source": "n-lb",
+          "target": "n-gateway",
+          "label": "HTTP"
+        },
+        {
+          "id": "e3",
+          "source": "n-gateway",
+          "target": "n-auth-idp",
+          "label": "Validate JWKS"
+        },
+        {
+          "id": "e4",
+          "source": "n-gateway",
+          "target": "n-redis-rl",
+          "label": "Rate limit check"
+        },
+        {
+          "id": "e5",
+          "source": "n-gateway",
+          "target": "n-backend-a",
+          "label": "Route A"
+        },
+        {
+          "id": "e6",
+          "source": "n-gateway",
+          "target": "n-backend-b",
+          "label": "Route B"
+        },
+        {
+          "id": "e7",
+          "source": "n-gateway",
+          "target": "n-backend-c",
+          "label": "Route C"
+        },
+        {
+          "id": "e8",
+          "source": "c-operators",
+          "target": "n-admin-api",
+          "label": "Configure routes"
+        },
+        {
+          "id": "e9",
+          "source": "n-admin-api",
+          "target": "n-config-db",
+          "label": "Save state"
+        },
+        {
+          "id": "e10",
+          "source": "n-admin-api",
+          "target": "n-config-stream",
+          "label": "Publish update",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e11",
+          "source": "n-config-stream",
+          "target": "n-gateway",
+          "label": "Stream rules",
+          "data": {
+            "style": "async"
+          }
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "api-gateway/control-plane-outage-cascading-failure",
-      "title": "Control Plane Outage Cascading into Data Plane Latency",
+      "id": "api-gateway/token-validation-key-rotation",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Token Validation Failures After Key Rotation",
       "minutes": 3,
-      "parentAgendaItemId": "deep.data_plane_resilience",
+      "parentAgendaItemId": "deep.authentication",
       "scenario": {
-        "symptoms": "All customer API requests are failing with HTTP 504 Gateway Timeout or timing out after 10 seconds. The control plane DB went offline during routine maintenance 5 minutes ago.",
-        "interviewerSetup": "Our API Gateway nodes are making synchronous REST calls to the Control Plane Config Service on every incoming API request to fetch tenant routing rules. Now that the Control Plane DB is down, Gateway nodes spend 10 seconds waiting for config lookup timeouts, exhausting their connection pools and bringing down the entire data plane."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "client",
-            "type": "systemNode",
-            "position": {
-              "x": 50,
-              "y": 150
-            },
-            "data": {
-              "kind": "client",
-              "label": "API Clients"
-            }
-          },
-          {
-            "id": "gateway",
-            "type": "systemNode",
-            "position": {
-              "x": 250,
-              "y": 150
-            },
-            "data": {
-              "kind": "api-gateway",
-              "label": "API Gateway Nodes"
-            }
-          },
-          {
-            "id": "control_plane",
-            "type": "systemNode",
-            "position": {
-              "x": 250,
-              "y": 10
-            },
-            "data": {
-              "kind": "config",
-              "label": "Config Service"
-            }
-          },
-          {
-            "id": "db",
-            "type": "systemNode",
-            "position": {
-              "x": 450,
-              "y": 10
-            },
-            "data": {
-              "kind": "database",
-              "label": "Control Plane DB"
-            }
-          },
-          {
-            "id": "backend",
-            "type": "systemNode",
-            "position": {
-              "x": 450,
-              "y": 150
-            },
-            "data": {
-              "kind": "microservice",
-              "label": "Tenant Services"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "client",
-            "target": "gateway",
-            "label": "HTTP Requests"
-          },
-          {
-            "id": "e2",
-            "source": "gateway",
-            "target": "control_plane",
-            "label": "Sync Config Lookup"
-          },
-          {
-            "id": "e3",
-            "source": "control_plane",
-            "target": "db",
-            "label": "Fetch Tenant Rules"
-          },
-          {
-            "id": "e4",
-            "source": "gateway",
-            "target": "backend",
-            "label": "Proxy Traffic"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "At 2:00 AM, legitimate API requests started failing with HTTP 401 Unauthorized. The IDP team confirms they performed a routine public key rotation at 1:55 AM.",
+        "interviewerSetup": "The gateway caches the IDP's public keys (JWKS) to validate JWTs locally, but it lacks a TTL. When the keys rotated, the gateway kept using old keys and rejected new tokens."
       },
       "incident": {
         "nodeIds": [
-          "control_plane",
-          "db"
+          "n-gateway",
+          "n-auth-idp"
         ],
         "edgeIds": [
-          "e2",
           "e3"
         ],
-        "headline": "Synchronous Control Plane Lookup Halts Data Plane Traffic During Database Outage"
+        "headline": "Gateway rejecting valid tokens after IDP key rotation."
       },
       "miniPack": {
         "agenda": [
@@ -124,31 +261,31 @@
             "id": "incident.fix",
             "stage": "incident",
             "dimension": "reliability",
-            "weight": 3,
-            "goal": "Decouple data plane execution from control plane availability by serving cached configuration locally.",
-            "opener": "How can we re-architect the gateway nodes so that a complete failure of the config service or database does not impact live traffic?",
+            "weight": 1,
+            "required": true,
+            "goal": "Ensure the gateway cache reflects the latest IDP public keys safely and promptly.",
+            "opener": "Clients are seeing HTTP 401s right after the IDP rotated its keys. I've highlighted the Gateway and the IDP. What could be causing this, and how do we fix it?",
             "evidence": {
-              "strong": "Proposes storing routing rules in local node memory with background async updates (push/pull via watcher), serving last-known-good configuration if the control plane fails.",
-              "adequate": "Suggests putting Redis between the gateway and DB, which reduces DB load but leaves an external dependency for the data plane.",
-              "weak": "Suggests increasing HTTP request timeouts or adding retry loops to the control plane lookup."
+              "strong": "Identifies the missing cache expiry. Proposes adding a TTL to the JWKS cache, and ideally implementing a dynamic refetch when an unrecognized key ID (kid) is encountered in a token header.",
+              "adequate": "Proposes adding a short TTL to the JWKS cache to ensure it eventually fetches new keys.",
+              "weak": "Suggests disabling signature validation or making a synchronous call to the IDP on every single request."
             },
-            "misconceptions": [
-              {
-                "id": "synchronous_config_lookup",
-                "pattern": "Looking up routing rules in a database or external service for every incoming API request.",
-                "challenge": "Given our low latency budget and reliability goals, can we afford an external network call to the control plane on every request?"
-              }
-            ],
             "probes": [
-              "How will gateway nodes get config updates if they rely on local memory?",
-              "What happens if a brand new gateway instance starts up while the control plane is completely down?"
+              "If we just add a 1-hour TTL, what happens to users who log in immediately after a rotation?",
+              "How can we use the 'kid' (Key ID) header in the JWT to make our caching smarter?"
             ],
             "hints": [
-              "Consider what data the gateway nodes actually need to evaluate routes for an incoming HTTP header.",
-              "Can the gateway load config locally into memory during startup and update it asynchronously?"
+              "The gateway relies on locally cached keys. How does it know when those keys are no longer valid?",
+              "If the IDP rotated keys, the gateway's cached keys are stale. How can we configure the cache to update dynamically?"
             ],
-            "referenceFix": "Implement in-memory routing table caching inside each gateway node process. Config changes are pushed asynchronously (e.g. via gRPC stream or pub/sub) or polled periodically in the background. On control plane outage, the data plane continues routing using the last-known-good snapshot from memory or local disk backup.",
-            "required": true
+            "referenceFix": "Implement a dynamic cache update: when the gateway sees a JWT with an unrecognized 'kid', it synchronously fetches the new JWKS from the IDP. Combine this with a background refresh and a fallback TTL for safety.",
+            "misconceptions": [
+              {
+                "id": "cache.sync_call",
+                "pattern": "Suggests validating every token by calling the IDP synchronously on every request.",
+                "challenge": "Calling the IDP on every API request will add severe latency. How can we keep the validation local while still handling key rotation?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -160,134 +297,59 @@
       "source": "generated"
     },
     {
-      "id": "api-gateway/bad-config-global-outage",
-      "title": "Invalid Config Push Crashes All Gateway Instances",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.config_rollout",
+      "id": "api-gateway/gateway-initialization-hang",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "New Gateways Rejecting Traffic",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.data_plane_resilience",
       "scenario": {
-        "symptoms": "100% of global API traffic is dropping with HTTP 500 errors immediately after an operator saved a updated route pattern in the management portal.",
-        "interviewerSetup": "An administrator published a config update containing a malformed regex pattern for path matching. The deployer immediately broadcast this update via Pub/Sub to all gateway instances globally, causing their routing engines to panic simultaneously."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "deployer",
-            "type": "systemNode",
-            "position": {
-              "x": 50,
-              "y": 100
-            },
-            "data": {
-              "kind": "deployer",
-              "label": "Config Publisher"
-            }
-          },
-          {
-            "id": "pubsub",
-            "type": "systemNode",
-            "position": {
-              "x": 250,
-              "y": 100
-            },
-            "data": {
-              "kind": "event-bus",
-              "label": "Config Channel (Pub/Sub)"
-            }
-          },
-          {
-            "id": "gateway_a",
-            "type": "systemNode",
-            "position": {
-              "x": 450,
-              "y": 50
-            },
-            "data": {
-              "kind": "api-gateway",
-              "label": "Gateway Cluster A"
-            }
-          },
-          {
-            "id": "gateway_b",
-            "type": "systemNode",
-            "position": {
-              "x": 450,
-              "y": 150
-            },
-            "data": {
-              "kind": "api-gateway",
-              "label": "Gateway Cluster B"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "deployer",
-            "target": "pubsub",
-            "label": "Publish Rules"
-          },
-          {
-            "id": "e2",
-            "source": "pubsub",
-            "target": "gateway_a",
-            "label": "Instant Push"
-          },
-          {
-            "id": "e3",
-            "source": "pubsub",
-            "target": "gateway_b",
-            "label": "Instant Push"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "During a traffic spike, the auto-scaler added 5 new gateway instances. They booted up and received traffic from the LB, but immediately rejected all requests with HTTP 503. They stayed this way until an operator published a new rule 20 minutes later.",
+        "interviewerSetup": "New gateways subscribe to the config stream but wait for a new event to build their routing table. They have no mechanism to fetch the initial state, yet their readiness probe passes immediately."
       },
       "incident": {
         "nodeIds": [
-          "pubsub",
-          "gateway_a",
-          "gateway_b"
+          "n-gateway",
+          "n-config-stream",
+          "n-lb"
         ],
         "edgeIds": [
           "e2",
-          "e3"
+          "e11"
         ],
-        "headline": "Instant Global Config Fan-Out Distributes Malformed Configuration to All Gateways Simultaneously"
+        "headline": "Auto-scaled gateways failing requests until next config update."
       },
       "miniPack": {
         "agenda": [
           {
             "id": "incident.fix",
             "stage": "incident",
-            "dimension": "tradeoffs",
-            "weight": 3,
-            "goal": "Establish schema validation, versioning, canary rollouts, and instant automated rollback for gateway configuration updates.",
-            "opener": "How should configuration updates be validated and safely deployed across gateway nodes to prevent global outages from bad configs?",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Ensure new gateway nodes boot with a full configuration before accepting traffic.",
+            "opener": "Our new gateways scaled up but threw 503s until an operator happened to publish a config change. I've highlighted the Gateway, the Load Balancer, and the Config Stream. What went wrong here?",
             "evidence": {
-              "strong": "Recommends strict schema/validation before publishing, versioned configurations, progressive canary rollouts (e.g. 1 node -> 1 region -> global), and automatic fallback to previous valid version upon error detection.",
-              "adequate": "Proposes validating config syntax before saving in DB and rolling back manually if metrics drop.",
-              "weak": "Suggests restarting the gateway cluster nodes one by one after a failure occurs."
+              "strong": "Identifies that new gateways missed previous pub/sub messages and their readiness probes passed prematurely. Proposes fetching a full snapshot on boot from an object store or using a compacted topic, and blocking the health check until rules are loaded.",
+              "adequate": "Suggests having the gateway pull the initial config from the database on startup, and fixing the health check to wait for the rules.",
+              "weak": "Suggests operators should manually trigger a config push every time a gateway scales up."
             },
-            "misconceptions": [
-              {
-                "id": "instant_global_update",
-                "pattern": "Forcing all gateway nodes to immediately update their routing tables at the exact same time.",
-                "challenge": "If the new configuration contains a subtle parsing error or invalid rule, what happens to global traffic?"
-              }
-            ],
             "probes": [
-              "How does an individual gateway instance handle receiving a config update that it cannot parse?",
-              "What health checks or telemetry signals should trigger an automated rollback during a canary rollout?"
+              "Why did the Load Balancer send traffic to gateways that didn't have any routing rules?",
+              "If 100 gateways scale up at once, what happens if they all call the Admin API synchronously for a snapshot?"
             ],
             "hints": [
-              "Think about configuration changes as code deployments—what testing and staged rollout techniques apply?",
-              "If a node receives an invalid config, should it apply it or retain the existing active config?"
+              "The config stream is a pub/sub event bus. If a node joins late, what data does it miss?",
+              "How can the gateway get the *current* state of the world when it boots, instead of waiting for the next change?"
             ],
-            "referenceFix": "Implement strict JSON/YAML schema validation at the control plane ingest level. Require configurations to be versioned. Roll out config changes progressively using a canary strategy (e.g., canary cluster first, monitor HTTP 5xx error rate for 60 seconds, then roll out globally). If a gateway node fails validation on update, it retains the active version in memory and alerts.",
-            "required": true
+            "referenceFix": "Block the gateway's readiness probe on boot until it successfully downloads a full config snapshot from a scalable storage (like S3 or a compacted Kafka topic). Once loaded, it can apply stream updates and turn healthy.",
+            "misconceptions": [
+              {
+                "id": "init.wait_for_stream",
+                "pattern": "Suggests making the gateway wait for the next stream event before turning healthy.",
+                "challenge": "If config updates only happen once a week, the new instances would sit idle for days. How can they actively fetch what they need?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -299,117 +361,25 @@
       "source": "generated"
     },
     {
-      "id": "api-gateway/redis-rate-limiter-bottleneck",
-      "title": "Shared Redis Rate Limiter Saturated by Tenant Spike",
-      "minutes": 3,
+      "id": "api-gateway/synchronous-redis-saturation",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Noisy Neighbor Latency Spike",
+      "minutes": 4,
       "parentAgendaItemId": "deep.rate_limiting",
       "scenario": {
-        "symptoms": "Global gateway P99 request latency spiked from 4ms to 650ms. CPU utilization on the centralized Redis cluster reached 100%, causing request timeouts for all tenants.",
-        "interviewerSetup": "Our gateway nodes use a centralized Redis cluster to perform synchronous sliding-window rate limiting on every incoming request. Tenant X launched an unannounced load test generating 200,000 req/sec, saturating Redis CPU and degrading service for all other tenants."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "tenant_x",
-            "type": "systemNode",
-            "position": {
-              "x": 50,
-              "y": 50
-            },
-            "data": {
-              "kind": "client",
-              "label": "Tenant X (200k RPS)"
-            }
-          },
-          {
-            "id": "tenant_y",
-            "type": "systemNode",
-            "position": {
-              "x": 50,
-              "y": 180
-            },
-            "data": {
-              "kind": "client",
-              "label": "Tenant Y (1k RPS)"
-            }
-          },
-          {
-            "id": "gateway",
-            "type": "systemNode",
-            "position": {
-              "x": 250,
-              "y": 110
-            },
-            "data": {
-              "kind": "api-gateway",
-              "label": "API Gateway Cluster"
-            }
-          },
-          {
-            "id": "redis",
-            "type": "systemNode",
-            "position": {
-              "x": 450,
-              "y": 50
-            },
-            "data": {
-              "kind": "t-redis",
-              "label": "Centralized Redis Counter"
-            }
-          },
-          {
-            "id": "backend",
-            "type": "systemNode",
-            "position": {
-              "x": 450,
-              "y": 180
-            },
-            "data": {
-              "kind": "microservice",
-              "label": "Backend Services"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "tenant_x",
-            "target": "gateway",
-            "label": "High Traffic Burst"
-          },
-          {
-            "id": "e2",
-            "source": "tenant_y",
-            "target": "gateway",
-            "label": "Normal Traffic"
-          },
-          {
-            "id": "e3",
-            "source": "gateway",
-            "target": "redis",
-            "label": "Sync Rate Limit Check"
-          },
-          {
-            "id": "e4",
-            "source": "gateway",
-            "target": "backend",
-            "label": "Forward Requests"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "P99 latency across all tenants spiked from 5ms to 600ms. Redis CPU utilization hit 100%. One specific tenant was sending a massive 200,000 req/sec load test, degrading performance globally.",
+        "interviewerSetup": "The gateway makes a synchronous Redis call for every single request to increment counters. The single tenant's load saturated Redis, slowing down rate limiting checks for everyone."
       },
       "incident": {
         "nodeIds": [
-          "redis"
+          "n-gateway",
+          "n-redis-rl"
         ],
         "edgeIds": [
-          "e3"
+          "e4"
         ],
-        "headline": "Centralized Sync Redis Rate Limiter Saturated by High-Volume Tenant Traffic Spike"
+        "headline": "Global API latency spike due to rate limiter saturation."
       },
       "miniPack": {
         "agenda": [
@@ -418,35 +388,164 @@
             "stage": "incident",
             "dimension": "scalability",
             "weight": 2,
-            "goal": "Reduce remote rate-limiting latency and protect the central counter layer using local token batching or async sync.",
-            "opener": "How can we restructure the rate limiting architecture so a traffic spike from one tenant does not exhaust our central counter store and impact all traffic?",
+            "required": true,
+            "goal": "Decouple the critical path latency from the centralized rate limiter under high load.",
+            "opener": "One tenant's load test caused latency spikes for all other tenants, and Redis CPU is pegged at 100%. I've highlighted the Gateway and Redis. What's the bottleneck, and how do we protect the system?",
             "evidence": {
-              "strong": "Proposes local memory token bucket caching with async batch updates to central Redis, or tenant-partitioned Redis keys with local early-drop shedding for tenants far over their limit.",
-              "adequate": "Suggests scaling up the Redis cluster size or sharding keys across more Redis master nodes.",
-              "weak": "Suggests turning off rate limiting entirely during high load events."
+              "strong": "Identifies the synchronous Redis calls on the critical path as the bottleneck. Proposes a two-tier/local token bucket system where gateways reserve quotas in batches and rate limit locally, or implements aggressive local load shedding at the gateway edge for the abusive tenant.",
+              "adequate": "Suggests local caching of rate limits for short windows, or sharding the Redis cluster by tenant ID.",
+              "weak": "Suggests just scaling up Redis vertically to handle the load."
             },
-            "misconceptions": [
-              {
-                "id": "local_only_limits",
-                "pattern": "Keeping rate limit counters strictly local to each node without any syncing.",
-                "challenge": "If we have 50 gateway nodes and rely purely on local counters, how do we prevent a tenant from exceeding their global limit by 50x?"
-              }
-            ],
             "probes": [
-              "What trade-off between strict rate-limiting precision and request latency are you willing to accept?",
-              "If Redis becomes unresponsive or times out, should the gateway default to open (allow) or closed (reject)?"
+              "If we batch rate limit checks, what happens to the strictness of the limits?",
+              "How can we prevent one tenant from taking down the cluster without waiting for Redis to respond?"
             ],
             "hints": [
-              "Can gateway nodes reserve tokens in batches locally instead of making a Redis call per request?",
-              "What happens if a tenant is sending 100x their allowed quota? Can we reject them in local memory without hitting Redis?"
+              "The gateway is asking Redis for permission on every single request. Can we reduce those network hops?",
+              "What if the gateway fetched a 'budget' or 'quota' of tokens periodically, and did the counting in memory?"
             ],
-            "referenceFix": "Implement a two-tier rate limiting strategy: local node token buckets pre-allocate quota in batches from central Redis (e.g. reserving 100 tokens at a time). When a tenant's local rate greatly exceeds quota, the gateway drops requests locally in memory without querying Redis. Central Redis key sharding by tenant ID prevents noisy neighbor impact across tenants.",
-            "required": true
+            "referenceFix": "Implement a two-tier rate limiter. The gateway fetches batches of tokens from Redis (e.g., 100 at a time) and checks limits locally in memory. This drastically reduces Redis write load while trading off a small amount of limit accuracy.",
+            "misconceptions": [
+              {
+                "id": "limit.scale_redis",
+                "pattern": "Suggests adding more Redis replicas or scaling up the instance size.",
+                "challenge": "The tenant sent 200k req/sec, which likely maps to a single rate limit key (tenant ID). How does scaling replicas help with heavy writes to a single key?"
+              }
+            ]
           }
         ],
         "pacing": {
           "incident": 0.85,
           "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "api-gateway/poison-pill-config-broadcast",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Global Data Plane Crash",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.config_rollout",
+      "scenario": {
+        "symptoms": "100% of API traffic dropped globally with HTTP 500s. All gateway instances crash-looped simultaneously. This happened exactly 2 seconds after an operator saved a new regex routing rule in the admin portal.",
+        "interviewerSetup": "A malformed or catastrophic regex (ReDoS) was pushed. The Admin API didn't validate it and broadcast it via the stream. Gateways instantly applied it and crashed."
+      },
+      "incident": {
+        "nodeIds": [
+          "c-operators",
+          "n-admin-api",
+          "n-config-stream",
+          "n-gateway"
+        ],
+        "edgeIds": [
+          "e8",
+          "e10",
+          "e11"
+        ],
+        "headline": "Malformed routing rule crashes all gateways simultaneously."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 3,
+            "required": true,
+            "goal": "Prevent bad configuration from instantly destroying the entire data plane.",
+            "opener": "An operator updated one regex rule, and immediately every gateway node crashed globally. I've highlighted the path from the Operator to the Gateway. How did this take down everything, and how do we redesign the rollout?",
+            "evidence": {
+              "strong": "Identifies the lack of validation and the dangerous instantaneous global blast radius of config streams. Proposes strict schema/regex validation (dry runs) at the Admin API, and a canary rollout system: config updates are pushed to a small isolated pool of gateways first, monitored for 5xx errors, and automatically rolled back if unhealthy.",
+              "adequate": "Suggests validating the regex before saving it, and keeping the previous config version to manually roll back.",
+              "weak": "Suggests wrapping the regex engine in a try-catch block so it doesn't crash."
+            },
+            "probes": [
+              "How do we detect if a valid-looking regex actually causes a 100% CPU lockup when applied to traffic?",
+              "If the config stream publishes to everyone at once, how do we route a config update to just one canary gateway?"
+            ],
+            "hints": [
+              "If we push a change to 1000 gateways at the same time, any bug becomes a global outage. How do software deployments avoid this?",
+              "We need to test the new rule on live traffic safely. How can we route the config update to only a subset of gateways?"
+            ],
+            "referenceFix": "Implement progressive config rollouts. The Admin API tags updates for a 'canary' gateway pool first. If the canary fleet remains healthy and HTTP error rates don't spike after a bake period, the update is broadcast to the rest of the fleet.",
+            "misconceptions": [
+              {
+                "id": "config.try_catch",
+                "pattern": "Suggests catching the error in the gateway code to prevent the crash.",
+                "challenge": "A ReDoS (Regex Denial of Service) attack can peg the CPU at 100% without throwing a clean exception. How do we stop bad config from reaching the whole fleet in the first place?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "api-gateway/monolithic-config-gc-pauses",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Gateway Memory Exhaustion from Tenant Growth",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.dedicated_pools",
+      "scenario": {
+        "symptoms": "Since onboarding a massive enterprise tenant with 50,000 custom routing rules, all gateway nodes are experiencing severe 2-second GC pauses every minute. This is causing intermittent timeouts for all other tenants.",
+        "interviewerSetup": "Every gateway node loads the entire configuration for all tenants into its memory. The sheer size of the new tenant's config exceeds the memory profile of the shared gateway fleet."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-gateway",
+          "n-config-stream",
+          "n-backend-a"
+        ],
+        "edgeIds": [
+          "e11"
+        ],
+        "headline": "Enterprise tenant config size causes global GC pauses."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 3,
+            "required": true,
+            "goal": "Isolate massive tenants to protect the shared data plane from structural resource limits.",
+            "opener": "Adding one enterprise tenant's 50,000 rules is causing global GC pauses across all our gateways. I've highlighted the Gateway, Config Stream, and Backend. Why is this shared model breaking, and how can we scale it?",
+            "evidence": {
+              "strong": "Identifies that the monolithic, 'every gateway knows every rule' model doesn't scale infinitely. Proposes physically isolating large tenants into dedicated gateway pools, sharding the config stream, and routing traffic at the Edge LB to the correct shard based on hostname or tenant ID.",
+              "adequate": "Suggests increasing the memory/heap size of the gateway nodes to handle the larger config.",
+              "weak": "Suggests reducing the number of rules the tenant is allowed to have."
+            },
+            "probes": [
+              "If we shard the gateways, how does the Load Balancer know which gateway pool to send a request to?",
+              "How do we shard the config stream so gateways only download the rules they need?"
+            ],
+            "hints": [
+              "Right now, every gateway holds the rules for every single tenant. Do they need to?",
+              "If we have a 'noisy neighbor' that is just too big, how can we physically separate them from the smaller tenants?"
+            ],
+            "referenceFix": "Introduce dedicated gateway pools for enterprise tenants. The Edge LB inspects the request (e.g., SNI or Host header) and routes it to the correct pool. Gateways only subscribe to config stream topics for their assigned tenants, eliminating memory bloat.",
+            "misconceptions": [
+              {
+                "id": "scale.vertical_only",
+                "pattern": "Suggests just upgrading the gateway nodes to instances with more RAM.",
+                "challenge": "We can double the RAM today, but what happens when we onboard 10 more enterprise tenants next quarter?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",

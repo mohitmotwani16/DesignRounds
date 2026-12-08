@@ -1,137 +1,670 @@
 {
+  "schemaVersion": 2,
   "promptId": "payment-platform",
+  "packVersion": "pack-4cda0361",
+  "inputsFingerprint": "fa324827e5d74bf03881199dcd61e5b28eb3c41e0c5e63b73b25f4e37b8c76a9",
+  "design": {
+    "summary": "This architecture accepts payment requests from merchants, validates them, and routes them to an external payment processor (Stripe). Processed payments are recorded in a core database and broadcasted to an event bus, where a downstream Ledger service consumes them to maintain authoritative merchant balances. A daily batch job downloads settlement files from the processor to reconcile them against the internal ledger.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-merchant",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "client",
+            "label": "Merchant POS"
+          }
+        },
+        {
+          "id": "gw-api",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "hook-stripe",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "webhook",
+            "label": "Stripe Webhooks"
+          }
+        },
+        {
+          "id": "svc-payment",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "payment-service",
+            "label": "Payment Core"
+          }
+        },
+        {
+          "id": "db-payment",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-postgres",
+            "label": "Payment DB"
+          }
+        },
+        {
+          "id": "svc-adapter",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "microservice",
+            "label": "Processor Adapter"
+          }
+        },
+        {
+          "id": "ext-stripe",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-stripe",
+            "label": "External Processor"
+          }
+        },
+        {
+          "id": "q-events",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-kafka",
+            "label": "Event Bus"
+          }
+        },
+        {
+          "id": "svc-ledger",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 40
+          },
+          "data": {
+            "kind": "ledger",
+            "label": "Ledger Service"
+          }
+        },
+        {
+          "id": "job-recon",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 300
+          },
+          "data": {
+            "kind": "batch-job",
+            "label": "Reconciliation Job"
+          }
+        },
+        {
+          "id": "db-ledger",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-postgres",
+            "label": "Ledger DB"
+          }
+        },
+        {
+          "id": "ext-s3",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "t-s3",
+            "label": "Settlement Files"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e-merchant-gw",
+          "source": "c-merchant",
+          "target": "gw-api",
+          "label": "POST /charge"
+        },
+        {
+          "id": "e-gw-payment",
+          "source": "gw-api",
+          "target": "svc-payment",
+          "label": "Forward req"
+        },
+        {
+          "id": "e-payment-db",
+          "source": "svc-payment",
+          "target": "db-payment",
+          "label": "Save intent"
+        },
+        {
+          "id": "e-payment-adapter",
+          "source": "svc-payment",
+          "target": "svc-adapter",
+          "label": "Format & auth"
+        },
+        {
+          "id": "e-adapter-stripe",
+          "source": "svc-adapter",
+          "target": "ext-stripe",
+          "label": "API Call"
+        },
+        {
+          "id": "e-stripe-hook",
+          "source": "ext-stripe",
+          "target": "hook-stripe",
+          "label": "Status updates",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-hook-payment",
+          "source": "hook-stripe",
+          "target": "svc-payment",
+          "label": "Process hook"
+        },
+        {
+          "id": "e-payment-q",
+          "source": "svc-payment",
+          "target": "q-events",
+          "label": "Publish event",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-q-ledger",
+          "source": "q-events",
+          "target": "svc-ledger",
+          "label": "Consume",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-ledger-db",
+          "source": "svc-ledger",
+          "target": "db-ledger",
+          "label": "Write entry"
+        },
+        {
+          "id": "e-stripe-s3",
+          "source": "ext-stripe",
+          "target": "ext-s3",
+          "label": "Daily export",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-recon-s3",
+          "source": "job-recon",
+          "target": "ext-s3",
+          "label": "Fetch CSV"
+        },
+        {
+          "id": "e-recon-db",
+          "source": "job-recon",
+          "target": "db-ledger",
+          "label": "Compare records"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "payment-platform/double-charge-retry",
+      "id": "payment-platform/client-retry-double-charge",
+      "level": 1,
+      "difficulty": "easy",
       "title": "Client retry double-charges customer",
-      "minutes": 4,
+      "minutes": 2,
       "parentAgendaItemId": "deep.idempotency",
       "scenario": {
-        "symptoms": "Merchants report duplicate charges when shoppers double-tap pay or when mobile clients retry timed-out requests. Two capture records share the same cart id but different processor transaction ids.",
-        "interviewerSetup": "The payments API generates a new internal id on every HTTP attempt and forwards both to the processor without idempotency keys."
+        "symptoms": "Merchants are complaining that shoppers are being charged twice. Support tickets show pairs of identical transactions occurring 3-5 seconds apart with the exact same cart ID but different Stripe transaction IDs.",
+        "interviewerSetup": "Mobile networks are flaky, so clients retry requests that time out. The Payment Core treats every incoming request as new, generating a fresh ID and passing it to the adapter. There is no deduplication mechanism."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-client", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "mobile", "label": "Checkout app" } },
-          { "id": "n-api", "type": "systemNode", "position": { "x": 260, "y": 120 }, "data": { "kind": "api-gateway", "label": "Payments API" } },
-          { "id": "n-proc", "type": "systemNode", "position": { "x": 480, "y": 120 }, "data": { "kind": "service", "label": "Processor adapter" } },
-          { "id": "n-db", "type": "systemNode", "position": { "x": 700, "y": 120 }, "data": { "kind": "database", "label": "Payments DB" } }
+      "incident": {
+        "nodeIds": [
+          "c-merchant",
+          "gw-api",
+          "svc-payment",
+          "db-payment"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-client", "target": "n-api", "label": "Retry same cart" },
-          { "id": "e2", "source": "n-api", "target": "n-proc", "label": "Two captures" },
-          { "id": "e3", "source": "n-api", "target": "n-db", "label": "No idempotency" }
-        ]
+        "edgeIds": [
+          "e-merchant-gw",
+          "e-gw-payment",
+          "e-payment-db"
+        ],
+        "headline": "Duplicate charges on retried client requests"
       },
-      "incident": { "nodeIds": ["n-api", "n-db"], "edgeIds": ["e2", "e3"], "headline": "Missing idempotency keys allow duplicate captures on client retries" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "reliability", "weight": 3, "required": true,
-          "goal": "Make payment initiation safe under retries and timeouts.",
-          "opener": "Customers were charged twice after a timeout retry—how do you make pay idempotent?",
-          "evidence": {
-            "strong": "Client-supplied idempotency key stored with unique constraint, same response replayed, processor idempotency token forwarded.",
-            "adequate": "Server generates key per session but not tied to client retry.",
-            "weak": "New payment id every HTTP attempt."
-          },
-          "misconceptions": [{ "id": "idempotent.processor_only", "pattern": "Relying on processor dedupe without local record.", "challenge": "If the first call succeeded but response timed out, what does the client retry?" }],
-          "probes": ["Where is the idempotency key stored and for how long?", "What HTTP status does a replay return?"],
-          "hints": ["Keys should be merchant+cart or client request id.", "Return original result on duplicate key."],
-          "referenceFix": "Require Idempotency-Key header, persist request hash with status/outcome for 24h, forward key to processor, and return cached response on duplicates."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Safely ignore duplicated requests caused by client retries without executing the external charge a second time.",
+            "opener": "Merchants report that customers are being charged twice when the app lags. Support shows pairs of identical transactions 3 seconds apart. Here's the highlighted flow. What broke and how do we fix it?",
+            "evidence": {
+              "strong": "Requires merchants to generate a unique `Idempotency-Key` UUID. The Payment Core stores this key in the database with a unique constraint. If a duplicate key is received, the system returns the cached outcome instead of calling Stripe.",
+              "adequate": "Adds an idempotency key passed from the client, checking the database before proceeding to the adapter.",
+              "weak": "Suggests checking the cart ID right before calling Stripe, which leaves a race condition open, or relies on client-side UI debouncing."
+            },
+            "probes": [
+              "How do you ensure two concurrent requests don't both bypass the idempotency check?",
+              "What happens if the first request fails due to a validation error, and then the client retries with the same idempotency key?"
+            ],
+            "hints": [
+              "How does the Payment Core know if an incoming POST is a brand-new charge or a retry of an earlier one?",
+              "Stripe and other APIs use a specific HTTP header to prevent double charges. How can we use that pattern with a database constraint?"
+            ],
+            "referenceFix": "Require clients to send an `Idempotency-Key` header. Payment Core inserts a record into Payment DB with a unique index on this key. On conflict, it returns the existing status, guaranteeing exact-once processing even under high concurrency.",
+            "misconceptions": [
+              {
+                "id": "ui.debounce",
+                "pattern": "Disable the 'Pay' button on the client after the first click.",
+                "challenge": "What happens if the client device drops its cellular connection immediately after sending the request and automatically retries at the network layer?"
+              },
+              {
+                "id": "read.before.write",
+                "pattern": "Query the database to see if the cart ID was already paid before calling Stripe.",
+                "challenge": "If two concurrent requests for the same cart arrive at the exact same millisecond, they both query the DB, see nothing, and proceed to charge. How do you prevent that race condition?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "payment-platform/ledger-outbox-gap",
-      "title": "Captured payment missing from ledger",
+      "id": "payment-platform/processor-latency-cascade",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Processor latency cascades to Gateway",
+      "minutes": 3,
+      "parentAgendaItemId": "deep.outage",
+      "scenario": {
+        "symptoms": "At 14:00, Stripe API latency spiked from 250ms to 12 seconds. By 14:01, our API Gateway started returning 503 Service Unavailable for all endpoints, including read-only requests and other payment methods.",
+        "interviewerSetup": "The Processor Adapter does not have strict HTTP timeouts. When Stripe slowed down, threads in Payment Core blocked waiting for responses. The worker thread pool exhausted rapidly, causing health checks to fail and the gateway to drop all traffic."
+      },
+      "incident": {
+        "nodeIds": [
+          "gw-api",
+          "svc-payment",
+          "svc-adapter",
+          "ext-stripe"
+        ],
+        "edgeIds": [
+          "e-gw-payment",
+          "e-payment-adapter",
+          "e-adapter-stripe"
+        ],
+        "headline": "API Gateway 503s caused by external latency spike"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Isolate slow external dependencies so they fail fast without taking down the entire core service.",
+            "opener": "Stripe's API got very slow, but instead of just slow payments, our entire API Gateway started dropping all traffic with 503s. Look at the core components. What happened and how do we stop the bleeding?",
+            "evidence": {
+              "strong": "Identifies thread exhaustion in the Payment Core. Recommends setting strict HTTP timeouts on the adapter, implementing a circuit breaker to fail fast when Stripe degrades, and ensuring bulkheads between different API endpoints.",
+              "adequate": "Adds timeouts to the adapter's HTTP client and suggests retrying less frequently.",
+              "weak": "Suggests auto-scaling the Payment Core to get more threads, or switching to an async request model without addressing the timeout."
+            },
+            "probes": [
+              "If we implement a circuit breaker, what HTTP status code should we return to the merchant when it's open?",
+              "How do we configure the circuit breaker to eventually recover once Stripe is healthy again?"
+            ],
+            "hints": [
+              "If a request takes 12 seconds instead of 250ms, what happens to the web server thread handling that request?",
+              "How can we detect that Stripe is unhealthy and stop sending traffic there immediately to protect our own servers?"
+            ],
+            "referenceFix": "Configure aggressive read and connect timeouts (e.g., 2s) on the Processor Adapter HTTP client. Wrap the calls in a circuit breaker pattern that trips after an error threshold, failing fast locally and allowing thread pools in Payment Core to clear.",
+            "misconceptions": [
+              {
+                "id": "scale.up",
+                "pattern": "Spin up more Payment Core instances to handle the backlog of pending requests.",
+                "challenge": "If Stripe is taking 12 seconds per request, how quickly will the new instances also run out of threads?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "payment-platform/timeout-unknown-state",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Timeout leaves payments in false-failure state",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.timeout",
+      "scenario": {
+        "symptoms": "Shoppers occasionally see a 'Payment Failed, Please Try Again' error, but later see the charge on their credit card. Our Payment DB shows the status as FAILED, but Stripe shows it as SUCCESS.",
+        "interviewerSetup": "The Processor Adapter times out at 3 seconds, so Payment Core catches the exception and updates the database to FAILED. However, Stripe actually finished processing the charge successfully at 4 seconds. The local state machine lied to the user."
+      },
+      "incident": {
+        "nodeIds": [
+          "svc-payment",
+          "db-payment",
+          "svc-adapter",
+          "ext-stripe"
+        ],
+        "edgeIds": [
+          "e-payment-db",
+          "e-adapter-stripe"
+        ],
+        "headline": "Database incorrectly marks timed-out payments as FAILED"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Correctly handle indeterminate states when the network drops, ensuring the local database reflects reality without misleading the user.",
+            "opener": "Shoppers are getting 'Payment Failed' errors, but their cards are actually being charged. Our DB says FAILED, Stripe says SUCCESS. What broke and how do we fix it?",
+            "evidence": {
+              "strong": "Recognizes that an HTTP timeout is an UNKNOWN state, not a failure. Leaves the DB status as PENDING, surfaces an indeterminate message to the user, and relies on Webhooks or an async worker to query Stripe and resolve the final state.",
+              "adequate": "Changes the timeout behavior to mark it as PENDING and uses the Stripe Webhook to update the status to SUCCESS when it arrives.",
+              "weak": "Suggests increasing the timeout to 30 seconds to make sure it finishes, or retrying the request blindly on a timeout."
+            },
+            "probes": [
+              "What status should the API return to the merchant if the adapter times out?",
+              "If we rely on webhooks to resolve PENDING states, what do we do if the webhook payload is lost in transit?"
+            ],
+            "hints": [
+              "Does a network timeout mean the external processor definitely failed to process the request?",
+              "If we don't know the true outcome immediately, how should we record this payment in our database?"
+            ],
+            "referenceFix": "Modify Payment Core to treat network timeouts as an UNKNOWN/PENDING state, not a failure. Return a 202 Accepted or Pending status to the client. Rely on Stripe Webhooks events to finalize the state to SUCCESS, and use a sweeper job to poll Stripe for any payments stuck in PENDING for over 5 minutes.",
+            "misconceptions": [
+              {
+                "id": "blind.retry",
+                "pattern": "Just catch the timeout exception and retry the charge API call.",
+                "challenge": "If the first request timed out but Stripe actually processed it, what happens when you retry?"
+              },
+              {
+                "id": "increase.timeout",
+                "pattern": "Increase the adapter timeout to 15 seconds so we never cut off Stripe.",
+                "challenge": "What happens to our own server's capacity and user experience if clients are forced to wait 15 seconds on a flaky connection?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "payment-platform/ledger-dual-write-drop",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Successful charges missing from event bus",
       "minutes": 4,
       "parentAgendaItemId": "deep.outbox",
       "scenario": {
-        "symptoms": "Finance reconciliation shows $240k in processor settlements without matching internal ledger entries. App servers updated payment status then crashed before publishing the ledger event.",
-        "interviewerSetup": "Dual write: SQL update and Kafka publish in the same request handler without transactional outbox."
+        "symptoms": "Finance reports that $45,000 in successful Stripe charges are completely missing from the Ledger DB. Logs show the Payment Core container restarted abruptly multiple times yesterday during a deployment.",
+        "interviewerSetup": "Payment Core sequentially commits the SUCCESS status to Payment DB and then publishes the event to Event Bus. A crash between these two non-atomic operations means the DB has the record but the event bus never gets it."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-api", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "service", "label": "Payment service" } },
-          { "id": "n-db", "type": "systemNode", "position": { "x": 280, "y": 120 }, "data": { "kind": "database", "label": "Payments DB" } },
-          { "id": "n-kafka", "type": "systemNode", "position": { "x": 480, "y": 120 }, "data": { "kind": "t-kafka", "label": "Ledger events" } },
-          { "id": "n-ledger", "type": "systemNode", "position": { "x": 700, "y": 120 }, "data": { "kind": "service", "label": "Ledger consumer" } }
+      "incident": {
+        "nodeIds": [
+          "svc-payment",
+          "db-payment",
+          "q-events"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-api", "target": "n-db", "label": "Commit status" },
-          { "id": "e2", "source": "n-api", "target": "n-kafka", "label": "Crash before send" },
-          { "id": "e3", "source": "n-kafka", "target": "n-ledger", "label": "Missing events" }
-        ]
+        "edgeIds": [
+          "e-payment-db",
+          "e-payment-q"
+        ],
+        "headline": "Payment core crashes silently drop ledger events"
       },
-      "incident": { "nodeIds": ["n-api", "n-kafka"], "edgeIds": ["e2"], "headline": "Non-transactional dual write drops ledger events after crash" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "data", "weight": 3, "required": true,
-          "goal": "Keep ledger entries consistent with payment state transitions.",
-          "opener": "Money captured in processor but not in ledger—what pattern prevents this gap?",
-          "evidence": {
-            "strong": "Transactional outbox table in same DB transaction, relay publishes to Kafka, idempotent ledger consumer.",
-            "adequate": "Retry Kafka publish in handler without outbox—still can lose on crash after commit.",
-            "weak": "Fire-and-forget event after DB update."
-          },
-          "misconceptions": [],
-          "probes": ["Which writes belong in one database transaction?", "How does the relay handle duplicate publishes?"],
-          "hints": ["Outbox pattern decouples commit from message bus.", "Consumers must be idempotent."],
-          "referenceFix": "Insert outbox row atomically with payment state change, background relay publishes to Kafka, ledger consumer dedupes by event id."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Guarantee exactly-once delivery of payment state changes to downstream systems even if the application crashes.",
+            "opener": "Finance found $45k in successful Stripe charges missing from the Ledger DB. The Payment Core restarted a lot yesterday. Look at how data moves from the Payment Core. What's failing and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies the dual-write bug. Implements the Transactional Outbox pattern: Payment Core writes the payment state AND an outbox event to Payment DB in a single ACID transaction. A separate relay process tails the outbox and publishes to Event Bus.",
+              "adequate": "Identifies that the Kafka publish failed after the DB commit. Suggests an outbox table or relying on Stripe Webhooks as the source of truth for the event bus.",
+              "weak": "Suggests wrapping the Kafka publish and DB commit in a try-catch block and retrying if the publish fails."
+            },
+            "probes": [
+              "How does your outbox relay handle a scenario where it publishes to Kafka but crashes before marking the outbox row as processed?",
+              "If the relay retries, Kafka might get duplicate messages. How should Ledger Service handle that?"
+            ],
+            "hints": [
+              "What happens if the network drops on `e-payment-q` exactly one millisecond after `e-payment-db` succeeds?",
+              "How can we use the ACID guarantees of Postgres to ensure the intent to publish is saved atomically with the payment record?"
+            ],
+            "referenceFix": "Eliminate the dual write. Payment Core saves the payment update and inserts an event record into an `outbox` table in a single Postgres transaction. A background worker (CDC or polling) reads the outbox table and publishes to Event Bus with at-least-once delivery. Ledger Service must be idempotent.",
+            "misconceptions": [
+              {
+                "id": "reverse.order",
+                "pattern": "Publish to Kafka first, and only commit to the DB if the publish succeeds.",
+                "challenge": "If you publish to Kafka first, and then the DB commit fails due to a unique constraint, downstream systems now have an event for a payment that doesn't exist locally."
+              },
+              {
+                "id": "two.phase.commit",
+                "pattern": "Use distributed transactions (2PC) between Postgres and Kafka.",
+                "challenge": "How does 2PC impact availability and latency on the critical payment path?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "payment-platform/processor-timeout-orphan",
-      "title": "Processor timeout leaves unknown payment state",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.timeout",
+      "id": "payment-platform/ledger-hot-partition",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Flash sale causes severe Ledger DB locking",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.ledger",
       "scenario": {
-        "symptoms": "Shoppers saw payment failures and placed second orders, but the processor actually captured both attempts. Internal status stayed PENDING after HTTP timeout to the adapter.",
-        "interviewerSetup": "Client timeout at 5s while processor may succeed at 8s. No reconciliation job queries processor for indeterminate ids."
+        "symptoms": "During a flash sale for a major merchant, Kafka consumer lag on Event Bus grew to 45 minutes. The Ledger DB CPU hit 100%, and `UPDATE` queries on merchant balances took 5+ seconds, causing lock timeouts.",
+        "interviewerSetup": "Ledger Service consumes events and performs an in-place `UPDATE balances SET amount = amount + X WHERE merchant_id = Y`. Under high concurrency for a single merchant, Postgres row locks force all updates to process sequentially, creating a massive bottleneck."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-api", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "service", "label": "Payments API" } },
-          { "id": "n-proc", "type": "systemNode", "position": { "x": 280, "y": 120 }, "data": { "kind": "service", "label": "Processor" } },
-          { "id": "n-db", "type": "systemNode", "position": { "x": 480, "y": 120 }, "data": { "kind": "database", "label": "Payments DB" } },
-          { "id": "n-recon", "type": "systemNode", "position": { "x": 700, "y": 120 }, "data": { "kind": "worker", "label": "Reconciliation (missing)" } }
+      "incident": {
+        "nodeIds": [
+          "q-events",
+          "svc-ledger",
+          "db-ledger"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-api", "target": "n-proc", "label": "Timeout at 5s" },
-          { "id": "e2", "source": "n-api", "target": "n-db", "label": "Stays PENDING" },
-          { "id": "e3", "source": "n-proc", "target": "n-api", "label": "Success at 8s (lost)" }
-        ]
+        "edgeIds": [
+          "e-q-ledger",
+          "e-ledger-db"
+        ],
+        "headline": "Ledger consumer lag spikes due to row lock contention"
       },
-      "incident": { "nodeIds": ["n-api", "n-db"], "edgeIds": ["e1", "e2"], "headline": "Ambiguous timeout handling leaves payments stuck and enables double spend" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "reliability", "weight": 3, "required": true,
-          "goal": "Resolve indeterminate processor outcomes safely after timeouts.",
-          "opener": "Client timed out but processor captured—how should the platform represent and fix ambiguous payments?",
-          "evidence": {
-            "strong": "Mark UNKNOWN, background status poll/webhook reconcile, idempotent client messaging, block duplicate capture until resolved.",
-            "adequate": "Manual ops ticket only.",
-            "weak": "Mark FAILED immediately on timeout."
-          },
-          "misconceptions": [{ "id": "timeout.fail", "pattern": "Treating HTTP timeout as definitive failure.", "challenge": "Processor may still succeed—what is merchant truth?" }],
-          "probes": ["How long do you poll processor state?", "What does the shopper UI show while UNKNOWN?"],
-          "hints": ["Async completion via webhooks helps.", "Never allow second capture while first is unknown."],
-          "referenceFix": "Use UNKNOWN state on timeout, reconcile via processor query/webhook workers, update ledger once final, and surface clear UX until resolution."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 3,
+            "required": true,
+            "goal": "Redesign the ledger data model to handle high-throughput concurrent transactions without row contention.",
+            "opener": "A flash sale backed up our event bus for 45 minutes. The Ledger DB CPU maxed out with queries waiting on locks. What is causing the bottleneck and how do we redesign the ledger to scale?",
+            "evidence": {
+              "strong": "Identifies row-level lock contention on the balance row. Migrates to an immutable, append-only double-entry ledger table. Inserts are strictly appended (no locks). Balances are computed asynchronously via rollups or materialized views.",
+              "adequate": "Identifies the lock contention. Suggests batching updates in memory in Ledger Service before writing to the DB, or switching to append-only inserts.",
+              "weak": "Suggests adding more partitions to Kafka or sharding the Postgres database by merchant ID."
+            },
+            "probes": [
+              "If the ledger is append-only, how do we efficiently query a merchant's current balance without summing millions of rows?",
+              "How do we prevent a merchant's balance from going below zero in an append-only model without introducing locks?"
+            ],
+            "hints": [
+              "What happens in Postgres when 50 concurrent transactions try to execute `UPDATE balances ... WHERE merchant_id = 1`?",
+              "If accountants don't use erasers when someone makes a transaction, why are we using `UPDATE`?"
+            ],
+            "referenceFix": "Change the Ledger DB schema to an immutable double-entry journal. Ledger Service only performs `INSERT` operations (one debit, one credit per event), eliminating row locks. Build asynchronous rollup workers or use materialized views to periodically snapshot balances for fast querying.",
+            "misconceptions": [
+              {
+                "id": "kafka.partitions",
+                "pattern": "Increase Kafka partitions and add more Ledger Service consumer instances to process the backlog faster.",
+                "challenge": "If you have 10 consumers trying to update the exact same merchant row concurrently, what happens inside Postgres?"
+              },
+              {
+                "id": "nosql",
+                "pattern": "Move the ledger to Redis or DynamoDB for faster atomic counter increments.",
+                "challenge": "How do you guarantee ACID compliance, audibility, and double-entry integrity (debits = credits) in a NoSQL counter?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
+    },
+    {
+      "id": "payment-platform/reconciliation-oom",
+      "level": 6,
+      "difficulty": "hard",
+      "title": "Reconciliation job crashes and locks DB",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.reconciliation",
+      "scenario": {
+        "symptoms": "The daily reconciliation job crashes with OOM (Out Of Memory) errors processing a 20GB Stripe CSV. When given 32GB of RAM, it ran for 4 hours, locking tables in the Ledger DB and blocking live transactions.",
+        "interviewerSetup": "The batch job reads the entire CSV into memory and performs an N+1 row-by-row comparison against Ledger DB within a long-running transaction. This exhausts application memory and holds database locks for hours."
+      },
+      "incident": {
+        "nodeIds": [
+          "job-recon",
+          "ext-s3",
+          "db-ledger"
+        ],
+        "edgeIds": [
+          "e-recon-s3",
+          "e-recon-db"
+        ],
+        "headline": "Massive settlement files cause OOM and block live traffic"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 3,
+            "required": true,
+            "goal": "Process large settlement files efficiently without impacting live OLTP database traffic or exhausting memory.",
+            "opener": "Our daily recon job is crashing with OOMs on large Stripe settlement files. When we gave it more RAM, it ran, but it locked up the Ledger DB and blocked live traffic for hours. What's the root cause and how do we fix it safely?",
+            "evidence": {
+              "strong": "Identifies N+1 querying and memory buffering. Re-architects the job to stream the CSV in chunks directly into a temporary staging table in Ledger DB using bulk copy (`COPY`). Performs a single efficient SQL `LEFT JOIN` to find discrepancies, avoiding long locks on live tables.",
+              "adequate": "Suggests streaming the CSV line-by-line instead of loading it all into memory, and batching DB queries to reduce load.",
+              "weak": "Suggests running the job at 3 AM to avoid live traffic, or just increasing the container's memory limit to 64GB."
+            },
+            "probes": [
+              "How does using a bulk `COPY` into a staging table prevent locks on the live ledger table?",
+              "What happens if the job crashes halfway through processing the file? How do you make the reconciliation process idempotent?"
+            ],
+            "hints": [
+              "Why is reading a 20GB file into an array a bad idea for a container with 4GB of RAM?",
+              "Instead of iterating through 10 million rows in code and querying the DB 10 million times, can we load the data into Postgres and let the database compare them?"
+            ],
+            "referenceFix": "Refactor Reconciliation Job to stream the S3 file. Use Postgres `COPY` to bulk-insert the data into an unindexed, unlogged `staging_settlements` table. Run a single SQL `SELECT ... EXCEPT` or `LEFT JOIN` query to compare the staging table against the live ledger. Insert the discrepancies into a review table and truncate the staging table.",
+            "misconceptions": [
+              {
+                "id": "run.at.night",
+                "pattern": "Run the job at 3:00 AM when traffic is lowest.",
+                "challenge": "This is a global payment platform; there is no 'lowest traffic' time that can tolerate hours of DB locks. How do we fix the actual lock issue?"
+              },
+              {
+                "id": "spark",
+                "pattern": "Deploy an Apache Spark cluster to handle the big data processing.",
+                "challenge": "Adding a massive distributed compute engine for a 20GB file introduces enormous operational complexity. Can we solve this directly in the database?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
     }
   ]
 }

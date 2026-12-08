@@ -1,135 +1,259 @@
 {
+  "schemaVersion": 2,
   "promptId": "mobile-release-flags",
   "packVersion": "pack-bdc704ce",
   "inputsFingerprint": "4fa6ce206802465b9bd2190d60c759fd97c02c9a2b32afe925b2ab94e10b7660",
+  "design": {
+    "summary": "This architecture supports the creation, delivery, and tracking of feature flags for mobile applications. An Admin Panel configures rules via the Flag Management service, which stores them in the Flag Rules DB and invalidates the Flag Cache. Mobile clients connect through an API Gateway to the Flag Delivery service to fetch configurations, and send analytics back to the Exposure API to measure feature impact.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-mobile",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "mobile",
+            "label": "Mobile App"
+          }
+        },
+        {
+          "id": "c-admin",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {
+            "kind": "dashboard",
+            "label": "Admin Panel"
+          }
+        },
+        {
+          "id": "api-gw",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "flag-delivery",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "service",
+            "label": "Flag Delivery"
+          }
+        },
+        {
+          "id": "exposure-api",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "service",
+            "label": "Exposure API"
+          }
+        },
+        {
+          "id": "flag-mgmt",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "service",
+            "label": "Flag Management"
+          }
+        },
+        {
+          "id": "flag-cache",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "distributed-cache",
+            "label": "Flag Cache"
+          }
+        },
+        {
+          "id": "exposure-topic",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "topic",
+            "label": "Exposure Topic"
+          }
+        },
+        {
+          "id": "flag-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "database",
+            "label": "Flag Rules DB"
+          }
+        },
+        {
+          "id": "analytics-dw",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "warehouse",
+            "label": "Analytics DW"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "c-mobile",
+          "target": "api-gw",
+          "label": "Flags & Events"
+        },
+        {
+          "id": "e2",
+          "source": "api-gw",
+          "target": "flag-delivery",
+          "label": "Fetch Flags"
+        },
+        {
+          "id": "e3",
+          "source": "api-gw",
+          "target": "exposure-api",
+          "label": "Send Events"
+        },
+        {
+          "id": "e4",
+          "source": "flag-delivery",
+          "target": "flag-cache",
+          "label": "Read"
+        },
+        {
+          "id": "e5",
+          "source": "flag-delivery",
+          "target": "flag-db",
+          "label": "Fallback"
+        },
+        {
+          "id": "e6",
+          "source": "c-admin",
+          "target": "flag-mgmt",
+          "label": "Manage"
+        },
+        {
+          "id": "e7",
+          "source": "flag-mgmt",
+          "target": "flag-db",
+          "label": "Write Rules"
+        },
+        {
+          "id": "e8",
+          "source": "flag-mgmt",
+          "target": "flag-cache",
+          "label": "Invalidate"
+        },
+        {
+          "id": "e9",
+          "source": "exposure-api",
+          "target": "exposure-topic",
+          "label": "Publish",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e10",
+          "source": "exposure-topic",
+          "target": "analytics-dw",
+          "label": "Ingest",
+          "data": {
+            "style": "async"
+          }
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "mobile-release-flags/deep-eval_location",
-      "title": "Server Flag Evaluation Adds 800ms to Cold Start",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.eval_location",
+      "id": "mobile-release-flags/offline-defaults",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "First Launch in Airplane Mode",
+      "minutes": 2,
+      "parentAgendaItemId": "deep.offline_defaults",
       "scenario": {
-        "symptoms": "App launch regression after moving all flag evaluation to blocking server round-trip on startup.",
-        "interviewerSetup": "Mobile client awaits flags API before rendering home screen; no local cache or bootstrap defaults."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-app",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "mobile",
-              "label": "Mobile App"
-            }
-          },
-          {
-            "id": "node-flags",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Flags API"
-            }
-          },
-          {
-            "id": "node-cache",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "cache",
-              "label": "Local Flag Cache"
-            }
-          },
-          {
-            "id": "node-config",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "config",
-              "label": "Flag Config"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-app",
-            "target": "node-flags",
-            "label": "Blocking fetch"
-          },
-          {
-            "id": "e2",
-            "source": "node-flags",
-            "target": "node-config",
-            "label": "Evaluate rules"
-          },
-          {
-            "id": "e3",
-            "source": "node-app",
-            "target": "node-cache",
-            "label": "Empty on cold start"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "New app installs fail to load the home screen on airplanes or subways. 100% of offline users see a blank white screen instead of the default UI, even though the app works fine offline on subsequent launches.",
+        "interviewerSetup": "The app lacks a bundled default flag configuration. When the network fails on the very first launch, the local cache is empty, so the SDK returns null or errors out, crashing the UI."
       },
       "incident": {
         "nodeIds": [
-          "node-app",
-          "node-flags"
+          "c-mobile"
         ],
         "edgeIds": [
           "e1"
         ],
-        "headline": "Server-only flag evaluation blocks app render on slow networks"
+        "headline": "App crashes on first launch without network"
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_eval_location",
+            "id": "incident.fix",
             "stage": "incident",
-            "dimension": "tradeoffs",
-            "weight": 3,
+            "dimension": "reliability",
+            "weight": 1,
             "required": true,
-            "goal": "Evaluate the trade-offs between evaluating flag rules on the server versus on the device.",
-            "opener": "Where should the decision of whether a user gets a feature happen: calculated on the backend, or evaluated within the app?",
+            "goal": "Design a fallback mechanism for when the flag service is unreachable.",
+            "opener": "We're getting 1-star reviews from users trying to open the app for the first time on the subway. Look at the mobile client—what broke and how do we fix it?",
             "evidence": {
-              "strong": "Compares payload size, offline capabilities, and security. Chooses client-side for speed/offline, or server-side if rules are complex/secret.",
-              "adequate": "Picks one approach and justifies it, but misses the trade-offs of the alternative.",
-              "weak": "Fails to distinguish between fetching rules and fetching resolved booleans."
+              "strong": "Identifies the lack of local defaults on first launch. Proposes embedding a static JSON file with safe default flags in the app binary, updating it on every release.",
+              "adequate": "Suggests using default values in the code, but misses the operational ease of a centralized embedded JSON file.",
+              "weak": "Suggests showing an error message and forcing the user to connect to the internet."
             },
-            "misconceptions": [
-              {
-                "id": "server_eval_offline",
-                "pattern": "Designing server-side evaluation but claiming it works perfectly offline.",
-                "challenge": "If the backend calculates the boolean for the user, how do their flags update if they cross into a new target segment while offline?"
-              }
-            ],
             "probes": [
-              "If we evaluate on the device, what exactly does the server send in its response?",
-              "Are there any targeting rules we wouldn't want to send to the client?"
+              "How do you keep the bundled defaults up to date across releases without manual developer intervention?"
             ],
             "hints": [
-              "If the server evaluates, it sends `feature_x: true`. If the client evaluates, what does the server send instead?",
-              "Consider what happens if a user's location changes while they have no network connection."
+              "The app has never connected to the internet, so its local flag cache is empty. What does it use to render the UI?",
+              "How can you ensure the app always has a safe, known state to fall back to, even on the very first launch without network?"
             ],
-            "referenceFix": "Discussed the trade-offs of client-side vs server-side flag evaluation."
+            "referenceFix": "Embed a JSON snapshot of the safe default flags directly into the app binary during the build process. The SDK should check the network first, then the local cache, and finally fall back to the bundled defaults.",
+            "misconceptions": [
+              {
+                "id": "offline.cache_only",
+                "pattern": "Assuming the local cache is sufficient, failing to account for the very first app launch when the cache is entirely empty.",
+                "challenge": "What happens the very first time the user opens the app right after downloading it from the App Store, before any network request has ever succeeded?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -138,135 +262,59 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "mobile-release-flags/deep-offline_defaults",
-      "title": "First Launch in Airplane Mode Uses Wrong Defaults",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.offline_defaults",
+      "id": "mobile-release-flags/stale-flag-bloat",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Flag Payload Bloat",
+      "minutes": 2,
+      "parentAgendaItemId": "deep.cleanup",
       "scenario": {
-        "symptoms": "New installs on flights see experimental checkout enabled; no bundled default flag snapshot.",
-        "interviewerSetup": "Client has no embedded safe defaults when flag service unreachable on first open."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-app",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "mobile",
-              "label": "Mobile App"
-            }
-          },
-          {
-            "id": "node-flags",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Flag Service"
-            }
-          },
-          {
-            "id": "node-bundle",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "config",
-              "label": "Bundled Defaults"
-            }
-          },
-          {
-            "id": "node-user",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "user",
-              "label": "New User"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-user",
-            "target": "node-app",
-            "label": "First open offline"
-          },
-          {
-            "id": "e2",
-            "source": "node-app",
-            "target": "node-flags",
-            "label": "Timeout"
-          },
-          {
-            "id": "e3",
-            "source": "node-bundle",
-            "target": "node-app",
-            "label": "Not loaded"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "The flag configuration payload downloaded on app startup has grown to 1.2MB. P99 cold start time has steadily increased by 1.5s globally over the last year.",
+        "interviewerSetup": "Old flags are never deleted. Hundreds of retired A/B tests and launched features are still evaluated and sent to every client."
       },
       "incident": {
         "nodeIds": [
-          "node-app",
-          "node-bundle"
+          "flag-db",
+          "flag-delivery"
         ],
         "edgeIds": [
-          "e3"
+          "e5"
         ],
-        "headline": "Missing offline defaults enable risky features on first launch"
+        "headline": "Unbounded config growth slows app launch"
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_offline_defaults",
+            "id": "incident.fix",
             "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
+            "dimension": "scalability",
+            "weight": 1,
             "required": true,
-            "goal": "Design a fallback mechanism for when the flag service is unreachable, especially on first launch.",
-            "opener": "What happens if a user installs the app and opens it for the very first time while in airplane mode?",
+            "goal": "Define a process for removing old flags to prevent config payload growth.",
+            "opener": "Our startup latency is creeping up, and network metrics show the config payload is massive. Looking at the flag rules database and delivery service, what failed and how do we fix it?",
             "evidence": {
-              "strong": "Details embedding default flag configurations in the app binary and falling back to them when the network and local cache fail.",
-              "adequate": "Mentions caching previous configs, but forgets the first-launch scenario.",
-              "weak": "Assumes the app will just block or crash until the network is available."
+              "strong": "Identifies that retired flags are not being deleted. Proposes automated tooling to alert on stale flags and a process to remove them from the database and codebase.",
+              "adequate": "Suggests manually deleting old flags periodically, but lacks a systematic or automated approach.",
+              "weak": "Suggests increasing server capacity or caching, which does not reduce the payload size sent over the network."
             },
-            "misconceptions": [
-              {
-                "id": "cache_first_launch",
-                "pattern": "Assuming the cache handles offline state on a brand-new installation.",
-                "challenge": "On a fresh install, the local cache is empty. What value does the flag return?"
-              }
-            ],
             "probes": [
-              "How do we ensure the codebase knows what the default value should be?",
-              "How long should we wait for the network before falling back to the cache?"
+              "How do we identify which flags are safe to delete from the codebase?"
             ],
             "hints": [
-              "Before the app makes its first network request, it needs a source of truth.",
-              "Could we package anything inside the app bundle itself?"
+              "The payload has grown over time because it contains every flag ever created. Do mobile clients need all of them?",
+              "Think about the lifecycle of a feature flag. What should happen after an A/B test concludes or a feature is fully rolled out?"
             ],
-            "referenceFix": "Addressed local caching and binary-embedded defaults for offline resilience."
+            "referenceFix": "Implement a flag lifecycle process. Use static analysis to find unused flags in the codebase, and set up alerts for flags that have been at 100% rollout for more than 30 days so they can be archived and removed from the payload.",
+            "misconceptions": [
+              {
+                "id": "bloat.pagination",
+                "pattern": "Paginating the payload or adding compression, which treats the symptom rather than addressing the unbounded growth of stale data.",
+                "challenge": "Mobile clients need the full flag state to render correctly on startup. If we paginate, how does the app know it has the flags it needs for the home screen?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -275,412 +323,194 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "mobile-release-flags/deep-kill_switch",
-      "title": "Android 12 Crash Feature Still Enabled After Kill Switch",
+      "id": "mobile-release-flags/kill-switch-delay",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Android 12 Crash Continues After Kill Switch",
       "minutes": 3,
       "parentAgendaItemId": "deep.kill_switch",
       "scenario": {
-        "symptoms": "Kill switch toggled off bad feature globally but Android 12 clients keep crashing until app update.",
-        "interviewerSetup": "Kill switch only checked on cold start; clients cache enabled state in memory for session."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-app",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "mobile",
-              "label": "Android Client"
-            }
-          },
-          {
-            "id": "node-flags",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Flag Service"
-            }
-          },
-          {
-            "id": "node-push",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "notification-service",
-              "label": "Realtime Push"
-            }
-          },
-          {
-            "id": "node-crash",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "mobile",
-              "label": "Crashy Feature"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-app",
-            "target": "node-flags",
-            "label": "Fetch once"
-          },
-          {
-            "id": "e2",
-            "source": "node-flags",
-            "target": "node-push",
-            "label": "Kill broadcast"
-          },
-          {
-            "id": "e3",
-            "source": "node-app",
-            "target": "node-crash",
-            "label": "Still active"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "A broken checkout feature was disabled via the admin panel at 2:00 PM. By 6:00 PM, 40% of mobile users were still executing the broken code path and crashing.",
+        "interviewerSetup": "The mobile client caches the flag configuration with a long TTL (e.g., 12 hours) to reduce network usage and battery consumption. There is no push mechanism to invalidate the local cache immediately."
       },
       "incident": {
         "nodeIds": [
-          "node-app",
-          "node-push"
+          "c-mobile",
+          "flag-delivery"
         ],
         "edgeIds": [
+          "e1",
           "e2"
         ],
-        "headline": "Session-cached flags ignore emergency kill switch updates"
+        "headline": "Kill switch toggled but clients continue to crash"
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_kill_switch",
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Quickly disable a problematic feature without requiring an app update or waiting for long TTLs.",
+            "opener": "We toggled the kill switch in the admin panel hours ago, but clients are still executing the broken code path! Look at the mobile app and the flag delivery service—what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that clients are aggressively caching the flag payload locally. Proposes silent push notifications to invalidate the cache instantly, or a shorter TTL with HTTP 304 Not Modified optimizations. Discusses the trade-off between battery/network usage and kill-switch propagation speed.",
+              "adequate": "Suggests significantly lowering the client polling interval, but without addressing the battery and backend load trade-offs.",
+              "weak": "Suggests forcing a new app update or restarting the backend servers."
+            },
+            "probes": [
+              "What happens if a user's device restricts background push notifications?"
+            ],
+            "hints": [
+              "If the server has the updated flag state but clients are still crashing, where is the outdated state living?",
+              "Clients are caching the payload to save battery. How can we notify clients immediately when an emergency kill switch is triggered without draining their battery?"
+            ],
+            "referenceFix": "Use silent background push notifications to signal clients when flag configurations change. When the app receives the push, it performs a background fetch to update its local cache. Fall back to a moderate polling TTL (e.g., 1 hour) using ETag headers to minimize data transfer.",
+            "misconceptions": [
+              {
+                "id": "kill_switch.frequent_polling",
+                "pattern": "Just polling more frequently, which would drain the device battery and overwhelm the backend during traffic spikes.",
+                "challenge": "If millions of clients switch from checking once every 12 hours to once every minute, what happens to the API gateway and the users battery life?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "mobile-release-flags/eval-location-bottleneck",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Server Evaluation Blocks Cold Start",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.eval_location",
+      "scenario": {
+        "symptoms": "After our latest architecture update, P90 app launch time spiked by 600ms. The app cannot render the home screen until the API gateway and flag delivery service respond with the flag states.",
+        "interviewerSetup": "Server-side evaluation requires a blocking network call on startup because the client must send user context (attributes) and await the evaluated boolean results before rendering."
+      },
+      "incident": {
+        "nodeIds": [
+          "c-mobile",
+          "api-gw",
+          "flag-delivery"
+        ],
+        "edgeIds": [
+          "e1",
+          "e2"
+        ],
+        "headline": "Blocking server round-trip delays rendering"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "tradeoffs",
+            "weight": 2,
+            "required": true,
+            "goal": "Evaluate the trade-offs between evaluating flag rules on the server versus on the device.",
+            "opener": "After our latest architecture update, cold start times spiked by 600ms. Users are stuck waiting for the home screen to render. Looking at the mobile app, API gateway, and flag delivery service, what's causing this delay and how should we redesign it?",
+            "evidence": {
+              "strong": "Identifies the blocking network call on the critical path. Proposes shifting to client-side evaluation by downloading a ruleset so the client evaluates locally, or using async fetching where the app boots with a cached snapshot. Evaluates the trade-off of payload size vs latency.",
+              "adequate": "Recommends caching the server responses heavily, but misses that the first blocking call still impacts users on fresh starts or cache expirations.",
+              "weak": "Suggests optimizing the backend database queries."
+            },
+            "probes": [
+              "If we evaluate locally, how do we handle highly secure rules or secret targeting criteria we don't want to expose?"
+            ],
+            "hints": [
+              "To evaluate rules on the server, the client has to wait for a network response before rendering. Is there a way to move the evaluation logic?",
+              "What if the server just sent the rules to the client, and the client evaluated them locally? What are the trade-offs of that approach?"
+            ],
+            "referenceFix": "Implement client-side flag evaluation. The backend delivers a compact ruleset (e.g., JSON logic) which the client caches. On startup, the app instantly evaluates the rules locally using device state, entirely removing the network round-trip from the critical cold-start path.",
+            "misconceptions": [
+              {
+                "id": "eval.more_servers",
+                "pattern": "Throwing more servers or a CDN at the problem, which doesn't remove the fundamental blocking network round-trip on the client's critical path.",
+                "challenge": "Even if the backend responds in 5ms, the mobile client is on a 3G mobile network. How much does the physical network round-trip add to the startup time?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "mobile-release-flags/bricked-sdk-cache",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Poison Pill Config Bricks App",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.sdk_failsafe",
+      "scenario": {
+        "symptoms": "At 9:00 AM, a new flag configuration was published. By 9:05 AM, mobile crash rates spiked to 100% on launch. The flag was reverted at 9:10 AM, but affected users are still stuck in an infinite crash loop every time they open the app.",
+        "interviewerSetup": "The mobile SDK downloads and caches the flag config to disk. On launch, it loads the cached config and crashes during parsing (due to a malformed payload) before it makes a network request to get the fixed config. It is a poison pill."
+      },
+      "incident": {
+        "nodeIds": [
+          "c-mobile",
+          "flag-delivery",
+          "flag-cache"
+        ],
+        "edgeIds": [
+          "e4"
+        ],
+        "headline": "Malformed flag config traps users in crash loop"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
             "stage": "incident",
             "dimension": "reliability",
             "weight": 3,
             "required": true,
-            "goal": "Quickly disable a problematic feature without requiring an app store update.",
-            "opener": "Let's say a newly released feature causes a crash exclusively on Android 12 devices. How do we stop the bleeding?",
+            "goal": "Handle fatal errors within the configuration delivery mechanism itself to prevent bricking the app.",
+            "opener": "This is a nightmare scenario: reverting the problematic flag config didn't stop the crashes. Affected users are completely bricked. Look at the mobile client and the flag delivery cache—what exactly is happening, and how do we build a robust fix?",
             "evidence": {
-              "strong": "Uses the admin tool to instantly flip the flag for the specific segment (Android 12), which updates clients on their next fetch.",
-              "adequate": "Turns off the flag entirely for everyone to stop the crash.",
-              "weak": "Suggests rolling back the code and submitting a new build to the app store."
+              "strong": "Identifies that the app caches the bad config locally and crashes during parsing before it can fetch the reverted config. Proposes a crash-loop failsafe: track consecutive startup crashes locally, and if a threshold is reached, purge the flag cache, disable the SDK, and fall back to binary defaults. Discusses how to safely track and reset the crash counter.",
+              "adequate": "Suggests wrapping the flag parsing strictly in try-catch blocks to prevent UI crashes, but misses designing a broader failsafe for when the SDK itself or the broader app crashes before network sync.",
+              "weak": "Suggests forcing users to reinstall the app or trying to send a push notification to fix it."
             },
+            "probes": [
+              "How do you distinguish between an SDK crash caused by a bad config versus a random app crash in a different feature?"
+            ],
+            "hints": [
+              "Think about the sequence of events on startup. What happens before the app can make a network request to get the fixed flag?",
+              "The app loads the cached bad config and crashes immediately. How can the SDK detect it's in a crash loop and recover safely?"
+            ],
+            "referenceFix": "Implement a consecutive crash counter in local storage. Increment it very early in the startup sequence and reset it only after the app successfully stays alive for 10 seconds. If the counter hits 3 on launch, enter safe mode: wipe the local flag cache and use bundled binary defaults to break the poison pill cycle.",
             "misconceptions": [
               {
-                "id": "revert_binary",
-                "pattern": "Believing a code revert is the primary way to fix a live mobile issue.",
-                "challenge": "Given that app store review can take 24 hours, how do we protect the users opening the app right now?"
+                "id": "failsafe.try_catch",
+                "pattern": "Wrapping the parsing logic in a try-catch block, which doesn't help if the malformed config causes a lower-level memory fault or if the SDK itself crashes completely.",
+                "challenge": "What if the parsing bug causes an out-of-memory error or native crash that completely bypasses your catch block? How does the app recover on the next launch?"
               }
-            ],
-            "probes": [
-              "How quickly will the Android 12 users see the fix?",
-              "What happens to iOS users while we are turning this off for Android?"
-            ],
-            "hints": [
-              "We have a feature flag system. How can we use its targeting rules to solve this?",
-              "How do the crashing devices find out we changed the rule?"
-            ],
-            "referenceFix": "Explained the workflow for utilizing targeted kill switches in an emergency."
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "mobile-release-flags/deep-exposure",
-      "title": "A/B Test Missing Exposure Events Skews Results",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.exposure",
-      "scenario": {
-        "symptoms": "Experiment shows null effect; analytics pipeline logs conversions but not flag exposure impressions.",
-        "interviewerSetup": "Client applies variant UI but never emits exposure event tied to experiment_id."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-app",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "mobile",
-              "label": "Mobile App"
-            }
-          },
-          {
-            "id": "node-flags",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Flag SDK"
-            }
-          },
-          {
-            "id": "node-events",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "ingestion",
-              "label": "Analytics Pipeline"
-            }
-          },
-          {
-            "id": "node-wh",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 300
-            },
-            "data": {
-              "kind": "warehouse",
-              "label": "Experiment Analysis"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-app",
-            "target": "node-flags",
-            "label": "Assign variant"
-          },
-          {
-            "id": "e2",
-            "source": "node-app",
-            "target": "node-events",
-            "label": "Conversion only"
-          },
-          {
-            "id": "e3",
-            "source": "node-events",
-            "target": "node-wh",
-            "label": "Biased join"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-app",
-          "node-events"
-        ],
-        "edgeIds": [
-          "e2"
-        ],
-        "headline": "Missing exposure logging invalidates mobile A/B experiment analysis"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_exposure",
-            "stage": "incident",
-            "dimension": "architecture",
-            "weight": 3,
-            "required": true,
-            "goal": "Track flag exposure accurately for A/B testing and analytics.",
-            "opener": "If we use a flag to run an A/B test, how does the data science team know if a user was actually exposed to the new feature?",
-            "evidence": {
-              "strong": "Fires an exposure event only when the code path gated by the flag is executed, not just when the config is fetched.",
-              "adequate": "Logs an event when the flag config is fetched from the server.",
-              "weak": "Assumes that being in the target segment automatically means the user saw the feature."
-            },
-            "misconceptions": [
-              {
-                "id": "fetch_equals_exposure",
-                "pattern": "Logging exposure when the device downloads the flag rules.",
-                "challenge": "What if the user downloads the flag config but never navigates to the screen where the feature lives?"
-              }
-            ],
-            "probes": [
-              "Does downloading the configuration mean the user experienced the change?",
-              "How do we handle the volume of analytics events if a flag is checked inside a list view loop?"
-            ],
-            "hints": [
-              "Think about the difference between 'having permission' to see a feature and 'actually seeing' it.",
-              "Where exactly in the client code should the analytics event trigger?"
-            ],
-            "referenceFix": "Differentiated between config fetch and actual feature exposure for analytics."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "mobile-release-flags/deep-cleanup",
-      "title": "Flag Payload Bloat Slows Every App Launch",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.cleanup",
-      "scenario": {
-        "symptoms": "Flags config download grows to 400KB; startup latency rises as hundreds of stale flags ship to clients.",
-        "interviewerSetup": "No archival process; retired flags remain in config bundle sent to all app versions."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-app",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "mobile",
-              "label": "Mobile Clients"
-            }
-          },
-          {
-            "id": "node-cdn",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "cdn",
-              "label": "Config CDN"
-            }
-          },
-          {
-            "id": "node-flags",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "config",
-              "label": "Flag Registry"
-            }
-          },
-          {
-            "id": "node-gc",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "batch-job",
-              "label": "Flag Cleanup Job"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-app",
-            "target": "node-cdn",
-            "label": "Download config"
-          },
-          {
-            "id": "e2",
-            "source": "node-cdn",
-            "target": "node-flags",
-            "label": "Full history"
-          },
-          {
-            "id": "e3",
-            "source": "node-gc",
-            "target": "node-flags",
-            "label": "Never runs"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-flags",
-          "node-cdn"
-        ],
-        "edgeIds": [
-          "e2"
-        ],
-        "headline": "Accumulated stale flags inflate client config payload"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_cleanup",
-            "stage": "incident",
-            "dimension": "tradeoffs",
-            "weight": 3,
-            "required": true,
-            "goal": "Define a process for removing old flags to prevent code bloat and config payload growth.",
-            "opener": "Over a year, we might create hundreds of flags. How do we manage the accumulation of these flags?",
-            "evidence": {
-              "strong": "Proposes automated tooling to detect unused flags in code, alerting on stale flags, and removing them from the payload.",
-              "adequate": "Mentions that developers should manually delete old code periodically.",
-              "weak": "Ignores the cost of stale flags or suggests keeping them forever."
-            },
-            "misconceptions": [],
-            "probes": [
-              "How does keeping old flags impact the mobile app's performance?",
-              "How can we enforce flag cleanup in our development lifecycle?"
-            ],
-            "hints": [
-              "Think about what happens to the size of the network payload if flags are never deleted.",
-              "Could we use expiration dates or code analysis tools?"
-            ],
-            "referenceFix": "Discussed strategies for flag lifecycle management and technical debt."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

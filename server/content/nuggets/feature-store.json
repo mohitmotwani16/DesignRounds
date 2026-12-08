@@ -1,668 +1,323 @@
 {
+  "schemaVersion": 2,
   "promptId": "feature-store",
   "packVersion": "pack-6f9dc9bd",
   "inputsFingerprint": "e8953531bfa1d84f37d8d9930b21a36482e1ff6afa0b7276d63aa3ee59a6e104",
+  "design": {
+    "summary": "This architecture serves as a central feature store. It ingests raw data via batch and stream processors to materialize features into an offline warehouse for training and a low-latency online KV store for inference. A registry coordinates feature definitions, while sync jobs backfill historical features to the online store.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-ds",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "user",
+            "label": "Data Scientist"
+          }
+        },
+        {
+          "id": "c-inference",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "microservice",
+            "label": "Inference Service"
+          }
+        },
+        {
+          "id": "c-training",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 430
+          },
+          "data": {
+            "kind": "training",
+            "label": "Training Pipeline"
+          }
+        },
+        {
+          "id": "n-registry",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "registry",
+            "label": "Feature Registry"
+          }
+        },
+        {
+          "id": "n-serving-api",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "Serving API"
+          }
+        },
+        {
+          "id": "n-stream-events",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "stream",
+            "label": "Event Stream"
+          }
+        },
+        {
+          "id": "n-raw-data",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 430
+          },
+          "data": {
+            "kind": "data-lake",
+            "label": "Raw Batch Data"
+          }
+        },
+        {
+          "id": "n-stream-proc",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "stream-processor",
+            "label": "Stream Processor"
+          }
+        },
+        {
+          "id": "n-batch-proc",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 430
+          },
+          "data": {
+            "kind": "batch-processor",
+            "label": "Batch Processor"
+          }
+        },
+        {
+          "id": "n-online-store",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "kv-store",
+            "label": "Online Store"
+          }
+        },
+        {
+          "id": "n-offline-store",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 430
+          },
+          "data": {
+            "kind": "warehouse",
+            "label": "Offline Store"
+          }
+        },
+        {
+          "id": "n-monitoring",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 40
+          },
+          "data": {
+            "kind": "monitoring-dashboard",
+            "label": "Freshness Monitor"
+          }
+        },
+        {
+          "id": "n-sync-job",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 300
+          },
+          "data": {
+            "kind": "batch-job",
+            "label": "Backfill Job"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "c-ds",
+          "target": "n-registry",
+          "label": "define features"
+        },
+        {
+          "id": "e2",
+          "source": "c-inference",
+          "target": "n-serving-api",
+          "label": "fetch features"
+        },
+        {
+          "id": "e3",
+          "source": "n-serving-api",
+          "target": "n-online-store",
+          "label": "read"
+        },
+        {
+          "id": "e4",
+          "source": "n-stream-events",
+          "target": "n-stream-proc",
+          "label": "raw events",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e5",
+          "source": "n-stream-proc",
+          "target": "n-online-store",
+          "label": "write fresh"
+        },
+        {
+          "id": "e6",
+          "source": "n-stream-proc",
+          "target": "n-offline-store",
+          "label": "append log"
+        },
+        {
+          "id": "e7",
+          "source": "n-raw-data",
+          "target": "n-batch-proc",
+          "label": "raw data",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e8",
+          "source": "n-batch-proc",
+          "target": "n-offline-store",
+          "label": "write historical"
+        },
+        {
+          "id": "e9",
+          "source": "n-registry",
+          "target": "n-stream-proc",
+          "label": "sync logic"
+        },
+        {
+          "id": "e10",
+          "source": "n-registry",
+          "target": "n-batch-proc",
+          "label": "sync logic"
+        },
+        {
+          "id": "e11",
+          "source": "c-training",
+          "target": "n-offline-store",
+          "label": "generate training set"
+        },
+        {
+          "id": "e12",
+          "source": "n-sync-job",
+          "target": "n-offline-store",
+          "label": "read historical"
+        },
+        {
+          "id": "e13",
+          "source": "n-sync-job",
+          "target": "n-online-store",
+          "label": "write backfill"
+        },
+        {
+          "id": "e14",
+          "source": "n-online-store",
+          "target": "n-monitoring",
+          "label": "metrics",
+          "data": {
+            "style": "async"
+          }
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "feature-store/deep-pit_joins",
-      "title": "Training Pipeline Leakage Inflates Offline AUC by 12 Points",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.pit_joins",
-      "scenario": {
-        "symptoms": "A new fraud model shows 0.98 offline AUC but only 0.71 in shadow traffic. Data science suspects label leakage in the historical training join.",
-        "interviewerSetup": "The batch training job joins purchase labels to user features using the latest row per user_id, ignoring when the label event occurred."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-labels",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "warehouse",
-              "label": "Label Table"
-            }
-          },
-          {
-            "id": "node-features",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 300
-            },
-            "data": {
-              "kind": "data-lake",
-              "label": "Offline Feature History"
-            }
-          },
-          {
-            "id": "node-join",
-            "type": "systemNode",
-            "position": {
-              "x": 320,
-              "y": 220
-            },
-            "data": {
-              "kind": "batch-job",
-              "label": "Training Dataset Builder"
-            }
-          },
-          {
-            "id": "node-registry",
-            "type": "systemNode",
-            "position": {
-              "x": 320,
-              "y": 380
-            },
-            "data": {
-              "kind": "registry",
-              "label": "Feature Registry"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e-labels",
-            "source": "node-labels",
-            "target": "node-join",
-            "label": "All historical labels"
-          },
-          {
-            "id": "e-features",
-            "source": "node-features",
-            "target": "node-join",
-            "label": "Latest value per user"
-          },
-          {
-            "id": "e-reg",
-            "source": "node-registry",
-            "target": "node-join",
-            "label": "Feature definitions"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-join",
-          "node-features"
-        ],
-        "edgeIds": [
-          "e-features"
-        ],
-        "headline": "Non point-in-time feature join leaks future user state into historical labels"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_pit_joins",
-            "stage": "incident",
-            "dimension": "data",
-            "weight": 3,
-            "required": true,
-            "goal": "Explain how to construct historical training data without leaking future feature values.",
-            "opener": "When generating a training dataset, how do we join labels to features to ensure we don't leak future data into the model?",
-            "evidence": {
-              "strong": "Explains point-in-time correctness, detailing how each feature record needs an event timestamp, and queries use 'AS OF' joins or window functions to find the latest feature value prior to the label's timestamp.",
-              "adequate": "Mentions joining on timestamps to avoid leakage but struggles to explain the actual SQL or logic required to fetch the most recent prior value.",
-              "weak": "Joins labels directly to the latest available feature values, ignoring the label's temporal context."
-            },
-            "misconceptions": [
-              {
-                "id": "latest_value_join",
-                "pattern": "Joining a historical label (e.g., from last month) to the current latest feature value.",
-                "challenge": "If a user made a purchase last month, and we train on that event today, will the model see the user's features as they are today or as they were last month?"
-              }
-            ],
-            "probes": [
-              "What exact columns must exist on every feature row in the offline store to make this work?",
-              "How do you handle a scenario where the feature was updated three days before the label event, and then again one day after?"
-            ],
-            "hints": [
-              "Think about what information you need to attach to a feature value to know exactly when it became true.",
-              "Consider how you would write a SQL query to find the single most recent feature update that happened *before* a specific target timestamp."
-            ],
-            "referenceFix": "Resolved point-in-time joins by ensuring all offline features have event timestamps and using time-aware join logic."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "feature-store/deep-online_store",
-      "title": "Inference P99 Spikes to 800ms During Flash Sale",
-      "minutes": 4,
+      "id": "feature-store/missing-ttl",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Inference P99 Spikes During Flash Sale",
+      "minutes": 3,
       "parentAgendaItemId": "deep.online_store",
       "scenario": {
-        "symptoms": "Checkout recommendation models miss latency SLO: P99 feature fetch latency jumps from 12ms to 800ms during a flash sale while online store CPU pegs at 100%.",
-        "interviewerSetup": "The online store is a sharded relational database executing multi-table joins per inference request instead of flat key lookups."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-serving",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "Model Serving"
-            }
-          },
-          {
-            "id": "node-fs",
-            "type": "systemNode",
-            "position": {
-              "x": 320,
-              "y": 150
-            },
-            "data": {
-              "kind": "kv-store",
-              "label": "Online Feature Store"
-            }
-          },
-          {
-            "id": "node-stream",
-            "type": "systemNode",
-            "position": {
-              "x": 320,
-              "y": 300
-            },
-            "data": {
-              "kind": "stream-processor",
-              "label": "Stream Ingest"
-            }
-          },
-          {
-            "id": "node-kafka",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 300
-            },
-            "data": {
-              "kind": "t-kafka",
-              "label": "Feature Updates"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e-serve",
-            "source": "node-serving",
-            "target": "node-fs",
-            "label": "Feature GET per request"
-          },
-          {
-            "id": "e-stream",
-            "source": "node-kafka",
-            "target": "node-stream",
-            "label": "Realtime updates"
-          },
-          {
-            "id": "e-write",
-            "source": "node-stream",
-            "target": "node-fs",
-            "label": "Upsert features"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "Checkout recommendation models miss latency SLOs: P99 feature fetch latency jumps from 12ms to 800ms. The online store memory utilization hits 100%, causing massive eviction thrashing.",
+        "interviewerSetup": "The online store keeps all user keys forever. Without a TTL, churned users and stale features fill up memory, causing the KV store to evict active keys or page to disk, spiking latency."
       },
       "incident": {
         "nodeIds": [
-          "node-fs"
-        ],
-        "edgeIds": [
-          "e-serve"
-        ],
-        "headline": "Online store join-heavy reads blow inference latency budget at peak QPS"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_online_store",
-            "stage": "incident",
-            "dimension": "scalability",
-            "weight": 3,
-            "required": true,
-            "goal": "Design the online storage layer to meet strict latency and scale requirements.",
-            "opener": "Given the traffic and latency budgets you estimated, how are you structuring the online store to guarantee fast reads?",
-            "evidence": {
-              "strong": "Chooses an in-memory or fast SSD key-value store, designs a flat key structure (e.g., entity_id:feature_name), and discusses replication, partitioning, and TTLs.",
-              "adequate": "Proposes Redis or similar but doesn't detail the key schema or how it scales to handle the read throughput.",
-              "weak": "Uses a relational database with complex joins for the online serving path."
-            },
-            "misconceptions": [
-              {
-                "id": "online_joins",
-                "pattern": "Executing SQL joins across multiple tables during the online inference request.",
-                "challenge": "How will running multiple table joins per request impact the strict latency budget at your estimated scale?"
-              }
-            ],
-            "probes": [
-              "What does the exact key and value look like in this database?",
-              "How do we prevent the online store from running out of memory over time?"
-            ],
-            "hints": [
-              "For the fastest possible reads, what database paradigm should we use?",
-              "If a model only needs the absolute latest value of a feature, do we need to store historical versions in the online store?"
-            ],
-            "referenceFix": "Designed a partitioned key-value store with flattened keys and TTLs for low-latency online serving."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "feature-store/deep-parity",
-      "title": "Production CTR Drops After Batch Logic Hotfix",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.parity",
-      "scenario": {
-        "symptoms": "Click-through rate on the home feed drops 18% after a data engineer fixed a batch aggregation bug without updating the streaming pipeline.",
-        "interviewerSetup": "Batch Spark jobs and Flink stream jobs maintain separate Python and Java implementations of the same user-engagement feature."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-batch",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 120
-            },
-            "data": {
-              "kind": "batch-job",
-              "label": "Daily Spark Job"
-            }
-          },
-          {
-            "id": "node-stream",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 260
-            },
-            "data": {
-              "kind": "t-flink",
-              "label": "Flink Stream Job"
-            }
-          },
-          {
-            "id": "node-offline",
-            "type": "systemNode",
-            "position": {
-              "x": 320,
-              "y": 120
-            },
-            "data": {
-              "kind": "data-lake",
-              "label": "Offline Store"
-            }
-          },
-          {
-            "id": "node-online",
-            "type": "systemNode",
-            "position": {
-              "x": 320,
-              "y": 260
-            },
-            "data": {
-              "kind": "kv-store",
-              "label": "Online Store"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e-b",
-            "source": "node-batch",
-            "target": "node-offline",
-            "label": "Batch features"
-          },
-          {
-            "id": "e-s",
-            "source": "node-stream",
-            "target": "node-online",
-            "label": "Live features"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-batch",
-          "node-stream"
-        ],
-        "edgeIds": [],
-        "headline": "Dual batch/stream implementations diverge causing training-serving skew"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_parity",
-            "stage": "incident",
-            "dimension": "architecture",
-            "weight": 3,
-            "required": true,
-            "goal": "Ensure offline and online feature calculation logic is identical.",
-            "opener": "How do we guarantee that the logic computing features for historical offline training is exactly the same as the logic processing live streaming events?",
-            "evidence": {
-              "strong": "Uses a unified engine (like Spark or Flink) or a feature abstraction framework so data scientists write logic once, which is compiled to both batch and stream execution.",
-              "adequate": "Identifies the risk of training-serving skew but accepts maintaining dual implementations (e.g., Python for batch, Java for stream) with strict testing.",
-              "weak": "Ignores the discrepancy, assuming models will perform fine even if stream processing behaves slightly differently from batch."
-            },
-            "misconceptions": [
-              {
-                "id": "copy_paste_code",
-                "pattern": "Assuming rewriting Pandas code into Flink SQL manually is sufficient and risk-free.",
-                "challenge": "If a developer updates the batch logic but forgets to update the streaming service, how will the system prevent the model from degrading in production?"
-              }
-            ],
-            "probes": [
-              "If a data scientist writes feature logic in SQL, how does that execute against a live Kafka stream?",
-              "What is training-serving skew, and how does this design prevent it?"
-            ],
-            "hints": [
-              "Is there a way for a user to declare a feature's transformation once, and let the platform decide how to execute it?",
-              "Look into modern unified processing frameworks that can handle both bounded and unbounded data."
-            ],
-            "referenceFix": "Addressed offline/online parity by proposing a unified execution framework or abstracted feature definitions."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "feature-store/deep-versioning",
-      "title": "Silent In-Place Feature Rewrite Breaks Live Model Scores",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.versioning",
-      "scenario": {
-        "symptoms": "Fraud scores swing wildly for all traffic after a team redeployed feature logic by overwriting rows in the online store without versioning.",
-        "interviewerSetup": "The feature platform allows in-place updates to feature definitions; production models still expect v1 scale and semantics."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-registry",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "registry",
-              "label": "Feature Registry"
-            }
-          },
-          {
-            "id": "node-backfill",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 300
-            },
-            "data": {
-              "kind": "batch-job",
-              "label": "Backfill Job"
-            }
-          },
-          {
-            "id": "node-online",
-            "type": "systemNode",
-            "position": {
-              "x": 320,
-              "y": 220
-            },
-            "data": {
-              "kind": "kv-store",
-              "label": "Online Store"
-            }
-          },
-          {
-            "id": "node-serving",
-            "type": "systemNode",
-            "position": {
-              "x": 560,
-              "y": 220
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "Inference Service"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e-reg",
-            "source": "node-registry",
-            "target": "node-backfill",
-            "label": "New logic v2"
-          },
-          {
-            "id": "e-write",
-            "source": "node-backfill",
-            "target": "node-online",
-            "label": "Overwrite keys"
-          },
-          {
-            "id": "e-read",
-            "source": "node-serving",
-            "target": "node-online",
-            "label": "Fetch latest"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-online",
-          "node-registry"
-        ],
-        "edgeIds": [
-          "e-write"
-        ],
-        "headline": "In-place feature mutation desynchronizes live models from training semantics"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_versioning",
-            "stage": "incident",
-            "dimension": "tradeoffs",
-            "weight": 3,
-            "required": true,
-            "goal": "Manage feature updates safely without disrupting live models.",
-            "opener": "If a team discovers a bug in their feature logic and changes it, what happens to the models already using that feature in production?",
-            "evidence": {
-              "strong": "Implements immutable feature versions. New logic creates a new feature version (e.g., v2), triggers a historical backfill, and models explicitly pin to the version they were trained on.",
-              "adequate": "Discusses backfilling data but struggles with how models coordinate the transition safely without downtime or mismatched predictions.",
-              "weak": "Overwrites the existing feature in-place, which would immediately feed differently scaled or structured data to live models."
-            },
-            "misconceptions": [
-              {
-                "id": "in_place_update",
-                "pattern": "Updating the data in the online store in-place without notifying the model.",
-                "challenge": "If the new feature logic changes the average output from 1.0 to 100.0, what will the currently deployed model predict?"
-              }
-            ],
-            "probes": [
-              "How do we calculate the historical values for this newly updated feature?",
-              "How does the model inference service know which definition of the feature it should be fetching?"
-            ],
-            "hints": [
-              "If changing a feature breaks a model, perhaps we shouldn't change the feature. What could we create instead?",
-              "Think about how you manage dependencies in software packages. How does semantic versioning apply here?"
-            ],
-            "referenceFix": "Handled feature updates using immutable versioning and coordinated backfills."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "feature-store/deep-freshness",
-      "title": "Stale Engagement Features Go Unnoticed for 36 Hours",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.freshness",
-      "scenario": {
-        "symptoms": "Personalization quality degrades silently; dashboards show healthy Kafka lag but online engagement features are 36 hours old for 12% of users.",
-        "interviewerSetup": "Monitoring only tracks consumer lag, not end-to-end freshness of values written to the online store."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-kafka",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "t-kafka",
-              "label": "Event Stream"
-            }
-          },
-          {
-            "id": "node-flink",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "t-flink",
-              "label": "Stream Processor"
-            }
-          },
-          {
-            "id": "node-online",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "kv-store",
-              "label": "Online Store"
-            }
-          },
-          {
-            "id": "node-mon",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "monitoring-dashboard",
-              "label": "Freshness Monitor"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-kafka",
-            "target": "node-flink",
-            "label": "Consume"
-          },
-          {
-            "id": "e2",
-            "source": "node-flink",
-            "target": "node-online",
-            "label": "Write features"
-          },
-          {
-            "id": "e3",
-            "source": "node-online",
-            "target": "node-mon",
-            "label": "Sample timestamps"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-mon",
-          "node-online"
+          "n-online-store"
         ],
         "edgeIds": [
           "e3"
         ],
-        "headline": "Missing serving-layer freshness checks hide stalled online feature writes"
+        "headline": "Online store memory thrashing causes latency spikes"
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_freshness",
+            "id": "incident.fix",
             "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
+            "dimension": "scalability",
+            "weight": 1,
             "required": true,
-            "goal": "Monitor and ensure the online store is receiving data within SLAs.",
-            "opener": "How do you monitor that online features are actually fresh and that our streaming pipelines haven't fallen behind?",
+            "goal": "Prevent unbounded memory growth and maintain low latency by configuring TTLs.",
+            "opener": "The online store is suddenly thrashing memory and fetch latency has spiked to 800ms. Take a look at the highlighted online store—what's filling it up and how do we fix it?",
             "evidence": {
-              "strong": "Emits watermarks or tracks ingestion timestamps vs event timestamps in the online store, firing alerts if the delta exceeds the feature's specific SLA.",
-              "adequate": "Monitors the streaming pipeline lag generally, but doesn't track end-to-end freshness from the model's perspective.",
-              "weak": "Relies entirely on basic infrastructure metrics like CPU usage rather than data-level freshness metrics."
+              "strong": "Identifies the lack of eviction and proposes adding a TTL to all feature keys based on their validity window.",
+              "adequate": "Suggests adding a TTL but doesn't tie it to the feature's specific validity window.",
+              "weak": "Suggests scaling up the Redis cluster to add more memory."
             },
-            "misconceptions": [],
             "probes": [
-              "How does the system distinguish between a pipeline that is down versus a user who genuinely hasn't had any activity for a week?",
-              "Where exactly is the metric calculated to prove the online store is up-to-date?"
+              "How do we determine the correct TTL for a given feature?",
+              "What happens if a user becomes active again after their features were evicted?"
             ],
             "hints": [
-              "If every feature record in the online store includes the time it was generated, how could a monitoring job use that?",
-              "What happens if Kafka is processing messages, but the writer to the online store is failing silently?"
+              "The online store is currently holding onto every feature value for every user forever.",
+              "How do KV stores handle data that is no longer needed after a certain time?"
             ],
-            "referenceFix": "Established freshness monitoring by comparing event timestamps to current time at the serving layer."
+            "referenceFix": "Configure a TTL on all keys in the online store so stale features are automatically evicted, keeping the working set in memory.",
+            "misconceptions": [
+              {
+                "id": "cache.more_servers",
+                "pattern": "Scale up the online store",
+                "challenge": "Adding more RAM delays the issue but doesn't stop the unbounded growth of stale user keys. How can we limit the dataset to only active features?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -671,7 +326,257 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
+    },
+    {
+      "id": "feature-store/offline-online-parity",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Production CTR Drops After Batch Logic Hotfix",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.parity",
+      "scenario": {
+        "symptoms": "Home feed CTR drops 18% overnight. A data engineer successfully deployed a hotfix for a feature aggregation bug to the batch pipeline yesterday, but streaming dashboards show no change in the realtime values.",
+        "interviewerSetup": "The batch processor and stream processor have separate implementations of the same feature logic. The hotfix was applied to the batch processor but not the stream processor, causing feature drift in production."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-batch-proc",
+          "n-stream-proc"
+        ],
+        "edgeIds": [
+          "e9",
+          "e10"
+        ],
+        "headline": "Feature logic drift between batch and stream processors"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Ensure offline and online feature calculation logic is identical and maintainable.",
+            "opener": "We fixed the batch logic yesterday, but CTR still dropped and the stream output looks untouched. Looking at the highlighted batch and stream processors, what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies the code duplication and proposes a unified execution framework (like Spark/Flink unified APIs) or a feature abstraction layer.",
+              "adequate": "Suggests creating a shared library or strict CI/CD checks to ensure both codebases are updated together.",
+              "weak": "Suggests just copying the code over manually."
+            },
+            "probes": [
+              "What frameworks allow writing logic once to run on both Spark and Flink?",
+              "How does the feature registry help ensure feature parity?"
+            ],
+            "hints": [
+              "The hotfix was applied to the batch processor, but the stream processor is completely separate.",
+              "Instead of manually maintaining Python code for batch and Java code for stream, how can we abstract the logic?"
+            ],
+            "referenceFix": "Implement a unified feature abstraction framework where data scientists write logic once, which compiles to both batch and stream execution.",
+            "misconceptions": [
+              {
+                "id": "parity.manual_copy",
+                "pattern": "Just copy the code from batch to stream",
+                "challenge": "Manually copying code every time relies on human discipline and causes drift. How can we guarantee they always run identical logic?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "feature-store/stale-features-unnoticed",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Stale Engagement Features Go Unnoticed",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.freshness",
+      "scenario": {
+        "symptoms": "Personalization degrades silently for 12% of users. Our monitoring shows healthy stream ingestion lag (under 2 seconds), but direct queries to the online store reveal engagement features that are 36 hours old.",
+        "interviewerSetup": "Monitoring tracks only stream ingestion lag. It misses pipeline drops (e.g. parsing errors, dead letter queue routing) that prevent the online store from actually receiving updates."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-online-store",
+          "n-monitoring"
+        ],
+        "edgeIds": [
+          "e14"
+        ],
+        "headline": "Silent feature staleness masked by healthy ingestion metrics"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 2,
+            "required": true,
+            "goal": "Monitor and ensure the online store is receiving fresh data within SLAs.",
+            "opener": "Our stream ingestion metrics look perfectly healthy, yet the online store has 36-hour-old data for some users. Looking at the online store and monitoring setup, what are we missing and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that ingestion lag misses pipeline drops, and proposes emitting watermarks or comparing event timestamps to system time at the serving layer.",
+              "adequate": "Suggests adding monitoring to the stream processor's output or error logs.",
+              "weak": "Suggests checking Kafka for dropped messages."
+            },
+            "probes": [
+              "Where exactly should we measure the timestamp?",
+              "How do we handle features that naturally update infrequently versus ones that update every minute?"
+            ],
+            "hints": [
+              "Kafka consumer lag only tells us that events are being pulled from the stream, not that they are successfully making it into the online store.",
+              "If an event was generated at 10:00 AM, how do we verify when it actually arrived and is ready for serving?"
+            ],
+            "referenceFix": "Establish end-to-end freshness monitoring by comparing the event timestamp stored in the online store to the current system time.",
+            "misconceptions": [
+              {
+                "id": "monitoring.job_failures",
+                "pattern": "Alert on Flink job failures",
+                "challenge": "The Flink job isn't failing; it's silently dropping malformed events, so it thinks it's processing successfully. How do we measure actual data freshness?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "feature-store/point-in-time-leakage",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Training Pipeline Leakage Inflates Offline AUC",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.pit_joins",
+      "scenario": {
+        "symptoms": "A new fraud model shows an incredible 0.98 AUC offline. However, when deployed to shadow traffic, it achieves only 0.71. Data science suspects label leakage.",
+        "interviewerSetup": "The training pipeline queries the offline store by joining the label to the latest feature row per user. It ignores event timestamps, joining future feature values (updated after the fraud occurred) to historical labels."
+      },
+      "incident": {
+        "nodeIds": [
+          "c-training",
+          "n-offline-store"
+        ],
+        "edgeIds": [
+          "e11"
+        ],
+        "headline": "Future feature values leak into historical training data"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 3,
+            "required": true,
+            "goal": "Construct historical training data without leaking future feature values.",
+            "opener": "Our offline training metrics look suspiciously perfect, but the model performs poorly in shadow traffic. Take a look at the offline store and the training pipeline—what's causing the leakage and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies label leakage and explains point-in-time (AS OF) joins, ensuring the training query only uses feature values strictly prior to the label's timestamp.",
+              "adequate": "Identifies that future data is being used and suggests filtering by date, but misses the exact AS OF join mechanics.",
+              "weak": "Suggests removing nulls or retraining the model."
+            },
+            "probes": [
+              "How do we efficiently perform point-in-time joins on massive datasets?",
+              "What metadata must every feature record include to support this?"
+            ],
+            "hints": [
+              "The training job is joining the fraud label to the latest available feature row for that user, regardless of when the feature was updated.",
+              "If a fraud event happened on Tuesday, should the model train on feature values updated on Thursday?"
+            ],
+            "referenceFix": "Implement point-in-time joins by ensuring all offline features have event timestamps, and querying for the latest feature value prior to the label's timestamp.",
+            "misconceptions": [
+              {
+                "id": "leakage.filter_nulls",
+                "pattern": "Filter out null values",
+                "challenge": "Nulls aren't the problem. The training job is seeing data that didn't exist at the time of the fraud. How do we restrict the join to only what was known then?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "feature-store/silent-inplace-update",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Live Model Scores Swing After Feature Update",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.versioning",
+      "scenario": {
+        "symptoms": "Fraud scores swing wildly for all production traffic. A data engineering team just ran a backfill job to push a new version of the user risk feature to the online store.",
+        "interviewerSetup": "The sync job overwrote the existing feature keys in-place. The live production models, which were trained on the old version's scale and semantics, are now receiving incompatible v2 data."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-sync-job",
+          "n-online-store",
+          "n-registry"
+        ],
+        "edgeIds": [
+          "e13"
+        ],
+        "headline": "In-place feature backfill breaks live model semantics"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 3,
+            "required": true,
+            "goal": "Manage feature updates safely without disrupting live models.",
+            "opener": "The backfill job just updated the risk feature, and now our live fraud models are outputting erratic scores. Looking at the sync job and the online store, what went wrong and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies the backwards-incompatible in-place update and proposes immutable feature versioning, where models pin to a version and backfills write to new keys.",
+              "adequate": "Suggests versioning the features but lacks a clear mechanism for how models and backfills coordinate.",
+              "weak": "Suggests stopping the backfill or rolling back the data manually."
+            },
+            "probes": [
+              "How should the serving API know which version of a feature to request?",
+              "What is the cleanup lifecycle for old feature versions?"
+            ],
+            "hints": [
+              "The backfill job overwrote the existing feature keys, but the models calling the API were still expecting the old semantics.",
+              "How do we deploy database schema changes or API updates without breaking existing clients? Can we apply the same concept to features?"
+            ],
+            "referenceFix": "Implement immutable feature versions (e.g., appending _v2 to keys). New logic creates a new version, triggers a backfill to those new keys, and models explicitly pin to the version they expect.",
+            "misconceptions": [
+              {
+                "id": "versioning.retrain_now",
+                "pattern": "Re-train the models immediately",
+                "challenge": "Training takes hours, and production is broken right now. How can we update the online store without breaking models still running the old logic?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
     }
   ]
 }

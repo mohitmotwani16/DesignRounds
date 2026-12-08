@@ -1,264 +1,609 @@
 {
+  "schemaVersion": 2,
   "promptId": "visual-search",
   "packVersion": "pack-3550701e",
   "inputsFingerprint": "8a864386611a8d0b02fb6abfe91c2922f2ad4af93c25b73118e06172ddad90e1",
+  "design": {
+    "summary": "This architecture supports real-time visual search and continuous catalog ingestion. User queries are cropped, embedded, and searched against a main vector index and a fast-updating fresh index, then re-ranked. New catalog images are asynchronously embedded by GPU workers and inserted into the fresh index, which is periodically merged into the main index by a batch job.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-mobile",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "mobile",
+            "label": "Mobile App"
+          }
+        },
+        {
+          "id": "gw",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "search-api",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "search-service",
+            "label": "Search Service"
+          }
+        },
+        {
+          "id": "detect",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "vision",
+            "label": "Vision Detector"
+          }
+        },
+        {
+          "id": "embed-query",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "embedding",
+            "label": "Query Encoder"
+          }
+        },
+        {
+          "id": "rerank",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "model-serving",
+            "label": "Re-ranker"
+          }
+        },
+        {
+          "id": "idx-main",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "vector-db",
+            "label": "Main Vector DB"
+          }
+        },
+        {
+          "id": "idx-fresh",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "vector-db",
+            "label": "Fresh Vector DB"
+          }
+        },
+        {
+          "id": "meta-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "document-db",
+            "label": "Metadata Store"
+          }
+        },
+        {
+          "id": "ingest-api",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 430
+          },
+          "data": {
+            "kind": "service",
+            "label": "Ingest Service"
+          }
+        },
+        {
+          "id": "queue",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 430
+          },
+          "data": {
+            "kind": "queue",
+            "label": "Indexing Queue"
+          }
+        },
+        {
+          "id": "embed-worker",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 430
+          },
+          "data": {
+            "kind": "worker",
+            "label": "GPU Workers"
+          }
+        },
+        {
+          "id": "img-store",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 560
+          },
+          "data": {
+            "kind": "image-store",
+            "label": "Image Store"
+          }
+        },
+        {
+          "id": "batch-reembed",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 560
+          },
+          "data": {
+            "kind": "batch-job",
+            "label": "Batch Merge Job"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e-gw",
+          "source": "c-mobile",
+          "target": "gw",
+          "label": "Search/Upload"
+        },
+        {
+          "id": "e-search",
+          "source": "gw",
+          "target": "search-api",
+          "label": "Query"
+        },
+        {
+          "id": "e-crop",
+          "source": "search-api",
+          "target": "detect",
+          "label": "Crop"
+        },
+        {
+          "id": "e-embed",
+          "source": "search-api",
+          "target": "embed-query",
+          "label": "Embed"
+        },
+        {
+          "id": "e-main",
+          "source": "search-api",
+          "target": "idx-main",
+          "label": "ANN Search"
+        },
+        {
+          "id": "e-fresh",
+          "source": "search-api",
+          "target": "idx-fresh",
+          "label": "Recent ANN"
+        },
+        {
+          "id": "e-meta",
+          "source": "search-api",
+          "target": "meta-db",
+          "label": "Hydrate"
+        },
+        {
+          "id": "e-rerank",
+          "source": "search-api",
+          "target": "rerank",
+          "label": "Candidates"
+        },
+        {
+          "id": "e-ingest",
+          "source": "gw",
+          "target": "ingest-api",
+          "label": "Upload"
+        },
+        {
+          "id": "e-save-img",
+          "source": "ingest-api",
+          "target": "img-store",
+          "label": "Image"
+        },
+        {
+          "id": "e-save-meta",
+          "source": "ingest-api",
+          "target": "meta-db",
+          "label": "Metadata"
+        },
+        {
+          "id": "e-enqueue",
+          "source": "ingest-api",
+          "target": "queue",
+          "label": "Event",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-dequeue",
+          "source": "queue",
+          "target": "embed-worker",
+          "label": "Task",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-fetch-img",
+          "source": "embed-worker",
+          "target": "img-store",
+          "label": "Fetch"
+        },
+        {
+          "id": "e-upsert",
+          "source": "embed-worker",
+          "target": "idx-fresh",
+          "label": "Vector"
+        },
+        {
+          "id": "e-batch-read",
+          "source": "batch-reembed",
+          "target": "img-store",
+          "label": "Corpus"
+        },
+        {
+          "id": "e-batch-clear",
+          "source": "batch-reembed",
+          "target": "idx-fresh",
+          "label": "Clear"
+        },
+        {
+          "id": "e-batch-write",
+          "source": "batch-reembed",
+          "target": "idx-main",
+          "label": "Merge"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "visual-search/index_lag_new_catalog",
-      "title": "New Catalog Images Missing from Visual Search for 12 Hours",
+      "id": "visual-search/stale-out-of-stock",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Out-of-Stock Items in Results",
+      "minutes": 2,
+      "parentAgendaItemId": "hl.architecture",
+      "scenario": {
+        "symptoms": "Customer support reports that 15% of the items users tap from visual search results show an 'Out of Stock' page, lowering our conversion rate.",
+        "interviewerSetup": "The vector database finds items that look visually similar, but it does not track real-time inventory. The search service is passing these matches straight to the user without checking the stock status in the metadata store."
+      },
+      "incident": {
+        "nodeIds": [
+          "search-api",
+          "meta-db"
+        ],
+        "edgeIds": [
+          "e-meta"
+        ],
+        "headline": "Visual search returns out-of-stock inventory."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "requirements",
+            "weight": 1,
+            "required": true,
+            "goal": "Filter out items that cannot be purchased before presenting results to the user.",
+            "opener": "Users are complaining that 15% of the items they tap from visual search are actually out of stock. Looking at the search service and metadata store, what's missing in our retrieval flow and how do we fix it?",
+            "evidence": {
+              "strong": "Fetches candidates from the Metadata Store, checks their stock status, filters out the out-of-stock items, and fetches a few extra items from the Vector DB initially to ensure K results are still returned.",
+              "adequate": "Hydrates from the Metadata Store and filters out-of-stock items before returning the payload to the client.",
+              "weak": "Suggests updating the Vector DB every time an item's stock changes, which would cause an unsustainable write volume."
+            },
+            "probes": [
+              "If we filter out 5 out-of-stock items, we only have 5 results left to show. How do we ensure we always return 10 items?"
+            ],
+            "hints": [
+              "The vector DB returns IDs that are visually similar, but does it know which ones are currently sitting in the warehouse?",
+              "Where does the system store real-time inventory status, and when should the search service check it?"
+            ],
+            "referenceFix": "Hydrate the ANN candidate IDs from the Metadata Store and filter out `stock == 0` before rendering. Over-fetch from the Vector DB (e.g., ask for 30 to return 10) to account for filtered items.",
+            "misconceptions": [
+              {
+                "id": "sync.vector.db",
+                "pattern": "We should update the vector DB to delete the item when stock hits 0.",
+                "challenge": "Stock fluctuates wildly during flash sales. Do we really want to rebuild the ANN index graph for every inventory update?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "visual-search/cross-encoder-latency",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Cross-Encoder Blows Latency SLO",
+      "minutes": 3,
+      "parentAgendaItemId": "deep.rerank",
+      "scenario": {
+        "symptoms": "The p99 latency for mobile visual search has spiked to 3.5 seconds. APM metrics show the search service spends 3.2 seconds of that waiting on the re-ranker service.",
+        "interviewerSetup": "The search service fetches 200 raw candidates from the vector indices and sends them all to the re-ranker, which evaluates them sequentially through a heavy cross-encoder model on CPUs."
+      },
+      "incident": {
+        "nodeIds": [
+          "search-api",
+          "rerank"
+        ],
+        "edgeIds": [
+          "e-rerank"
+        ],
+        "headline": "Search latency spikes due to heavy re-ranking payload."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 2,
+            "required": true,
+            "goal": "Reduce re-ranker latency to meet the SLO without destroying relevance.",
+            "opener": "Our p99 latency for visual search just hit 3.5 seconds. APM shows the search service is spending 3.2 seconds waiting on the re-ranker. Why is this bottlenecking, and how do we speed it up?",
+            "evidence": {
+              "strong": "Identifies the large candidate list as the bottleneck. Proposes trimming to the top 20-40 candidates before calling the re-ranker, and batching the inference on a GPU. Explicitly names the tradeoff between latency and recall.",
+              "adequate": "Suggests trimming the list to a top-K before sending to the re-ranker to save time.",
+              "weak": "Just scales up the number of re-ranker instances, which doesn't solve the per-request sequential latency."
+            },
+            "probes": [
+              "If we only send 20 items to the re-ranker instead of 200, what happens to our search quality metrics?"
+            ],
+            "hints": [
+              "Does the search service really need to send all 200 candidates to the heavy cross-encoder?",
+              "How can we reduce the payload size per request and speed up the processing of the remaining items?"
+            ],
+            "referenceFix": "Trim the ANN result set to the top 30 candidates before making the network call to the re-ranker, and batch the re-ranker inference on a GPU.",
+            "misconceptions": [
+              {
+                "id": "cache.reranker",
+                "pattern": "We should cache the re-ranker results in Redis to skip the model inference.",
+                "challenge": "Visual search queries are raw image crops from a user's camera; they are highly unique. Will a cache hit rate be high enough to solve our p99 latency?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "visual-search/fresh-index-oom",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Fresh Index Crashes Constantly",
       "minutes": 4,
       "parentAgendaItemId": "deep.freshness",
       "scenario": {
-        "symptoms": "Merchants upload inventory photos but visual search returns no matches until next day. Marketing campaign underperforms because index embedding pipeline batches nightly.",
-        "interviewerSetup": "Embedding workers run daily batch over object storage; no incremental index updates on upload webhook."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-upload", "type": "systemNode", "position": { "x": 60, "y": 150 }, "data": { "kind": "ingestion", "label": "Image Upload" } },
-          { "id": "node-batch", "type": "systemNode", "position": { "x": 260, "y": 300 }, "data": { "kind": "cron", "label": "Nightly Embed Job" } },
-          { "id": "node-index", "type": "systemNode", "position": { "x": 460, "y": 150 }, "data": { "kind": "embedding", "label": "Vector Index" } },
-          { "id": "node-query", "type": "systemNode", "position": { "x": 260, "y": 80 }, "data": { "kind": "search-service", "label": "Visual Search API" } }
-        ],
-        "edges": [
-          { "id": "e-upload-wait", "source": "node-upload", "target": "node-batch", "label": "Wait until batch" },
-          { "id": "e-batch-index", "source": "node-batch", "target": "node-index", "label": "Bulk upsert" },
-          { "id": "e-query-index", "source": "node-query", "target": "node-index", "label": "Stale corpus" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "The Fresh Vector DB instances are frequently OOM-crashing. When they crash, newly uploaded products vanish from search results for hours.",
+        "interviewerSetup": "The fresh index holds unoptimized vectors in RAM. It relies on the batch job to periodically merge its contents into the main index and clear it. The batch job has been silently failing, causing unbounded growth in the fresh index."
       },
       "incident": {
-        "nodeIds": ["node-batch", "node-index"],
-        "edgeIds": ["e-upload-wait"],
-        "headline": "Batch-only indexing pipeline leaves new product images unsearchable for hours"
+        "nodeIds": [
+          "idx-fresh",
+          "batch-reembed"
+        ],
+        "edgeIds": [
+          "e-batch-clear"
+        ],
+        "headline": "Fresh index memory exhausted due to merge failure."
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_index_freshness",
-          "stage": "incident",
-          "dimension": "scalability",
-          "weight": 3,
-          "required": true,
-          "goal": "Near-real-time embedding and index upsert on catalog changes with SLA on freshness.",
-          "opener": "Shoppers can't find products by photo until tomorrow. How fast do new images enter the visual index?",
-          "evidence": {
-            "strong": "Event-driven embed on upload, streaming upsert to vector DB, freshness SLA metrics, backfill plus incremental, dual write during model upgrades.",
-            "adequate": "Hourly batch micro-batches.",
-            "weak": "Daily batch only."
-          },
-          "misconceptions": [{ "id": "fresh.scan", "pattern": "Full re-scan of bucket is enough for updates.", "challenge": "How long to re-embed 100M images nightly?" }],
-          "probes": ["What triggers embedding?", "How do you update index without full rebuild?"],
-          "hints": ["Upload event should enqueue embed.", "Incremental upsert beats full rebuild."],
-          "referenceFix": "Streaming pipeline from upload to embed to vector upsert within minutes."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 2,
+            "required": true,
+            "goal": "Identify the broken lifecycle dependency and protect the fresh index from crashing.",
+            "opener": "The fresh vector index is repeatedly running out of memory and crashing. It's meant to be a small temporary index for new items. Why is it blowing up, and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies the broken merge job as the root cause of the unbounded growth. Fixes the batch job, adds alerting on its success, and implements a memory circuit breaker or LRU eviction in the fresh index so it degrades gracefully instead of crashing.",
+              "adequate": "Notices the batch job isn't clearing it and suggests fixing the job and adding alerts.",
+              "weak": "Suggests permanently increasing the RAM for the fresh index without identifying why it's growing infinitely."
+            },
+            "probes": [
+              "If the batch job fails again in the future, how do we ensure the fresh index stays up, even if it has to drop some vectors?"
+            ],
+            "hints": [
+              "The fresh index holds recent items in memory. If it keeps growing until it crashes, what component is failing to clean it up?",
+              "Look at the batch job. If it stops running, the fresh index never gets merged into the main index. How can we protect the fresh index from crashing when this happens?"
+            ],
+            "referenceFix": "Fix the failing batch merge job, add alerting for job failures, and enforce a memory limit or eviction policy on the fresh index to prevent future OOMs.",
+            "misconceptions": [
+              {
+                "id": "scale.ram",
+                "pattern": "We just need to provision larger instances for the fresh index.",
+                "challenge": "If the catalog keeps growing, won't it just OOM again tomorrow? What is supposed to be emptying this index?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "visual-search/model_upgrade_reembed",
-      "title": "Embedding Model Upgrade Requires Full Reindex",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.reembed",
-      "scenario": {
-        "symptoms": "Team ships v2 vision model with incompatible embedding space; mixed v1/v2 vectors in same index collapse search relevance until full 5-day reembed completes.",
-        "interviewerSetup": "Single index accepts vectors from both models without version partition or query-time model tag."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-v1", "type": "systemNode", "position": { "x": 80, "y": 120 }, "data": { "kind": "vision", "label": "Embed Model v1" } },
-          { "id": "node-v2", "type": "systemNode", "position": { "x": 80, "y": 220 }, "data": { "kind": "vision", "label": "Embed Model v2" } },
-          { "id": "node-index", "type": "systemNode", "position": { "x": 300, "y": 170 }, "data": { "kind": "embedding", "label": "Shared Vector Index" } },
-          { "id": "node-query", "type": "systemNode", "position": { "x": 500, "y": 170 }, "data": { "kind": "search-service", "label": "Query (v2)" } }
-        ],
-        "edges": [
-          { "id": "e-v1-index", "source": "node-v1", "target": "node-index", "label": "Legacy vectors" },
-          { "id": "e-v2-index", "source": "node-v2", "target": "node-index", "label": "Mixed space" },
-          { "id": "e-query-index", "source": "node-query", "target": "node-index", "label": "Irrelevant NN" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
-      },
-      "incident": {
-        "nodeIds": ["node-index", "node-v2"],
-        "edgeIds": ["e-v2-index"],
-        "headline": "Incompatible embedding models cohabiting one index destroy nearest-neighbor semantics"
-      },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_reembed_strategy",
-          "stage": "incident",
-          "dimension": "architecture",
-          "weight": 3,
-          "required": true,
-          "goal": "Plan model upgrades with separate index versions, dual-write reembed, and cutover once coverage met.",
-          "opener": "We upgraded the vision model and search quality collapsed mid-reindex. How do you roll out a new embedding model?",
-          "evidence": {
-            "strong": "Versioned indices, query uses matching model version, background reembed with progress, flip traffic at threshold, never mix spaces in one index.",
-            "adequate": "Big bang offline reindex with downtime.",
-            "weak": "In-place mix of old and new vectors."
-          },
-          "misconceptions": [{ "id": "re.norm", "pattern": "Assumes L2 normalize makes different models compatible.", "challenge": "Are v1 and v2 vectors in the same semantic space?" }],
-          "probes": ["When do you cut query traffic to v2 index?", "How track reembed progress?"],
-          "hints": ["Separate index per model version.", "Dual query during migration if needed."],
-          "referenceFix": "Build v2 index in parallel, reembed all items, cutover query when complete."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "visual-search/ann_index_stale_deleted",
-      "title": "Deleted Products Still Appear in Visual Matches",
-      "minutes": 3,
+      "id": "visual-search/main-index-memory-exhaustion",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Main Index Thrashing at Scale",
+      "minutes": 4,
       "parentAgendaItemId": "deep.index",
       "scenario": {
-        "symptoms": "Users tap visually similar items and land on 404 product pages for delisted SKUs. Vector index retains embeddings after catalog tombstone without delete propagation.",
-        "interviewerSetup": "Catalog service marks items deleted in SQL but vector DB upsert pipeline has no delete events."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-catalog", "type": "systemNode", "position": { "x": 60, "y": 150 }, "data": { "kind": "database", "label": "Product Catalog" } },
-          { "id": "node-stream", "type": "systemNode", "position": { "x": 260, "y": 300 }, "data": { "kind": "t-kafka", "label": "Change Events" } },
-          { "id": "node-index", "type": "systemNode", "position": { "x": 460, "y": 150 }, "data": { "kind": "embedding", "label": "Vector Index" } },
-          { "id": "node-api", "type": "systemNode", "position": { "x": 260, "y": 80 }, "data": { "kind": "search-service", "label": "Visual Search" } }
-        ],
-        "edges": [
-          { "id": "e-cat-stream", "source": "node-catalog", "target": "node-stream", "label": "Deletes" },
-          { "id": "e-stream-skip", "source": "node-stream", "target": "node-index", "label": "Delete not consumed" },
-          { "id": "e-api-index", "source": "node-api", "target": "node-index", "label": "Returns ghost SKUs" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "The main vector index just crossed 500 million items. The database nodes are now constantly paging to disk, dropping throughput by 80% and causing 4-second latency spikes.",
+        "interviewerSetup": "Storing 500 million uncompressed FP32 vectors (e.g., 768 dimensions) takes over 1.5TB of RAM. The index no longer fits in memory, forcing OS disk thrashing. The fix requires vector quantization."
       },
       "incident": {
-        "nodeIds": ["node-index", "node-stream"],
-        "edgeIds": ["e-stream-skip"],
-        "headline": "Vector index lacks delete propagation for delisted catalog items"
+        "nodeIds": [
+          "idx-main"
+        ],
+        "edgeIds": [],
+        "headline": "Index size exceeds cluster RAM, causing disk thrashing."
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_index_lifecycle",
-          "stage": "incident",
-          "dimension": "data",
-          "weight": 3,
-          "required": true,
-          "goal": "Keep visual index consistent with catalog via CDC deletes and post-filter on live catalog.",
-          "opener": "Visual search recommends products that no longer exist. How do removals flow to the index?",
-          "evidence": {
-            "strong": "CDC delete to vector DB, periodic consistency sweeps, filter NN results against catalog service, tombstone metadata in index.",
-            "adequate": "Weekly full rebuild only.",
-            "weak": "Insert-only index updates."
-          },
-          "misconceptions": [{ "id": "idx.add", "pattern": "Thinks index only needs inserts for new items.", "challenge": "What happens when SKU is delisted?" }],
-          "probes": ["Can you filter at query time?", "How verify index/catalog parity?"],
-          "hints": ["Deletes are first-class events.", "Post-filter catches lag."],
-          "referenceFix": "Consume delete events for vector removal plus live catalog filter on results."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 3,
+            "required": true,
+            "goal": "Reduce the memory footprint of the vector index so it fits entirely in RAM.",
+            "opener": "We just crossed 500 million vectors in our main index, and the nodes are thrashing to disk, ruining our latency. Adding more RAM is too expensive. How can we fit this index into memory?",
+            "evidence": {
+              "strong": "Computes the raw memory footprint (500M * 768 dims * 4 bytes = ~1.5TB). Suggests compressing vectors using Product Quantization (PQ) or scalar quantization to reduce the footprint by 10-30x. Mentions the tradeoff of slightly lower recall, mitigated by over-fetching and re-ranking.",
+              "adequate": "Suggests vector compression or quantization to reduce the memory footprint, keeping the graph in RAM.",
+              "weak": "Suggests moving the vectors to an SSD-backed SQL database, which would destroy ANN search performance."
+            },
+            "probes": [
+              "If vector compression slightly degrades our distance accuracy, how can we recover that accuracy in the final results shown to the user?"
+            ],
+            "hints": [
+              "Think about the memory required to store a single 768-dimensional float32 vector. Multiply that by 500 million.",
+              "Can we compress the vectors in memory? What technique maps similar vectors to a smaller set of shared representations?"
+            ],
+            "referenceFix": "Apply Product Quantization (PQ) or IVF-PQ to compress the embeddings in memory, reducing RAM usage massively at the cost of slight precision loss, which is handled by the downstream re-ranker.",
+            "misconceptions": [
+              {
+                "id": "shard.more",
+                "pattern": "We should shard the vector database across more machines.",
+                "challenge": "Sharding distributes the RAM usage, but the total RAM cost across the cluster is still the same. How can we reduce the actual bytes required per vector?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "visual-search/rerank_latency_budget",
-      "title": "Heavy Cross-Encoder Rerank Blows Mobile Latency SLO",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.rerank",
+      "id": "visual-search/vector-space-collapse",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Vector Space Collapse on Rollout",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.reembed",
       "scenario": {
-        "symptoms": "Mobile visual search p99 hits 2.8s after adding cross-encoder rerank on 200 ANN candidates sequentially on CPU.",
-        "interviewerSetup": "Two-stage pipeline runs expensive reranker on full candidate list without top-k trim or GPU batching."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-mobile", "type": "systemNode", "position": { "x": 60, "y": 150 }, "data": { "kind": "mobile", "label": "Mobile Client" } },
-          { "id": "node-ann", "type": "systemNode", "position": { "x": 260, "y": 150 }, "data": { "kind": "embedding", "label": "ANN Retrieval" } },
-          { "id": "node-rerank", "type": "systemNode", "position": { "x": 460, "y": 150 }, "data": { "kind": "ml-serving", "label": "Cross-Encoder (200 pairs)" } }
-        ],
-        "edges": [
-          { "id": "e-mob-ann", "source": "node-mobile", "target": "node-ann", "label": "Query image" },
-          { "id": "e-ann-rerank", "source": "node-ann", "target": "node-rerank", "label": "200 candidates" },
-          { "id": "e-rerank-mob", "source": "node-rerank", "target": "node-mobile", "label": "Slow response" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "The ML team just rolled out the v2 vision model to the embedding services. Immediately, visual search results became completely irrelevant—a photo of a shoe returns a lamp.",
+        "interviewerSetup": "The v2 model produces embeddings in a completely different latent space than v1. The query encoder is sending v2 vectors to search against an index filled with v1 vectors, making distances mathematically meaningless."
       },
       "incident": {
-        "nodeIds": ["node-rerank", "node-ann"],
-        "edgeIds": ["e-ann-rerank"],
-        "headline": "Unbounded reranking stage exceeds mobile latency budget after retrieval"
+        "nodeIds": [
+          "embed-query",
+          "embed-worker",
+          "idx-main"
+        ],
+        "edgeIds": [
+          "e-embed",
+          "e-main"
+        ],
+        "headline": "Incompatible vector spaces destroy search relevance."
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_rerank_budget",
-          "stage": "incident",
-          "dimension": "scalability",
-          "weight": 3,
-          "required": true,
-          "goal": "Rerank top-k with batched GPU inference and timeout fallback to ANN ordering.",
-          "opener": "Adding reranking made visual search feel sluggish on phones. How many candidates do you rerank under 300ms?",
-          "evidence": {
-            "strong": "ANN top 50 then batched GPU rerank, cascade lightweight model first, strict stage timeouts, skip rerank on slow path.",
-            "adequate": "Rerank top 20 sequentially on CPU.",
-            "weak": "Rerank entire catalog."
-          },
-          "misconceptions": [{ "id": "rer.all", "pattern": "Believes reranking all ANN hits always helps.", "challenge": "What is p99 if you score 200 pairs serially?" }],
-          "probes": ["What k is enough for quality?", "When skip rerank entirely?"],
-          "hints": ["Batch inference on GPU.", "Timeout to ANN order."],
-          "referenceFix": "Top-40 rerank batched on GPU with 150ms budget; degrade gracefully."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 3,
+            "required": true,
+            "goal": "Identify the vector space mismatch and design a safe migration strategy to the new model.",
+            "opener": "The ML team just rolled out the v2 vision model to our query and worker embedding services. Immediately, search results became completely irrelevant. What broke, and how do we safely upgrade the model?",
+            "evidence": {
+              "strong": "Identifies that v1 and v2 vector spaces are incompatible. Proposes rolling back the services to v1 immediately. Then, runs the batch job to re-embed the entire image corpus into a separate, parallel v2 index. Switches the query encoder and traffic to v2 simultaneously via a routing flag only when the new index is fully built and verified.",
+              "adequate": "Understands the vector spaces are incompatible and suggests doing a full offline re-index before switching traffic over.",
+              "weak": "Tries to write a translation layer between v1 and v2 vectors, or suggests updating vectors in the main index one-by-one while queries are actively failing."
+            },
+            "probes": [
+              "How do you ensure the fresh index is also compatible when you cut over to the v2 model?",
+              "How can we verify the new index is actually better before we route 100% of user traffic to it?"
+            ],
+            "hints": [
+              "What happens when you calculate the distance between a vector generated by a v1 model and a vector generated by a v2 model?",
+              "The two models represent features differently; their embedding spaces are fundamentally incompatible. How can we safely upgrade the database to v2 without breaking live queries?"
+            ],
+            "referenceFix": "Roll back to v1. Use the batch job to build a parallel v2 index. Cut over the query encoder and routing simultaneously to v2 only after the backfill is complete.",
+            "misconceptions": [
+              {
+                "id": "background.update",
+                "pattern": "Leave v2 running and just update the embeddings in the background over the next few days.",
+                "challenge": "If we update them in the background, a v2 query will be compared against a random mix of v1 and v2 vectors. Won't that cause terrible search results for days?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
       },
       "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "visual-search/eval_offline_wearable_bias",
-      "title": "Offline Metric Looks Great on Studio Photos Only",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.eval",
-      "scenario": {
-        "symptoms": "Offline recall@10 improves 10% on benchmark but user-shot mirror selfies perform poorly in beta. Eval set lacks noisy real-world query images.",
-        "interviewerSetup": "Evaluation uses curated studio packshots as queries instead of logged user camera uploads."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-eval", "type": "systemNode", "position": { "x": 80, "y": 150 }, "data": { "kind": "evaluation", "label": "Offline Eval (studio)" } },
-          { "id": "node-prod", "type": "systemNode", "position": { "x": 280, "y": 150 }, "data": { "kind": "mobile", "label": "User Query Photos" } },
-          { "id": "node-model", "type": "systemNode", "position": { "x": 480, "y": 150 }, "data": { "kind": "vision", "label": "Visual Search Model" } }
-        ],
-        "edges": [
-          { "id": "e-eval-model", "source": "node-eval", "target": "node-model", "label": "Ship" },
-          { "id": "e-prod-model", "source": "node-prod", "target": "node-model", "label": "Poor real recall" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
-      },
-      "incident": {
-        "nodeIds": ["node-eval", "node-prod"],
-        "edgeIds": ["e-eval-model"],
-        "headline": "Offline evaluation on studio queries misrepresents real-world visual search quality"
-      },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_visual_eval",
-          "stage": "incident",
-          "dimension": "tradeoffs",
-          "weight": 3,
-          "required": true,
-          "goal": "Evaluate on logged user queries with human labels plus slice metrics for noise, lighting, and category.",
-          "opener": "Benchmarks improved but beta users say results are wrong for phone photos. How do you evaluate visual search?",
-          "evidence": {
-            "strong": "Human-judged eval on sampled production queries, slice by capture conditions, A/B on click-through to product, hard negative mining from confusions.",
-            "adequate": "Studio dataset only.",
-            "weak": "Eyeball 10 examples."
-          },
-          "misconceptions": [{ "id": "eval.studio", "pattern": "Assumes catalog packshots represent user queries.", "challenge": "Do users photograph items in the same lighting as studio?" }],
-          "probes": ["Where do eval queries come from?", "Which slices matter most?"],
-          "hints": ["Log production queries for eval.", "Slice metrics expose weak domains."],
-          "referenceFix": "Production-sampled eval set with human relevance labels; gate releases on slice metrics."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

@@ -1,104 +1,334 @@
 {
+  "schemaVersion": 2,
   "promptId": "ecommerce-warehouse",
   "packVersion": "pack-5574c858",
   "inputsFingerprint": "6e30a9dd5a681ed24da50b1b1140149d90b5c749af841683df17c9a1c0f9dd8d",
+  "design": {
+    "summary": "This architecture extracts operational data into a landing area using CDC, then transforms it into a dimensional model inside a cloud data warehouse. Airflow orchestrates dbt to handle staging, dimensions, facts, and data quality tests before serving the curated tables to BI dashboards.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-oltp",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "database",
+            "label": "OLTP Database"
+          }
+        },
+        {
+          "id": "c-airflow",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "orchestrator",
+            "label": "Airflow"
+          }
+        },
+        {
+          "id": "c-ingest",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "ingestion",
+            "label": "CDC Ingestion"
+          }
+        },
+        {
+          "id": "c-raw",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "data-lake",
+            "label": "Raw Landing (S3)"
+          }
+        },
+        {
+          "id": "c-dbt",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "etl",
+            "label": "dbt (Transform)"
+          }
+        },
+        {
+          "id": "c-warehouse",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "warehouse",
+            "label": "Cloud Warehouse"
+          }
+        },
+        {
+          "id": "c-dq",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "data-quality",
+            "label": "Data Quality"
+          }
+        },
+        {
+          "id": "c-dim-prod",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "dimension-table",
+            "label": "dim_product"
+          }
+        },
+        {
+          "id": "c-dim-cust",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "dimension-table",
+            "label": "dim_customer"
+          }
+        },
+        {
+          "id": "c-fact-orders",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "fact-table",
+            "label": "fact_order_lines"
+          }
+        },
+        {
+          "id": "c-bi",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "dashboard",
+            "label": "BI Dashboards"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "c-oltp",
+          "target": "c-ingest",
+          "label": "CDC events",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e2",
+          "source": "c-airflow",
+          "target": "c-ingest",
+          "label": "trigger",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e3",
+          "source": "c-ingest",
+          "target": "c-raw",
+          "label": "raw files"
+        },
+        {
+          "id": "e4",
+          "source": "c-raw",
+          "target": "c-warehouse",
+          "label": "load data"
+        },
+        {
+          "id": "e5",
+          "source": "c-airflow",
+          "target": "c-dbt",
+          "label": "trigger",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e6",
+          "source": "c-dbt",
+          "target": "c-warehouse",
+          "label": "SQL commands"
+        },
+        {
+          "id": "e7",
+          "source": "c-dbt",
+          "target": "c-dq",
+          "label": "trigger",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e8",
+          "source": "c-dq",
+          "target": "c-warehouse",
+          "label": "test queries"
+        },
+        {
+          "id": "e9",
+          "source": "c-warehouse",
+          "target": "c-dim-prod",
+          "label": "SCD rows"
+        },
+        {
+          "id": "e10",
+          "source": "c-warehouse",
+          "target": "c-dim-cust",
+          "label": "SCD rows"
+        },
+        {
+          "id": "e11",
+          "source": "c-warehouse",
+          "target": "c-fact-orders",
+          "label": "fact rows"
+        },
+        {
+          "id": "e12",
+          "source": "c-dim-prod",
+          "target": "c-bi",
+          "label": "dimension data"
+        },
+        {
+          "id": "e13",
+          "source": "c-dim-cust",
+          "target": "c-bi",
+          "label": "dimension data"
+        },
+        {
+          "id": "e14",
+          "source": "c-fact-orders",
+          "target": "c-bi",
+          "label": "aggregated facts"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "ecommerce-warehouse/duplicate-order-lines-in-fact",
-      "title": "Duplicate order lines inflate revenue fact table",
+      "id": "ecommerce-warehouse/dashboard-timeout-full-scan",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Dashboard timeouts on date filter",
+      "minutes": 2,
+      "parentAgendaItemId": "deep.layout",
+      "scenario": {
+        "symptoms": "The Daily Sales dashboard takes 3 minutes to load and frequently times out. Warehouse compute costs spiked 5x. Query logs show that filtering by order_date scans the entire 500GB fact table every time.",
+        "interviewerSetup": "The fact table was created without partitioning. Every time the BI tool queries a specific date range, the warehouse must scan all historical data instead of pruning files."
+      },
+      "incident": {
+        "nodeIds": [
+          "c-fact-orders",
+          "c-bi"
+        ],
+        "edgeIds": [
+          "e14"
+        ],
+        "headline": "Dashboard date filters cause full table scans."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 1,
+            "required": true,
+            "goal": "Optimize the fact table layout to prune data during date-filtered queries.",
+            "opener": "The Daily Sales dashboard is timing out and scanning the whole fact table when filtering by date. What's missing in our layout and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies the missing partition key and proposes partitioning fact_order_lines by order_date so queries only scan the relevant daily partitions.",
+              "adequate": "Suggests adding an index or partitioning, but lacks specifics on the partition key.",
+              "weak": "Suggests throwing more compute at the warehouse, caching the dashboard, or denormalizing more data."
+            },
+            "probes": [
+              "How does partitioning differ from clustering in a columnar warehouse?"
+            ],
+            "hints": [
+              "Look at how the data is physically stored on disk.",
+              "If we only want yesterday's data, how can the database know which files to skip without opening them?"
+            ],
+            "referenceFix": "Recreate the fact_order_lines table with partitioning on order_date. Optionally cluster by frequently filtered columns like region or product_id.",
+            "misconceptions": [
+              {
+                "id": "cache.more_compute",
+                "pattern": "We should just increase the warehouse cluster size.",
+                "challenge": "That increases costs even more. How can we reduce the amount of data scanned in the first place?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "ecommerce-warehouse/shipping-double-counted",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Shipping revenue double-counted",
       "minutes": 3,
       "parentAgendaItemId": "deep.grain",
       "scenario": {
-        "symptoms": "Daily revenue KPI jumped 12% without sales growth. Analysts found duplicate line items per order after replaying checkout events twice.",
-        "interviewerSetup": "Fact table grain is order line but ETL dedupes only on order id not line id; at-least-once ingest replay duplicated rows."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-checkout",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "stream",
-              "label": "Checkout events"
-            }
-          },
-          {
-            "id": "n-etl",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Fact ETL"
-            }
-          },
-          {
-            "id": "n-fact",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "fact-table",
-              "label": "Order fact"
-            }
-          },
-          {
-            "id": "n-bi",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 280
-            },
-            "data": {
-              "kind": "dashboard",
-              "label": "Revenue KPI"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-checkout",
-            "target": "n-etl",
-            "label": "Replay dupes"
-          },
-          {
-            "id": "e2",
-            "source": "n-etl",
-            "target": "n-fact",
-            "label": "Append lines"
-          },
-          {
-            "id": "e3",
-            "source": "n-fact",
-            "target": "n-bi",
-            "label": "Inflated sum"
-          }
-        ]
+        "symptoms": "Total shipping revenue in the BI dashboard is 15% higher than the payments ledger. Drill-down shows that for an order with 4 items and a $10 shipping fee, the dashboard reports $40 in shipping for that order.",
+        "interviewerSetup": "The fact table grain is one row per order line, but order-level measures (like shipping or flat discounts) are duplicated across all lines for an order. Summing them inflates the total."
       },
       "incident": {
         "nodeIds": [
-          "n-etl",
-          "n-fact"
+          "c-warehouse",
+          "c-fact-orders",
+          "c-dbt"
         ],
         "edgeIds": [
-          "e1",
-          "e2"
+          "e6",
+          "e11"
         ],
-        "headline": "Wrong dedupe key duplicated fact rows"
+        "headline": "Order-level measures are duplicated across order lines."
       },
       "miniPack": {
         "agenda": [
@@ -106,31 +336,30 @@
             "id": "incident.fix",
             "stage": "incident",
             "dimension": "data",
-            "weight": 3,
+            "weight": 2,
             "required": true,
-            "goal": "Declare the fact grain and handle order-level amounts without double counting.",
-            "opener": "Revenue KPI inflated—the fact grain and dedupe path is highlighted. What grain should the fact have?",
+            "goal": "Correctly handle order-level measures in a line-level fact table to prevent double-counting.",
+            "opener": "Our BI shipping revenue is inflated, and it looks like shipping fees are multiplying on multi-item orders. What broke in our fact table design and how do we fix it?",
             "evidence": {
-              "strong": "Declares one row per order line, keeps order-level amounts (shipping, order discounts) in an order-level fact or allocates them to lines with a stated rule, and shows why repeating them on each line overstates revenue.",
-              "adequate": "Picks the order-line grain but puts the shipping fee on every line or leaves header measures unresolved.",
-              "weak": "Never states a grain, or mixes order-level and line-level rows in one table."
+              "strong": "Identifies the grain mismatch. Proposes either allocating the shipping fee proportionally across lines (e.g., by weight or price) or keeping shipping strictly in an order-level fact table, noting the trade-offs of each.",
+              "adequate": "Recognizes the duplication and suggests dividing the shipping fee by the number of lines, without considering edge cases like partial returns.",
+              "weak": "Suggests distinct counts, deduplicating in BI, or changing the fact table grain to order level (losing product details)."
             },
-            "misconceptions": [
-              {
-                "id": "grain.repeat_header",
-                "pattern": "Thinks repeating the order's shipping fee on each line is harmless.",
-                "challenge": "An order has four items and a fee of one hundred rupees: what does summing the fee over your fact rows give?"
-              }
-            ],
             "probes": [
-              "What happens to average order value if you compute it from line-level rows?",
-              "How would you allocate an order-wide discount across its items?"
+              "If we allocate the shipping fee by line item price, what happens if one item is returned?"
             ],
             "hints": [
-              "Count what one row represents before choosing measures.",
-              "Order-level amounts either get their own table or a clear allocation rule."
+              "What is the grain of fact_order_lines compared to the grain of a shipping fee?",
+              "If an order has 3 lines and a $10 fee, what happens when you SUM(shipping_fee)?"
             ],
-            "referenceFix": "Define grain as order_line_id, idempotent merge on natural key, track ingest offsets, reconcile counts to OLTP, and assert uniqueness constraints."
+            "referenceFix": "Allocate order-level amounts down to the line level proportionally (e.g., by line item revenue) during the dbt transformation, or split fact_orders and fact_order_lines into separate tables.",
+            "misconceptions": [
+              {
+                "id": "bi.avg_measure",
+                "pattern": "We should change the BI aggregation from SUM to AVG for shipping.",
+                "challenge": "What if an analyst wants the total shipping revenue for a whole month?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -139,102 +368,28 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "ecommerce-warehouse/scd2-gap-lost-history",
-      "title": "Product rename broke historical reporting",
-      "minutes": 3,
+      "id": "ecommerce-warehouse/product-rename-rewrote-history",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Product rename erased history",
+      "minutes": 4,
       "parentAgendaItemId": "deep.history",
       "scenario": {
-        "symptoms": "Category performance YoY report shows NULL category for half of last year after SKU merge. SCD2 effective dates have a gap day without overlap handling.",
-        "interviewerSetup": "Dimension update closed old row at midnight UTC but new row started next day leaving gap; reports use inner join."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-pim",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Product master"
-            }
-          },
-          {
-            "id": "n-etl",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "SCD2 loader"
-            }
-          },
-          {
-            "id": "n-dim",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "dimension-table",
-              "label": "Product dim"
-            }
-          },
-          {
-            "id": "n-rpt",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 280
-            },
-            "data": {
-              "kind": "dashboard",
-              "label": "Category report"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-pim",
-            "target": "n-etl",
-            "label": "Rename SKU"
-          },
-          {
-            "id": "e2",
-            "source": "n-etl",
-            "target": "n-dim",
-            "label": "Gap day"
-          },
-          {
-            "id": "e3",
-            "source": "n-dim",
-            "target": "n-rpt",
-            "label": "NULL join"
-          }
-        ]
+        "symptoms": "Marketing renamed the 'Audio' category to 'Headphones'. Now, Year-over-Year reports show 0 sales for 'Audio' last year, and 'Headphones' suddenly claims all historical sales.",
+        "interviewerSetup": "The dim_product table is using SCD Type 1 (overwrite), which updates the record in-place. Past facts joined to this dimension now reflect the new category name."
       },
       "incident": {
         "nodeIds": [
-          "n-dim"
+          "c-dim-prod",
+          "c-bi"
         ],
         "edgeIds": [
-          "e2"
+          "e12"
         ],
-        "headline": "SCD2 effective date gap lost dimension history"
+        "headline": "Dimension overwrites rewrite historical fact reports."
       },
       "miniPack": {
         "agenda": [
@@ -242,31 +397,30 @@
             "id": "incident.fix",
             "stage": "incident",
             "dimension": "data",
-            "weight": 3,
+            "weight": 2,
             "required": true,
-            "goal": "Choose how dimension changes (product category, customer region) are kept, per reporting need.",
-            "opener": "Historical category report has holes—the SCD2 timeline is highlighted. How do you fix history?",
+            "goal": "Preserve historical dimension attributes at the time of the transaction for accurate point-in-time reporting.",
+            "opener": "Marketing renamed a product category, and now our historical reports for that category are rewritten. What's wrong with our dimension model and how do we fix it?",
             "evidence": {
-              "strong": "Asks which view the business wants, then uses SCD Type 2 with validity dates and a surrogate key per version where history matters and Type 1 overwrites where it doesn't, with facts pointing to the version at sale time.",
-              "adequate": "Knows SCD types but applies one type everywhere without tying it to the reports.",
-              "weak": "Overwrites the category in place without noticing past reports change."
+              "strong": "Identifies the use of SCD Type 1. Recommends implementing SCD Type 2 with valid_from, valid_to, and surrogate keys, ensuring facts point to the dimension version active at the time of sale.",
+              "adequate": "Recommends SCD Type 2 or adding a new column for previous_category, but misses the surrogate key routing in the fact table.",
+              "weak": "Suggests keeping a backup of the table, hardcoding the old name in the BI tool, or telling marketing not to rename things."
             },
-            "misconceptions": [
-              {
-                "id": "hist.always_overwrite",
-                "pattern": "Believes updating the dimension row in place is always fine.",
-                "challenge": "Finance closed last year's books by category. What do they see if the category is overwritten today?"
-              }
-            ],
             "probes": [
-              "Which attributes need history and which don't?",
-              "How does a fact row find the right product version?"
+              "How does the ETL pipeline know which version of the product to join when inserting a new order line?"
             ],
             "hints": [
-              "Ask whether reports should use the category at time of sale or today's.",
-              "Versioned dimension rows with validity dates are one standard tool."
+              "What happens to the old category name when the product record is updated in the database?",
+              "How can we store both the old and new category names for the same product without overwriting?"
             ],
-            "referenceFix": "Close prior row at T, open new row at T with no gaps, use inclusive/exclusive bounds consistently, test overlap queries, and backfill gap rows."
+            "referenceFix": "Convert dim_product to slowly changing dimension (SCD) Type 2. Add surrogate keys and validity dates. Update the fact table load to join on the product's business key and the order_date BETWEEN valid_from AND valid_to.",
+            "misconceptions": [
+              {
+                "id": "time.fact_update",
+                "pattern": "We should update the old facts to keep pointing to 'Audio'.",
+                "challenge": "Fact tables have billions of rows; updating them is expensive. How can we manage this purely in the dimension?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -275,103 +429,30 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "ecommerce-warehouse/incremental-miss-late-events",
-      "title": "Incremental load missed late-arriving returns",
-      "minutes": 3,
+      "id": "ecommerce-warehouse/incremental-missed-late-updates",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Incremental load missed updates",
+      "minutes": 4,
       "parentAgendaItemId": "deep.incremental",
       "scenario": {
-        "symptoms": "Weekly inventory snapshot understated returns by $2M because incremental job cut off at warehouse close while returns arrived from stores until 3 a.m.",
-        "interviewerSetup": "Incremental watermark uses batch end time without lookback window for late events."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-pos",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "stream",
-              "label": "Store returns"
-            }
-          },
-          {
-            "id": "n-inc",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Incremental job"
-            }
-          },
-          {
-            "id": "n-wh",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "warehouse",
-              "label": "Inventory mart"
-            }
-          },
-          {
-            "id": "n-clock",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 280
-            },
-            "data": {
-              "kind": "service",
-              "label": "Cutoff watermark"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-pos",
-            "target": "n-inc",
-            "label": "Late events"
-          },
-          {
-            "id": "e2",
-            "source": "n-clock",
-            "target": "n-inc",
-            "label": "Hard cutoff"
-          },
-          {
-            "id": "e3",
-            "source": "n-inc",
-            "target": "n-wh",
-            "label": "Undercount"
-          }
-        ]
+        "symptoms": "The daily 1 AM incremental load missed 2,000 order status updates that occurred between 23:58 and 00:05. The raw landing area has the records, but the dbt incremental model skipped them.",
+        "interviewerSetup": "The incremental model filters rigorously on updated_at > max(updated_at) from the target. Transactions committed after the ETL queries max(updated_at) but with timestamps slightly before it, or records delayed in ingestion, are permanently skipped."
       },
       "incident": {
         "nodeIds": [
-          "n-inc",
-          "n-clock"
+          "c-raw",
+          "c-dbt",
+          "c-fact-orders"
         ],
         "edgeIds": [
-          "e2"
+          "e6",
+          "e11"
         ],
-        "headline": "Strict watermark excluded late-arriving facts"
+        "headline": "Incremental batch windows miss late-arriving or long-running transactions."
       },
       "miniPack": {
         "agenda": [
@@ -381,316 +462,100 @@
             "dimension": "reliability",
             "weight": 3,
             "required": true,
-            "goal": "Make the daily load incremental, aware of late updates and deletes, and safe to rerun.",
-            "opener": "Returns after midnight never landed—the incremental watermark is highlighted. How do you handle lateness?",
+            "goal": "Design an idempotent incremental load that safety captures late-arriving records without duplicating data.",
+            "opener": "Our incremental load missed a bunch of midnight updates, even though the raw data is there. What's causing this gap and how do we fix it permanently?",
             "evidence": {
-              "strong": "Loads incrementally by updated_at with a lookback window (or CDC), catches hard deletes, and makes every step idempotent with MERGE on order_line_id or by overwriting whole date partitions; reruns give identical results.",
-              "adequate": "Uses MERGE or partition overwrite but ignores late updates or deletes, or full-reloads everything nightly without considering cost.",
-              "weak": "Appends each night's extract, so a rerun duplicates rows."
+              "strong": "Explains the race condition between transaction commit times, ingestion latency, and rigid high-water marks. Proposes an overlapping lookback window (e.g., - 3 days) combined with an idempotent MERGE on a unique key, or tracking robust replication offsets.",
+              "adequate": "Suggests using a MERGE instead of INSERT, and mentions adjusting the time filter, but lacks clarity on why the lookback window is specifically needed.",
+              "weak": "Suggests running full refreshes every day, adding a sleep before the job, or ignoring late data."
             },
-            "misconceptions": [
-              {
-                "id": "inc.append_only",
-                "pattern": "Thinks appending each day's extract is enough.",
-                "challenge": "Yesterday's load ran twice after a retry. What does revenue for yesterday show now?"
-              },
-              {
-                "id": "inc.updated_at_complete",
-                "pattern": "Believes filtering on updated_at catches every change.",
-                "challenge": "A test order is hard-deleted from the source. How does an updated_at filter ever see that?"
-              }
-            ],
             "probes": [
-              "How do you pick up an order whose status changed a week after purchase?",
-              "What makes rerunning the same day produce the same result?"
+              "If we pull data from the last 3 days every night, how do we prevent duplicating the order lines in the fact table?"
             ],
             "hints": [
-              "Think about what a rerun does to rows that already loaded.",
-              "Upserts on a stable key, or replacing a whole partition, are both rerun-safe."
+              "Think about updated_at vs when the record actually lands in S3.",
+              "If yesterday's job ran at 01:00 and today's runs at 01:00, what happens to a record timestamped 00:59 that arrived at 01:05?"
             ],
-            "referenceFix": "Sliding lookback window, merge job for corrections, event-time vs processing-time watermarks, and monitor lateness histogram."
+            "referenceFix": "Use a sliding lookback window for the incremental filter (e.g., updated_at >= current_date - interval '3 days'). Make the load idempotent by using a MERGE statement on order_line_id.",
+            "misconceptions": [
+              {
+                "id": "batch.sleep",
+                "pattern": "Just delay the Airflow job until 2 AM to make sure all midnight data is in.",
+                "challenge": "What if a source system outage delays data by 6 hours? We'd still miss it."
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "ecommerce-warehouse/refund-double-count",
-      "title": "Refunds counted as revenue and adjustment",
-      "minutes": 3,
+      "id": "ecommerce-warehouse/refunds-mutated-history",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Refunds mutated closed accounting periods",
+      "minutes": 5,
       "parentAgendaItemId": "deep.refunds",
       "scenario": {
-        "symptoms": "Finance close double-subtracted refunds appearing in both gross revenue and refund fact without netting logic. Net revenue off by $800k for the month.",
-        "interviewerSetup": "Separate refund stream loaded into same metric column as positive orders; reports sum both without sign convention."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-orders",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 120
-            },
-            "data": {
-              "kind": "stream",
-              "label": "Orders"
-            }
-          },
-          {
-            "id": "n-ref",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 240
-            },
-            "data": {
-              "kind": "stream",
-              "label": "Refunds"
-            }
-          },
-          {
-            "id": "n-etl",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Transform"
-            }
-          },
-          {
-            "id": "n-fact",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 140
-            },
-            "data": {
-              "kind": "fact-table",
-              "label": "Sales fact"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-orders",
-            "target": "n-etl",
-            "label": "Positive"
-          },
-          {
-            "id": "e2",
-            "source": "n-ref",
-            "target": "n-etl",
-            "label": "Also positive column"
-          },
-          {
-            "id": "e3",
-            "source": "n-etl",
-            "target": "n-fact",
-            "label": "Double impact"
-          }
-        ]
+        "symptoms": "Finance reported that January's total revenue—which closed and locked weeks ago—dropped by $40k when they reran the dashboard today. The CFO is furious about irreproducible reports.",
+        "interviewerSetup": "Refunds are being processed by updating the original order row to amount = 0 or status = 'refunded'. This mutates the past. January's revenue now excludes refunded orders, changing the historical total."
       },
       "incident": {
         "nodeIds": [
-          "n-etl",
-          "n-fact"
+          "c-dbt",
+          "c-fact-orders",
+          "c-bi"
         ],
         "edgeIds": [
-          "e2",
-          "e3"
+          "e11",
+          "e14"
         ],
-        "headline": "Refunds loaded with wrong sign and double counted"
+        "headline": "In-place updates for refunds rewrite locked historical financial reports."
       },
       "miniPack": {
         "agenda": [
           {
             "id": "incident.fix",
             "stage": "incident",
-            "dimension": "data",
+            "dimension": "requirements",
             "weight": 3,
             "required": true,
-            "goal": "Represent refunds and cancellations that arrive later without making past reports irreproducible.",
-            "opener": "Refunds hit revenue twice—the refund modeling path is highlighted. How should facts represent refunds?",
+            "goal": "Model asynchronous lifecycle events (refunds) without mutating historical financial periods.",
+            "opener": "January's closed revenue just changed because of refunds processed this week. Finance needs past periods to be immutable. What's wrong with our refund handling and how do we fix it?",
             "evidence": {
-              "strong": "Records refunds and cancellations as their own fact rows (negative amounts with a refund date and reason) or a returns fact, so both gross and net revenue are reportable and closed periods stay reproducible; may add an order-status snapshot.",
-              "adequate": "Updates the original sale row's amount or status, losing when the refund happened.",
-              "weak": "Ignores refunds, or deletes the original order."
+              "strong": "Identifies that mutating historical facts breaks accounting rules. Recommends inserting refunds as new additive facts (with negative amounts) using the refund_date as the primary date for accounting, while retaining order_date for cohort analysis.",
+              "adequate": "Understands the issue of modifying history and suggests a separate refunds table, but leaves the BI join logic ambiguous.",
+              "weak": "Suggests keeping snapshots of the dashboard, telling Finance not to rerun reports, or removing refunds from the warehouse."
             },
-            "misconceptions": [
-              {
-                "id": "ref.update_in_place",
-                "pattern": "Thinks updating the original sale row is the cleanest way to show a refund.",
-                "challenge": "Finance asks for revenue on the day of the sale as reported then, and refunds by refund date. Can your table answer both?"
-              }
-            ],
             "probes": [
-              "Should refund revenue count on the sale date or the refund date?"
+              "If we insert refunds as new rows, how do analysts calculate 'Gross Revenue' vs 'Net Revenue' in a single query?"
             ],
             "hints": [
-              "Something that happens later is often an event of its own.",
-              "Negative rows keyed to the original line let you net them out."
+              "If an order happens in January and a refund happens in February, which month's revenue should decrease for accounting purposes?",
+              "Instead of updating the old row, how do double-entry ledgers handle corrections?"
             ],
-            "referenceFix": "Model refunds as negative facts or separate adjustment table with clear join keys, net metrics view, reconciliation to payments ledger, and unit tests on sign."
+            "referenceFix": "Model refunds as new rows in fact_order_lines (or a dedicated fact_refunds table) with negative amounts. Use the date the refund occurred (posting_date) for financial reporting, leaving the original order's revenue in January untouched.",
+            "misconceptions": [
+              {
+                "id": "snapshot.table",
+                "pattern": "We should just copy the fact table into a snapshot table at the end of every month.",
+                "challenge": "That solves reproducibility, but how do we query net revenue for January today without writing complex snapshot logic?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "ecommerce-warehouse/wide-table-scan-cost",
-      "title": "Ad-hoc query scan cost exploded after wide denormalized table",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.layout",
-      "scenario": {
-        "symptoms": "Analyst query costs 10× after mart denormalized 300 columns into one table. BigQuery bytes scanned per dashboard refresh exceeded budget.",
-        "interviewerSetup": "Layout optimized for single-table convenience without clustering or column pruning; dashboards select star."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-bi",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "dashboard",
-              "label": "Looker dashboards"
-            }
-          },
-          {
-            "id": "n-wide",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "fact-table",
-              "label": "Wide mart"
-            }
-          },
-          {
-            "id": "n-star",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 280
-            },
-            "data": {
-              "kind": "warehouse",
-              "label": "Star schema"
-            }
-          },
-          {
-            "id": "n-engine",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "t-bigquery",
-              "label": "Query engine"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-bi",
-            "target": "n-engine",
-            "label": "SELECT *"
-          },
-          {
-            "id": "e2",
-            "source": "n-engine",
-            "target": "n-wide",
-            "label": "Full scan"
-          },
-          {
-            "id": "e3",
-            "source": "n-star",
-            "target": "n-wide",
-            "label": "Bypassed"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-wide"
-        ],
-        "edgeIds": [
-          "e2"
-        ],
-        "headline": "Wide denormalized layout forced massive scans"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "scalability",
-            "weight": 3,
-            "required": true,
-            "goal": "Keep common queries fast and cheap with layout and pre-aggregation.",
-            "opener": "Queries scan terabytes after the wide mart change—the table layout path is highlighted. How would you reorganize?",
-            "evidence": {
-              "strong": "Partitions or clusters the fact by order date and clusters by region or product so queries prune, and adds daily aggregate tables or materialised views for the hottest dashboards, with a refresh that follows the load.",
-              "adequate": "Mentions partitioning or indexes but not on the columns queries filter by, or adds aggregates without a refresh plan.",
-              "weak": "Relies on adding a bigger warehouse or more compute."
-            },
-            "misconceptions": [
-              {
-                "id": "layout.index_oltp",
-                "pattern": "Assumes row-store indexes are how warehouse queries get fast.",
-                "challenge": "In a columnar warehouse that scans by micro-partition, what actually lets a query skip data?"
-              }
-            ],
-            "probes": [
-              "Which columns do most queries filter on?",
-              "When would you build a pre-aggregated table?"
-            ],
-            "hints": [
-              "Queries that filter on date should only read those dates.",
-              "Small daily summary tables serve dashboards well."
-            ],
-            "referenceFix": "Return to star schema or nested records, partition and cluster on filter columns, expose curated narrow views, and enforce SELECT column lists in BI."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

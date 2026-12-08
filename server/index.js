@@ -10,6 +10,7 @@ import { describeObjectStorage } from "./object-storage.js";
 import { describeTurnstile } from "./turnstile.js";
 import { startAnswerPoolWorker } from "./modules/answers/worker.js";
 import { buildPacksEnabled, describePacks, startPackWorker } from "./modules/pks/worker.js";
+import { warmAiAuth } from "./modules/ai/providers.js";
 
 const port = Number(process.env.PORT || 8787);
 
@@ -41,5 +42,6 @@ stopAnswerPools = buildAnswerPools ? startAnswerPoolWorker() : () => {};
 stopPacks = buildPacksEnabled() ? startPackWorker() : () => {};
 
 server = app.listen(port, () => {
+  warmAiAuth();
   console.log(`[api] listening on http://localhost:${port}  db=${driver()}  email=${deliveryMode()}  storage=${describeObjectStorage()}  ai=${describeAi()}  stt=${describeSpeech()}  turnstile=${describeTurnstile()}  packs=${describePacks()}${devToolsEnabled ? "  dev-tools=on" : ""}`);
 });

@@ -1,0 +1,566 @@
+{
+  "schemaVersion": 2,
+  "promptId": "food-delivery-analytics",
+  "inputsFingerprint": "e7be277138c493b6daf83964b249b38d293d9d4069b363a4cbd252405d36e2be",
+  "design": {
+    "summary": "This architecture implements a dual-path analytics system for a food delivery platform. Order events from the core service flow into an event stream. From there, a low-latency streaming path aggregates live metrics for restaurants, while a batch ingestion path lands data into a data lake for rigorous daily ETL and executive reporting.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-rest",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "client",
+            "label": "Restaurant App"
+          }
+        },
+        {
+          "id": "core",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "service",
+            "label": "Order Service"
+          }
+        },
+        {
+          "id": "c-exec",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 430
+          },
+          "data": {
+            "kind": "client",
+            "label": "Exec Portal"
+          }
+        },
+        {
+          "id": "api",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "Metrics API"
+          }
+        },
+        {
+          "id": "bi",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 430
+          },
+          "data": {
+            "kind": "dashboard",
+            "label": "BI Dashboard"
+          }
+        },
+        {
+          "id": "stream",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "stream",
+            "label": "Order Events"
+          }
+        },
+        {
+          "id": "stream-proc",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "stream-processor",
+            "label": "Live Aggregation"
+          }
+        },
+        {
+          "id": "ingester",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "ingestion",
+            "label": "Data Ingestion"
+          }
+        },
+        {
+          "id": "live-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "timeseries-db",
+            "label": "Live Metrics DB"
+          }
+        },
+        {
+          "id": "lake",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "data-lake",
+            "label": "Raw Data Lake"
+          }
+        },
+        {
+          "id": "batch-proc",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "batch-processor",
+            "label": "ETL Pipelines"
+          }
+        },
+        {
+          "id": "orchestrator",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 300
+          },
+          "data": {
+            "kind": "orchestrator",
+            "label": "Job Scheduler"
+          }
+        },
+        {
+          "id": "dw",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 170
+          },
+          "data": {
+            "kind": "warehouse",
+            "label": "Data Warehouse"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "c-rest",
+          "target": "api"
+        },
+        {
+          "id": "e2",
+          "source": "api",
+          "target": "live-db",
+          "label": "queries"
+        },
+        {
+          "id": "e3",
+          "source": "core",
+          "target": "stream",
+          "label": "publishes",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e4",
+          "source": "stream",
+          "target": "stream-proc",
+          "label": "consumes",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e5",
+          "source": "stream-proc",
+          "target": "live-db",
+          "label": "upserts"
+        },
+        {
+          "id": "e6",
+          "source": "stream",
+          "target": "ingester",
+          "label": "consumes",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e7",
+          "source": "ingester",
+          "target": "lake",
+          "label": "dumps",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e8",
+          "source": "lake",
+          "target": "batch-proc",
+          "label": "reads"
+        },
+        {
+          "id": "e9",
+          "source": "batch-proc",
+          "target": "dw",
+          "label": "writes"
+        },
+        {
+          "id": "e10",
+          "source": "orchestrator",
+          "target": "batch-proc",
+          "label": "triggers",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e11",
+          "source": "c-exec",
+          "target": "bi"
+        },
+        {
+          "id": "e12",
+          "source": "bi",
+          "target": "dw",
+          "label": "queries"
+        }
+      ]
+    }
+  },
+  "nuggets": [
+    {
+      "id": "food-delivery-analytics/bi-queries-timeout",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Daily Reports Timing Out",
+      "minutes": 3,
+      "scenario": {
+        "symptoms": "The BI dashboard takes over 45 seconds to load the daily revenue summary, frequently timing out. Data Warehouse compute costs have tripled this month despite order volume remaining steady.",
+        "interviewerSetup": "The data warehouse tables lack partitioning. Every daily report query triggers a full table scan over months of historical data."
+      },
+      "incident": {
+        "nodeIds": [
+          "bi",
+          "dw"
+        ],
+        "edgeIds": [
+          "e12"
+        ],
+        "headline": "Execs experience timeouts loading the daily BI dashboard."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 1,
+            "required": true,
+            "goal": "Optimize the warehouse tables so that time-bound queries are cheap and fast.",
+            "opener": "The executives are complaining that their daily reports are timing out, and I see our warehouse compute costs are through the roof. Looking at the BI dashboard and the warehouse, what's failing and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies full table scans as the cause. Proposes partitioning or clustering the data warehouse tables by date (e.g., `created_at`), ensuring daily report queries only scan the relevant day's data.",
+              "adequate": "Mentions adding indexes or caching but eventually gets to partitioning by date.",
+              "weak": "Suggests adding more warehouse compute nodes or caching the reports in a new component without addressing the underlying query cost."
+            },
+            "probes": [
+              "If we partition by date, what happens to the performance of queries that filter by restaurant instead of time?"
+            ],
+            "hints": [
+              "Think about how much data the warehouse has to scan to calculate just yesterday's totals.",
+              "Is there a standard way to physically organize time-series data in a warehouse so we only read what we need?"
+            ],
+            "referenceFix": "Partition the fact tables in the data warehouse by the `order_date` column to eliminate full table scans for daily queries.",
+            "misconceptions": [
+              {
+                "id": "dw.cache",
+                "pattern": "Adding Redis in front of the BI dashboard to cache the daily reports.",
+                "challenge": "Caching helps subsequent loads, but the first load still times out, and we still run expensive queries every midnight. How can we make the query itself cheaper?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "food-delivery-analytics/state-oom",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Stream Processor OOM",
+      "minutes": 3,
+      "scenario": {
+        "symptoms": "The stream processor restarts every few hours due to OutOfMemory errors. During restarts, the live metrics for restaurants freeze, causing customer support tickets.",
+        "interviewerSetup": "The stream processor is maintaining an unbounded state (e.g., tracking lifetime unique users or revenue) without a State TTL or explicit windowing."
+      },
+      "incident": {
+        "nodeIds": [
+          "stream-proc"
+        ],
+        "edgeIds": [],
+        "headline": "The live aggregation job crashes repeatedly with memory errors."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 1,
+            "required": true,
+            "goal": "Prevent the stream processor from accumulating unbounded state in memory.",
+            "opener": "We're seeing the stream aggregation job crash and restart with OOM errors every few hours, pausing the live metrics for restaurants. What's causing this memory bloat and how can we stop it?",
+            "evidence": {
+              "strong": "Identifies that the stream processor is accumulating state indefinitely. Proposes implementing a State TTL to evict old data or ensuring all aggregations use fixed time windows (like daily tumbling windows).",
+              "adequate": "Suggests clearing old data but misses the formal concepts of windows or TTL.",
+              "weak": "Suggests continuously scaling out to more nodes or switching stream processing frameworks."
+            },
+            "probes": [
+              "If we set a State TTL, what happens if an event arrives right after its state was cleared?"
+            ],
+            "hints": [
+              "Every order adds a little bit of data to the stream processor's memory. When does that data get removed?",
+              "How do we tell the stream processor to forget about orders from yesterday once the day is over?"
+            ],
+            "referenceFix": "Apply a State TTL or use strictly windowed aggregations in the stream processor so that old event state is automatically evicted from memory.",
+            "misconceptions": [
+              {
+                "id": "stream.scale_up",
+                "pattern": "Just increasing the memory allocation for the stream processor workers.",
+                "challenge": "More memory will delay the crash, but if the state keeps growing, we'll eventually OOM again. How do we prevent the state from growing infinitely?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "food-delivery-analytics/late-events",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Missing Late Orders",
+      "minutes": 4,
+      "scenario": {
+        "symptoms": "Restaurants notice their live daily revenue is occasionally 1-2% lower than the final daily report. Analytics teams notice events arriving 5-10 minutes late (due to driver connectivity drops) are not reflected in the live DB.",
+        "interviewerSetup": "The stream processor uses processing-time windows, or it drops late-arriving events because no watermark lateness buffer is configured."
+      },
+      "incident": {
+        "nodeIds": [
+          "stream-proc",
+          "live-db"
+        ],
+        "edgeIds": [
+          "e5"
+        ],
+        "headline": "Live metrics show fewer daily orders than the next-day reports."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Process late-arriving events accurately in the stream without breaking window semantics.",
+            "opener": "Restaurants are complaining that their live dashboard sometimes underreports revenue compared to the daily exec reports. We know some delivery drivers go offline and sync events a few minutes late. How is our streaming path mishandling this, and how do we fix it?",
+            "evidence": {
+              "strong": "Explains the stream processor must use event-time processing with watermarks. Recommends configuring an 'allowed lateness' buffer so late events can still update the window, and upserting the updated aggregates into the live DB. Discusses the trade-off of keeping state windows open longer (higher memory usage).",
+              "adequate": "Recommends event-time processing but misses the watermark or allowed lateness configuration, or doesn't mention the memory trade-off.",
+              "weak": "Suggests the batch ETL should backfill the live DB, or suggests forcing the mobile apps to never be late."
+            },
+            "probes": [
+              "What is the system resource cost of keeping a daily window open for an extra hour to accept late events?"
+            ],
+            "hints": [
+              "How does the stream processor know which daily bucket to put a 5-minute delayed order into?",
+              "If we switch to the event's actual timestamp, what configuration controls how long we wait for stragglers before permanently closing the books?"
+            ],
+            "referenceFix": "Switch to event-time processing, configure watermarks with an allowed lateness buffer, and ensure the stream processor emits upserts to the live database for late arrivals.",
+            "misconceptions": [
+              {
+                "id": "stream.batch_backfill",
+                "pattern": "Let the batch processor update the live DB at the end of the day.",
+                "challenge": "The live DB is supposed to be accurate in real time. If an event is 5 minutes late, why wait 24 hours to correct the live dashboard?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "food-delivery-analytics/schema-evolution",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "ETL Pipeline Breaks on New Fields",
+      "minutes": 4,
+      "scenario": {
+        "symptoms": "The nightly ETL pipeline failed with a 'column dietary_tags not found' error, delaying exec reports. The core service team added this field yesterday without alerting the data team.",
+        "interviewerSetup": "Events are sent as plain JSON. The batch ETL expects a fixed schema and fails when encountering unexpected fields or types."
+      },
+      "incident": {
+        "nodeIds": [
+          "stream",
+          "ingester",
+          "batch-proc"
+        ],
+        "edgeIds": [
+          "e6",
+          "e8"
+        ],
+        "headline": "A new field in the order event caused the daily ETL to fail."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Enforce safe schema changes at the source and allow pipelines to evolve without breaking.",
+            "opener": "The nightly batch pipeline crashed because the core team added a new `dietary_tags` field to the order event. Exec reports are delayed. How do we fix this pipeline and prevent upstream changes from breaking analytics again?",
+            "evidence": {
+              "strong": "Suggests implementing a Schema Registry connected to Kafka and using a strictly typed format like Avro or Protobuf. Explains how schema evolution rules (e.g., backward compatibility) prevent breaking changes from being published, and updates the batch processor to safely merge new columns (e.g., schema inference).",
+              "adequate": "Suggests using a Schema Registry but doesn't explain how the batch ETL should be updated to handle the new column gracefully.",
+              "weak": "Suggests parsing the JSON inside the ETL script and just catching exceptions to ignore unknown fields."
+            },
+            "probes": [
+              "If we use a Schema Registry, what compatibility rule should we enforce to ensure the batch processor doesn't break?"
+            ],
+            "hints": [
+              "How can we enforce a contract between the core service and the data teams so changes are validated before they even reach the stream?",
+              "What data format handles added columns safely compared to plain JSON?"
+            ],
+            "referenceFix": "Introduce a Schema Registry using Avro/Protobuf to enforce backward compatibility on publishers, and enable schema evolution features in the batch ETL to gracefully add new columns.",
+            "misconceptions": [
+              {
+                "id": "etl.ignore_errors",
+                "pattern": "Wrap the ETL parsing logic in a try-catch block to ignore new fields.",
+                "challenge": "If we ignore new fields, how will the executives ever get reports on dietary tags? How can we safely evolve our warehouse schema instead of dropping data?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "food-delivery-analytics/duplicate-events",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Retries Inflating Revenue",
+      "minutes": 5,
+      "scenario": {
+        "symptoms": "Yesterday we had a 5-minute network degradation. Now, both the live metrics and the daily reports show 5% more total orders than the payment gateway processed.",
+        "interviewerSetup": "The core service experienced timeouts when publishing to Kafka and retried. The retries created duplicate events. Neither the streaming path nor the batch path deduplicated them."
+      },
+      "incident": {
+        "nodeIds": [
+          "core",
+          "stream",
+          "stream-proc",
+          "batch-proc"
+        ],
+        "edgeIds": [
+          "e3",
+          "e4",
+          "e9"
+        ],
+        "headline": "Network blips cause duplicate orders in the analytics platform."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 3,
+            "required": true,
+            "goal": "Implement exactly-once processing or robust deduplication across both streaming and batch paths.",
+            "opener": "During a network blip yesterday, our order service had trouble reaching the event stream. Now, both our live metrics and daily reports are showing 5% more orders than our payment system. What broke, and how do we ensure exact metrics everywhere?",
+            "evidence": {
+              "strong": "Diagnoses that producer retries on timeout caused duplicate events in the stream. Proposes a three-part fix: 1. Enable idempotent producers on the core service. 2. Add an `order_id` based deduplication cache (with TTL) in the stream processor. 3. Use a window function like `ROW_NUMBER() OVER(PARTITION BY order_id)` in the batch ETL to enforce exactly-once semantics in the wareh",
+              "adequate": "Identifies retries as the cause. Suggests deduplicating in the stream processor and the warehouse using `order_id`, but misses configuring the idempotent producer at the source.",
+              "weak": "Suggests running a nightly cleanup script to delete duplicates from the warehouse, ignoring the inflated live metrics entirely."
+            },
+            "probes": [
+              "If the stream processor maintains a deduplication cache of order IDs, how long should it keep them before evicting?",
+              "How does the batch ETL handle a duplicate event that arrives just after midnight and spans across two different daily batches?"
+            ],
+            "hints": [
+              "When the network drops, the core service isn't sure if the event made it. What does it do automatically, and what's the side effect?",
+              "If the exact same order arrives twice, how can both the live aggregator and the batch ETL recognize it and ignore the second one?"
+            ],
+            "referenceFix": "Enable idempotent production on the stream publisher, add a stateful deduplication filter by `order_id` in the stream processor, and use partitioned row-number deduplication in the batch ETL.",
+            "misconceptions": [
+              {
+                "id": "stream.ignore_retries",
+                "pattern": "Just disable retries on the core service so we don't get duplicates.",
+                "challenge": "If we disable retries, what happens when a network packet is genuinely lost? We'd lose orders completely. How can we retry safely?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    }
+  ]
+}

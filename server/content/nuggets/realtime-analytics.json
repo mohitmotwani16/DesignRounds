@@ -1,137 +1,516 @@
 {
+  "schemaVersion": 2,
   "promptId": "realtime-analytics",
+  "packVersion": "pack-3701ce02",
+  "inputsFingerprint": "b91ff90f4d781e2e0d90b15a172fc671b9bc72500973e51179f41d56d761f16b",
+  "design": {
+    "summary": "This real-time analytics platform ingests event streams from mobile clients, passing them through an API gateway to an event broker. A stream processor aggregates these events in real-time, storing deduplication state in a key-value store, writing raw events to object storage, and pushing rolling aggregates into an OLAP database for fast dashboard queries.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "n-client",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "mobile",
+            "label": "Mobile Clients"
+          }
+        },
+        {
+          "id": "n-auth",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "auth-service",
+            "label": "Auth Service"
+          }
+        },
+        {
+          "id": "n-ingest",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "Ingestion Gateway"
+          }
+        },
+        {
+          "id": "n-kafka",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-kafka",
+            "label": "Event Broker"
+          }
+        },
+        {
+          "id": "n-flink",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-flink",
+            "label": "Stream Processor"
+          }
+        },
+        {
+          "id": "n-archive",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "t-s3",
+            "label": "Raw Event Archive"
+          }
+        },
+        {
+          "id": "n-redis",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-redis",
+            "label": "State Store"
+          }
+        },
+        {
+          "id": "n-olap",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-clickhouse",
+            "label": "OLAP Database"
+          }
+        },
+        {
+          "id": "n-query",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "microservice",
+            "label": "Query Service"
+          }
+        },
+        {
+          "id": "n-dashboard",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 170
+          },
+          "data": {
+            "kind": "monitoring-dashboard",
+            "label": "Ops Dashboard"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e-client-ingest",
+          "source": "n-client",
+          "target": "n-ingest",
+          "label": "HTTP events"
+        },
+        {
+          "id": "e-ingest-auth",
+          "source": "n-ingest",
+          "target": "n-auth",
+          "label": "validate token"
+        },
+        {
+          "id": "e-ingest-kafka",
+          "source": "n-ingest",
+          "target": "n-kafka",
+          "label": "publish",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-kafka-flink",
+          "source": "n-kafka",
+          "target": "n-flink",
+          "label": "consume stream",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-flink-archive",
+          "source": "n-flink",
+          "target": "n-archive",
+          "label": "write raw",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-flink-redis",
+          "source": "n-flink",
+          "target": "n-redis",
+          "label": "fetch/set state"
+        },
+        {
+          "id": "e-flink-olap",
+          "source": "n-flink",
+          "target": "n-olap",
+          "label": "upsert aggregates",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-query-olap",
+          "source": "n-query",
+          "target": "n-olap",
+          "label": "SQL queries"
+        },
+        {
+          "id": "e-dash-query",
+          "source": "n-dashboard",
+          "target": "n-query",
+          "label": "fetch metrics"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "realtime-analytics/duplicate-event-inflation",
-      "title": "At-least-once stream doubles metrics",
+      "id": "realtime-analytics/unbounded-archive-growth",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Runaway storage costs",
+      "minutes": 2,
+      "scenario": {
+        "symptoms": "Finance raised an alert because S3 storage costs spiked 400% over the last 6 months. The raw archive bucket holds 5PB of data, including events from 3 years ago that are never queried.",
+        "interviewerSetup": "The stream processor dumps every raw event into object storage for debugging and backfill purposes, but there is no data lifecycle policy. Old data just accumulates forever."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-archive"
+        ],
+        "edgeIds": [],
+        "headline": "Raw event archive is growing unbounded"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 1,
+            "required": true,
+            "goal": "Prevent infinite storage growth by adding automated lifecycle policies.",
+            "opener": "We're getting alerts about skyrocketing S3 storage costs. The raw archive bucket is huge and full of ancient data. What broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies the missing data retention limit and proposes configuring an S3 lifecycle policy to transition older data to cold storage (e.g., Glacier) and eventually delete it after a compliance window.",
+              "adequate": "Proposes a script or cron job to delete old files, or mentions a TTL setting on the bucket.",
+              "weak": "Suggests compressing the data manually, stopping the raw event writes entirely, or scaling up budgets."
+            },
+            "probes": [
+              "If compliance requires us to keep data for 7 years but we rarely query data older than 30 days, how would you configure the policy?"
+            ],
+            "hints": [
+              "Are we keeping every single event forever in the most expensive storage tier?",
+              "Look into features built natively into object storage (like S3) for aging out older data."
+            ],
+            "referenceFix": "Configure an S3 lifecycle policy to automatically transition objects older than 30 days to Glacier (cold storage), and expire/delete them after 7 years.",
+            "misconceptions": [
+              {
+                "id": "archive.manual_deletion",
+                "pattern": "Write a daily batch job to delete objects older than 30 days.",
+                "challenge": "A batch job costs compute money and could fail. Does S3 have a built-in feature to age out data automatically?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "realtime-analytics/olap-full-scan",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Dashboards timing out",
+      "minutes": 3,
+      "parentAgendaItemId": "deep.storage_olap",
+      "scenario": {
+        "symptoms": "The 'Last 15 Minutes' dashboard widget is taking 45 seconds to load and frequently times out. OLAP DB CPU is pegged at 100%. Query logs show it scanning 2 billion rows per dashboard refresh.",
+        "interviewerSetup": "The OLAP database is storing event aggregates but lacks time-based partitioning or a sorting key on the timestamp. Every query forces a full table scan across all historical data."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-olap"
+        ],
+        "edgeIds": [
+          "e-query-olap"
+        ],
+        "headline": "Dashboard queries cause full table scans in OLAP"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 1,
+            "required": true,
+            "goal": "Optimize OLAP queries using time partitioning and sorting keys.",
+            "opener": "The Ops Dashboard is timing out. Our OLAP DB CPU is pegged at 100% and it's scanning billions of rows just to show the last 15 minutes of data. What's wrong here?",
+            "evidence": {
+              "strong": "Identifies the lack of time-based partitioning. Proposes partitioning the table by date/month and adding a sort key or primary key on the timestamp column so queries only scan relevant data blocks.",
+              "adequate": "Suggests adding a generic index on the timestamp column.",
+              "weak": "Suggests buying a bigger database instance or putting a cache in front of a real-time 15-minute dashboard."
+            },
+            "probes": [
+              "How are analytical databases like ClickHouse physically storing the data, and how does your fix reduce disk I/O?"
+            ],
+            "hints": [
+              "Why is the database reading 2 billion rows to find events from the last 15 minutes?",
+              "How can we lay out the data on disk so that timeseries queries only read the chunks of data they actually need?"
+            ],
+            "referenceFix": "Define a partition key on `toYYYYMMDD(timestamp)` and an `ORDER BY (timestamp, event_type)` sort key in the OLAP database so queries leverage data locality and skip irrelevant partitions.",
+            "misconceptions": [
+              {
+                "id": "olap.caching",
+                "pattern": "Add Redis between the Query Service and the OLAP database to cache the dashboard.",
+                "challenge": "If the dashboard shows real-time metrics for 'the last 15 minutes', it updates every second. Will a cache with a high invalidation rate solve the underlying heavy DB scan?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "realtime-analytics/dropped-late-events",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Missing mobile traffic",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.time_windows",
+      "scenario": {
+        "symptoms": "Daily active user counts on the dashboard are 8% lower than actual logins. The gap widens during the evening commute. The raw archive shows the events eventually arrive, but 30-40 minutes late.",
+        "interviewerSetup": "Mobile clients buffer events when passing through offline zones (e.g., subway commute) and send them later. The stream processor uses strict processing-time windows or event-time tumbling windows with zero allowed lateness, dropping the delayed events."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-client",
+          "n-flink"
+        ],
+        "edgeIds": [
+          "e-client-ingest"
+        ],
+        "headline": "Strict processing windows drop buffered mobile events"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Handle delayed data gracefully by decoupling event time from processing time.",
+            "opener": "Our daily active user counts are running about 8% low, especially during evening commutes. The mobile clients are definitely sending the events, but they arrive 30 minutes late. Why are they missing from the metrics, and how do we fix it?",
+            "evidence": {
+              "strong": "Distinguishes event time from processing time. Proposes configuring event-time windows using watermarks to track progress, setting an 'allowed lateness' of ~1 hour, and upserting the late corrections into the OLAP database.",
+              "adequate": "Suggests grouping by the event's timestamp instead of arrival time, but misses watermarks or how to handle window closure.",
+              "weak": "Suggests increasing the window size to 1 hour, which ruins real-time dashboard latency."
+            },
+            "probes": [
+              "If a window closes and is sent to OLAP, what exactly happens when a late event arrives 20 minutes later?",
+              "How does the Stream Processor know when it is safe to close a 5-minute window?"
+            ],
+            "hints": [
+              "The stream processor is grouping events by the time they hit the server, not the time they happened on the phone.",
+              "If we process by the phone's timestamp, how does the processor handle a window that has already been emitted? Can we update the database retroactively?"
+            ],
+            "referenceFix": "Switch to event-time windows in Flink. Emit watermarks to handle mild out-of-order data, and configure `allowedLateness(60 min)`. Ensure the OLAP sink uses upserts (e.g., replacing engines in ClickHouse) to update previously emitted aggregates.",
+            "misconceptions": [
+              {
+                "id": "windows.processing_time",
+                "pattern": "Just use larger 1-hour tumbling windows.",
+                "challenge": "If we use a 1-hour window, the real-time ops dashboard won't show any metrics until the hour is completely over. How do we keep the dashboard real-time but still catch late events?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "realtime-analytics/rebalance-duplication",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Inflated metrics during deploys",
       "minutes": 4,
       "parentAgendaItemId": "deep.deduplication",
       "scenario": {
-        "symptoms": "Live dashboard showed 2x actual signups during a Kafka consumer rebalance. Unique user counts looked fine but event totals inflated.",
-        "interviewerSetup": "Counters increment on every consumed record without dedupe keys; consumers use at-least-once semantics."
+        "symptoms": "Whenever we deploy a Stream Processor update, the 'Total Sales' metric artificially spikes by exactly the amount of traffic processed during the 2-minute deploy window. Unique user counts do not spike.",
+        "interviewerSetup": "Kafka consumer groups rebalance during deploys. Because uncommitted offsets are re-consumed (at-least-once semantics), Flink processes the same events twice. Unique counts are fine (Sets), but sums (Total Sales) double-count."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-prod", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "service", "label": "Event producers" } },
-          { "id": "n-kafka", "type": "systemNode", "position": { "x": 260, "y": 120 }, "data": { "kind": "t-kafka", "label": "Events topic" } },
-          { "id": "n-flink", "type": "systemNode", "position": { "x": 480, "y": 120 }, "data": { "kind": "stream-processor", "label": "Aggregator" } },
-          { "id": "n-dash", "type": "systemNode", "position": { "x": 700, "y": 120 }, "data": { "kind": "dashboard", "label": "Live metrics" } }
+      "incident": {
+        "nodeIds": [
+          "n-kafka",
+          "n-flink"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-prod", "target": "n-kafka" },
-          { "id": "e2", "source": "n-kafka", "target": "n-flink", "label": "Redelivery" },
-          { "id": "e3", "source": "n-flink", "target": "n-dash", "label": "Double count" }
-        ]
+        "edgeIds": [
+          "e-kafka-flink"
+        ],
+        "headline": "Rebalances cause duplicate processing in at-least-once streams"
       },
-      "incident": { "nodeIds": ["n-flink"], "edgeIds": ["e2"], "headline": "Aggregator counts duplicate event deliveries as separate occurrences" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "data", "weight": 3, "required": true,
-          "goal": "Produce accurate realtime counts under at-least-once delivery.",
-          "opener": "Metrics doubled during rebalance—how should deduplication work in the stream job?",
-          "evidence": {
-            "strong": "Event id dedupe with TTL state, idempotent sinks, upsert keyed aggregates, and distinct user metrics separate from raw events.",
-            "adequate": "Switch to exactly-once Kafka transactions without end-to-end idempotency.",
-            "weak": "Blind increment per message."
-          },
-          "misconceptions": [{ "id": "dedupe.kafka_eos", "pattern": "Assuming Kafka exactly-once fixes all duplicate metrics.", "challenge": "What about retries from upstream producers or multiple consumers writing the same sink?" }],
-          "probes": ["Where do you store seen event ids for a 5-minute window?", "Which metrics need uniqueness vs volume?"],
-          "hints": ["Dedupe keys belong in the aggregator.", "State TTL should exceed max redelivery horizon."],
-          "referenceFix": "Dedupe on event_id with RocksDB state and TTL, use keyed aggregation for sums, and expose both gross events and deduped counts for monitoring."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 2,
+            "required": true,
+            "goal": "Achieve exactly-once processing or idempotent writes to prevent double counting.",
+            "opener": "Every time we deploy the stream processor or Kafka rebalances, our 'Total Sales' dashboard spikes artificially. Unique user counts don't jump, just the totals. What's failing and how do we stop it?",
+            "evidence": {
+              "strong": "Explains that at-least-once delivery during rebalances causes duplicate processing. Proposes using a state store (like Redis or internal RocksDB) with a TTL to deduplicate by `event_id` before aggregating, OR configuring exactly-once transactional sinks to the OLAP DB.",
+              "adequate": "Recognizes Kafka's at-least-once behavior and suggests passing a unique ID to the database to handle duplicates.",
+              "weak": "Suggests changing Kafka to 'at-most-once' so it drops duplicates (and drops real data on errors)."
+            },
+            "probes": [
+              "If you store every `event_id` in Redis to deduplicate, won't Redis run out of memory quickly?",
+              "How would an idempotent update work in an OLAP database that mostly supports appends?"
+            ],
+            "hints": [
+              "When Flink restarts, it resumes from the last committed Kafka offset. What happens to messages consumed but not yet committed?",
+              "If 'Unique Users' is safe but 'Total Sales' inflates, how do the mathematical operations differ, and how can we make addition idempotent?"
+            ],
+            "referenceFix": "Use RocksDB or Redis as a state store in the stream processor to track seen `event_id`s with a 24-hour TTL, silently dropping duplicates before they reach the sum aggregators.",
+            "misconceptions": [
+              {
+                "id": "kafka.exactly_once",
+                "pattern": "Enable exactly-once semantics in Kafka by setting `enable.idempotence=true`.",
+                "challenge": "Idempotent producers prevent duplicates from the Gateway into Kafka. But this duplication happens between Kafka and Flink during rebalances. How do we stop Flink from adding the same sale twice?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "realtime-analytics/window-late-data",
-      "title": "Late events fall outside tumbling windows",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.time_windows",
+      "id": "realtime-analytics/blue-green-backfill",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Corrupted historical metrics",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.backfill_strategy",
       "scenario": {
-        "symptoms": "Hourly active user chart undercounted mobile traffic every evening. Offline clients burst-upload events that arrive 40 minutes late and were dropped by strict tumbling windows.",
-        "interviewerSetup": "Flink job closes windows at wall clock with zero allowed lateness."
+        "symptoms": "A bug in the Stream Processor miscalculated revenue metrics for the last 5 days. The bug is fixed for new data, but we now have 5 days of corrupted aggregates in the OLAP database.",
+        "interviewerSetup": "Live traffic is writing to the OLAP DB. The learner must propose reading from the raw S3 archive, reprocessing the 5 days of data, and hot-swapping the OLAP data (blue-green) without downtime."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-mobile", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "mobile", "label": "Mobile clients" } },
-          { "id": "n-bus", "type": "systemNode", "position": { "x": 280, "y": 120 }, "data": { "kind": "t-kafka", "label": "Clickstream" } },
-          { "id": "n-job", "type": "systemNode", "position": { "x": 520, "y": 120 }, "data": { "kind": "stream-processor", "label": "1h tumbling windows" } },
-          { "id": "n-olap", "type": "systemNode", "position": { "x": 760, "y": 120 }, "data": { "kind": "warehouse", "label": "Realtime OLAP" } }
+      "incident": {
+        "nodeIds": [
+          "n-archive",
+          "n-flink",
+          "n-olap",
+          "n-dashboard"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-mobile", "target": "n-bus", "label": "Late burst" },
-          { "id": "e2", "source": "n-bus", "target": "n-job", "label": "Event time ignored" },
-          { "id": "e3", "source": "n-job", "target": "n-olap", "label": "Undercount" }
-        ]
+        "edgeIds": [],
+        "headline": "Historical aggregates require a live backfill from cold storage"
       },
-      "incident": { "nodeIds": ["n-job"], "edgeIds": ["e2"], "headline": "Closed windows drop late-arriving mobile events" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "reliability", "weight": 3, "required": true,
-          "goal": "Include legitimately late events in the correct analytics windows.",
-          "opener": "Evening mobile traffic is undercounted—what windowing change fixes late data?",
-          "evidence": {
-            "strong": "Event-time windows, watermarks, allowed lateness with retractions or upserts, and side output for very late events.",
-            "adequate": "Processing-time windows only.",
-            "weak": "Drop all late records."
-          },
-          "misconceptions": [],
-          "probes": ["How long should allowed lateness be for your clients?", "Do dashboards need correction after window updates?"],
-          "hints": ["Use client timestamps with skew bounds.", "Watermarks trade latency vs completeness."],
-          "referenceFix": "Switch to event-time tumbling windows with watermarks, allow 45–60m lateness for mobile backlog, upsert OLAP rows for corrected hours, and monitor late-event rate."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 3,
+            "required": true,
+            "goal": "Reprocess raw data and swap it into the serving layer seamlessly.",
+            "opener": "We had a bug in our stream processing logic that corrupted 5 days of revenue metrics in the OLAP DB. The bug is fixed for new data, but we need to recalculate the last 5 days from the raw archive without taking the live dashboard down. How do we do this safely?",
+            "evidence": {
+              "strong": "Details a blue-green backfill approach. Bootstraps a separate batch/stream job reading the 5-day window from the Raw S3 Archive. Writes the corrected aggregates to a new 'green' table or partition in the OLAP DB. Validates the 'green' data. Updates the Query Service view or alias to point to the green table seamlessly.",
+              "adequate": "Suggests running a script to recalculate and `UPDATE` the OLAP rows in place, acknowledging the need to do it during off-peak hours.",
+              "weak": "Suggests deleting the last 5 days of data and pausing the live stream until the backfill catches up."
+            },
+            "probes": [
+              "While the backfill job is running, live traffic is also coming in. How do you merge the backfilled historical data with the live streaming data exactly at the 5-day boundary?",
+              "How do you verify the new data is mathematically correct before exposing it to the dashboard?"
+            ],
+            "hints": [
+              "Can we write the corrected data to a completely different place in the OLAP DB first?",
+              "If we have a 'corrupted' table and a 'corrected' table, how can we swap them instantly so the dashboard never sees an outage?"
+            ],
+            "referenceFix": "Deploy a parallel backfill job that reads raw events from S3 for the impacted time range. Write the results to a new 'green' table partition in the OLAP database. Once validated, swap the table alias to replace the corrupted partition transparently.",
+            "misconceptions": [
+              {
+                "id": "backfill.in_place_update",
+                "pattern": "Write a script to calculate the correct values and run an UPDATE statement on the OLAP DB.",
+                "challenge": "OLAP databases (like ClickHouse/Druid) are highly optimized for fast appends and reads, but heavily penalize or lock during massive UPDATEs. What happens to live dashboard queries during a 5-day UPDATE?"
+              },
+              {
+                "id": "backfill.pause_world",
+                "pattern": "Pause the Kafka consumers, wipe the DB, replay the last 5 days from the archive, then resume Kafka.",
+                "challenge": "If we replay 5 days of data, it might take 12 hours. Are you okay with the ops dashboard being completely down and blind for 12 hours?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
       },
       "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "realtime-analytics/cross-region-double-write",
-      "title": "Cross-region failover duplicates aggregates",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.cross_region",
-      "scenario": {
-        "symptoms": "During region failover drill, global QPS metric spiked to 2x actual. Both us-east and eu-west aggregators wrote the same event ids to the global Redis counter for 10 minutes.",
-        "interviewerSetup": "Active/active ingestion with dual-publish for redundancy but no leader election on aggregate writers."
-      },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-us", "type": "systemNode", "position": { "x": 40, "y": 80 }, "data": { "kind": "stream-processor", "label": "US aggregator" } },
-          { "id": "n-eu", "type": "systemNode", "position": { "x": 40, "y": 200 }, "data": { "kind": "stream-processor", "label": "EU aggregator" } },
-          { "id": "n-redis", "type": "systemNode", "position": { "x": 320, "y": 140 }, "data": { "kind": "cache", "label": "Global counters" } },
-          { "id": "n-dash", "type": "systemNode", "position": { "x": 560, "y": 140 }, "data": { "kind": "dashboard", "label": "Exec dashboard" } }
-        ],
-        "edges": [
-          { "id": "e1", "source": "n-us", "target": "n-redis", "label": "INCR" },
-          { "id": "e2", "source": "n-eu", "target": "n-redis", "label": "Duplicate INCR" },
-          { "id": "e3", "source": "n-redis", "target": "n-dash" }
-        ]
-      },
-      "incident": { "nodeIds": ["n-us", "n-eu"], "edgeIds": ["e1", "e2"], "headline": "Dual active aggregators double-count the same events globally" },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "scalability", "weight": 3, "required": true,
-          "goal": "Keep global realtime metrics correct during multi-region ingestion and failover.",
-          "opener": "Failover drill doubled QPS on the dashboard—what went wrong in cross-region aggregation?",
-          "evidence": {
-            "strong": "Single writer per metric shard, idempotent upserts keyed by event id, CRDT or merge in OLAP, or region-tagged counters merged deduped downstream.",
-            "adequate": "Stop one region manually during failover without automation.",
-            "weak": "Both regions increment same Redis keys."
-          },
-          "misconceptions": [],
-          "probes": ["Who owns global counter writes in steady state vs failover?", "Can you merge regional totals with dedupe in the warehouse?"],
-          "hints": ["Dual write needs dedupe at merge.", "Consider one active aggregator per time slice."],
-          "referenceFix": "Elect single aggregate writer per key space, dedupe event ids at global merge layer, or write region-scoped counters merged with idempotent sum job before exec dashboards."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

@@ -1,234 +1,244 @@
 {
+  "schemaVersion": 2,
   "promptId": "config-control-plane",
   "packVersion": "pack-b8e25205",
   "inputsFingerprint": "a46a3e39e2bd0ca320aaa604ca89c0f4cd38ce2b432a1fc5faec84c1f6b2ca44",
+  "design": {
+    "summary": "Operators submit configuration changes via an Admin CLI and API Gateway to the Publisher. The Publisher validates the schema, persists the version in the Config DB, and a Rollout Engine pushes target states to an Etcd distribution store based on fleet health metrics. Config Agents on the fleet nodes watch Etcd for updates, cache them locally, and hot-reload the local service.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "n-operator",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "client",
+            "label": "Admin CLI"
+          }
+        },
+        {
+          "id": "n-gateway",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "n-validator",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "service",
+            "label": "Validator"
+          }
+        },
+        {
+          "id": "n-publisher",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "service",
+            "label": "Publish API"
+          }
+        },
+        {
+          "id": "n-rollout",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "orchestrator",
+            "label": "Rollout Engine"
+          }
+        },
+        {
+          "id": "n-config-db",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "database",
+            "label": "Config DB"
+          }
+        },
+        {
+          "id": "n-dist-store",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "t-etcd",
+            "label": "Etcd Cluster"
+          }
+        },
+        {
+          "id": "n-metrics",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 430
+          },
+          "data": {
+            "kind": "metrics",
+            "label": "Metrics & Alerts"
+          }
+        },
+        {
+          "id": "n-agent",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "worker",
+            "label": "Config Agent"
+          }
+        },
+        {
+          "id": "n-fleet",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 300
+          },
+          "data": {
+            "kind": "microservice",
+            "label": "Service Fleet"
+          }
+        },
+        {
+          "id": "n-local-cache",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 430
+          },
+          "data": {
+            "kind": "local-cache",
+            "label": "Local Disk Cache"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "n-operator",
+          "target": "n-gateway",
+          "label": "submit config"
+        },
+        {
+          "id": "e2",
+          "source": "n-gateway",
+          "target": "n-publisher",
+          "label": "mutate"
+        },
+        {
+          "id": "e3",
+          "source": "n-publisher",
+          "target": "n-validator",
+          "label": "validate schema"
+        },
+        {
+          "id": "e4",
+          "source": "n-publisher",
+          "target": "n-config-db",
+          "label": "save version"
+        },
+        {
+          "id": "e5",
+          "source": "n-rollout",
+          "target": "n-config-db",
+          "label": "fetch pending"
+        },
+        {
+          "id": "e6",
+          "source": "n-rollout",
+          "target": "n-dist-store",
+          "label": "push targets"
+        },
+        {
+          "id": "e7",
+          "source": "n-fleet",
+          "target": "n-metrics",
+          "label": "emit health",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e8",
+          "source": "n-rollout",
+          "target": "n-metrics",
+          "label": "query health"
+        },
+        {
+          "id": "e9",
+          "source": "n-agent",
+          "target": "n-dist-store",
+          "label": "watch updates"
+        },
+        {
+          "id": "e10",
+          "source": "n-agent",
+          "target": "n-local-cache",
+          "label": "write fallback"
+        },
+        {
+          "id": "e11",
+          "source": "n-agent",
+          "target": "n-fleet",
+          "label": "reload config"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "config-control-plane/bad-config-takes-down-fleet",
-      "title": "Invalid config YAML crashes every edge agent",
-      "minutes": 3,
+      "id": "config-control-plane/missing-schema-validation",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Config type error crashes fleet",
+      "minutes": 2,
       "parentAgendaItemId": "deep.validation",
       "scenario": {
-        "symptoms": "All CDN edge agents restarted in a loop after a config publish. Global error rate hit 40% until rollback; schema allowed a negative TTL field that agents parse as crash.",
-        "interviewerSetup": "Control plane accepts uploads without server-side schema validation or canary; agents hot-reload and panic on bad values."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-op",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 120
-            },
-            "data": {
-              "kind": "admin",
-              "label": "Operator"
-            }
-          },
-          {
-            "id": "n-cp",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 120
-            },
-            "data": {
-              "kind": "config",
-              "label": "Control plane"
-            }
-          },
-          {
-            "id": "n-val",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 260
-            },
-            "data": {
-              "kind": "service",
-              "label": "Validator"
-            }
-          },
-          {
-            "id": "n-agent",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 120
-            },
-            "data": {
-              "kind": "web-server",
-              "label": "Edge agents"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-op",
-            "target": "n-cp",
-            "label": "Publish"
-          },
-          {
-            "id": "e2",
-            "source": "n-cp",
-            "target": "n-agent",
-            "label": "Push unvalidated"
-          },
-          {
-            "id": "e3",
-            "source": "n-cp",
-            "target": "n-val",
-            "label": "Skipped"
-          }
-        ]
+        "symptoms": "After a config push, 100% of the Service Fleet crashed on boot. Logs show 'TypeError: expected int, got string' on the timeout_ms field.",
+        "interviewerSetup": "The Publisher delegates to a Validator that is only doing basic syntax checks (e.g., valid YAML), missing strict type checking. Bad types reach the agent and panic the service layer."
       },
       "incident": {
         "nodeIds": [
-          "n-cp",
-          "n-agent"
+          "n-validator",
+          "n-publisher"
         ],
         "edgeIds": [
-          "e2"
-        ],
-        "headline": "Unvalidated config propagated globally"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Prevent bad configuration from reaching the distribution phase.",
-            "opener": "One config edit brick the fleet—the validation and rollout path is highlighted. How do you prevent bad config from reaching everyone?",
-            "evidence": {
-              "strong": "Describes a pipeline of schema validation, semantic validation, and dry-runs against a shadow instance.",
-              "adequate": "Mentions JSON schema validation and rejecting malformed inputs.",
-              "weak": "Assumes configuration is always correct if the API accepts it."
-            },
-            "misconceptions": [],
-            "probes": [
-              "What if the JSON is valid, but a timeout value is accidentally set to 0?",
-              "How can we validate configuration that depends on the current state of a database?"
-            ],
-            "hints": [
-              "Are there ways to check the 'meaning' of the config, not just the syntax?",
-              "Could we test the config on a real instance without serving user traffic?"
-            ],
-            "referenceFix": "Strict schema validation, semantic checks, signed bundles, canary cohorts, automatic rollback on agent health signals, and dry-run against shadow agents."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "config-control-plane/stuck-canary-never-promotes",
-      "title": "Canary stuck at 5% while bug fix waits days",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.rollout",
-      "scenario": {
-        "symptoms": "A critical TLS fix remains on 5% of agents for 72 hours. Promotion pipeline blocked because canary metrics compare to wrong baseline window.",
-        "interviewerSetup": "Rollout controller requires manual approval but alert noise hides the promotion gate; version skew causes mixed behavior on same POP."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-cp",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 140
-            },
-            "data": {
-              "kind": "config",
-              "label": "Control plane"
-            }
-          },
-          {
-            "id": "n-roll",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "deployer",
-              "label": "Rollout controller"
-            }
-          },
-          {
-            "id": "n-can",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 80
-            },
-            "data": {
-              "kind": "cluster",
-              "label": "Canary agents"
-            }
-          },
-          {
-            "id": "n-prod",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 200
-            },
-            "data": {
-              "kind": "cluster",
-              "label": "Prod agents"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-cp",
-            "target": "n-roll",
-            "label": "New version"
-          },
-          {
-            "id": "e2",
-            "source": "n-roll",
-            "target": "n-can",
-            "label": "5% traffic"
-          },
-          {
-            "id": "e3",
-            "source": "n-roll",
-            "target": "n-prod",
-            "label": "Blocked promote"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-roll"
-        ],
-        "edgeIds": [
-          "e2",
           "e3"
         ],
-        "headline": "Promotion gate never clears on noisy canary metrics"
+        "headline": "A type mismatch in the payload causes the entire fleet to crash on boot."
       },
       "miniPack": {
         "agenda": [
@@ -236,31 +246,30 @@
             "id": "incident.fix",
             "stage": "incident",
             "dimension": "reliability",
-            "weight": 3,
+            "weight": 1,
             "required": true,
-            "goal": "Safely deploy changes to a subset of nodes before a global rollout.",
-            "opener": "The fix is canaried but never promotes—the rollout controller path is highlighted. What's stuck?",
+            "goal": "Enforce strict schema validation before storing configuration changes.",
+            "opener": "The fleet just crashed entirely due to a TypeError on `timeout_ms` after a config push. Looking at the Validator and Publisher, what failed here and how do we fix it?",
             "evidence": {
-              "strong": "Designs a stateful rollout engine that targets a canary group, waits for a bake period, checks health, and then expands the rollout progressively (e.g., 1%, 10%, 100%).",
-              "adequate": "Mentions canary deployments or rolling out region by region.",
-              "weak": "Updates all instances simultaneously."
+              "strong": "Identifies the lack of JSON schema validation. Fixes it by strictly validating data types and semantic boundaries synchronously in the Validator before the Publisher writes to the DB.",
+              "adequate": "Proposes adding type checks to the Validator.",
+              "weak": "Suggests fixing the fleet service to handle strings instead of rejecting the bad config at the source."
             },
+            "probes": [
+              "How do we prevent other types of invalid values, like a timeout of -1?"
+            ],
+            "hints": [
+              "If a string was saved where an integer was required, what check is missing?",
+              "Where should we reject bad payloads so they never reach the database?"
+            ],
+            "referenceFix": "Implement strict JSON Schema validation in the Validator, checking types, boundaries, and required fields synchronously before the Publisher commits to the Config DB.",
             "misconceptions": [
               {
-                "id": "instant-global",
-                "pattern": "Broadcasting the new version to all nodes at once.",
-                "challenge": "If this config causes a panic loop on startup, what happens to our global fleet?"
+                "id": "schema.client_side",
+                "pattern": "Validate types in the Admin CLI before sending.",
+                "challenge": "What happens if someone bypasses the CLI and hits the API Gateway directly with a curl command?"
               }
-            ],
-            "probes": [
-              "Where is the state of the rollout tracked?",
-              "How does a specific instance know whether it should apply version 2 or stick to version 1?"
-            ],
-            "hints": [
-              "Think of the rollout as a state machine.",
-              "How can you map an instance's identity (like its region or ID hash) to a specific config version?"
-            ],
-            "referenceFix": "Fix baseline comparisons, auto-promote on SLO with manual override, cap max canary duration, and alert on version skew per POP."
+            ]
           }
         ],
         "pacing": {
@@ -269,377 +278,28 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "config-control-plane/rollback-races-forward-deploy",
-      "title": "Rollback overwritten by overlapping deploy job",
+      "id": "config-control-plane/concurrent-config-overwrite",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Rollback overwritten by concurrent deploy",
       "minutes": 3,
-      "parentAgendaItemId": "deep.rollback",
+      "parentAgendaItemId": "hl.publishing",
       "scenario": {
-        "symptoms": "Operators rolled back a bad release but five minutes later the broken version returned. Two CI jobs raced writing the same config channel.",
-        "interviewerSetup": "Rollback sets pointer without monotonic revision; forward deploy job lacked check on rollback flag."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-ci",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 120
-            },
-            "data": {
-              "kind": "service",
-              "label": "CI publisher"
-            }
-          },
-          {
-            "id": "n-cp",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 120
-            },
-            "data": {
-              "kind": "config",
-              "label": "Config store"
-            }
-          },
-          {
-            "id": "n-ag",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 120
-            },
-            "data": {
-              "kind": "web-server",
-              "label": "Agents"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-ci",
-            "target": "n-cp",
-            "label": "Deploy v2"
-          },
-          {
-            "id": "e2",
-            "source": "n-cp",
-            "target": "n-ag",
-            "label": "Apply v2"
-          },
-          {
-            "id": "e3",
-            "source": "n-ci",
-            "target": "n-cp",
-            "label": "Race after rollback"
-          }
-        ]
+        "symptoms": "An operator rolled back a bad config to an older version. Two minutes later, the bad config became active again without manual CLI usage, spiking error rates to 15%.",
+        "interviewerSetup": "A CI/CD job was retrying a deployment concurrently. The Config DB lacks monotonic versioning and compare-and-swap (CAS), allowing the stale automated write to overwrite the human rollback."
       },
       "incident": {
         "nodeIds": [
-          "n-cp"
+          "n-publisher",
+          "n-config-db"
         ],
         "edgeIds": [
-          "e1",
-          "e3"
-        ],
-        "headline": "Non-monotonic revisions allow rollback to be clobbered"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Automatically detect failure spikes caused by a bad config and revert the state.",
-            "opener": "Rollback didn't stick—the revision pointer path is highlighted. How do you make rollback win?",
-            "evidence": {
-              "strong": "Connects the rollout engine to the metrics/observability system, defining health gates. If errors spike, the engine automatically updates the target mapping back to the previous version.",
-              "adequate": "Mentions monitoring error rates and manually clicking a rollback button.",
-              "weak": "Has no mechanism to detect the failure or requires a forward-fix (writing a new config) instead of a fast revert."
-            },
-            "misconceptions": [],
-            "probes": [
-              "How does the system distinguish a config error from a general network blip?",
-              "What is the exact mechanism to tell the broken instances to go back to the old version?"
-            ],
-            "hints": [
-              "Consider having the rollout orchestrator poll Prometheus or Datadog during the 'bake' period.",
-              "If instances are pulling config, what happens if we change their 'target version' back to the previous one in the database?"
-            ],
-            "referenceFix": "Monotonic config revision with compare-and-swap, freeze channel on rollback, require explicit unfreeze to forward deploy, audit trail of publishers."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "config-control-plane/cp-outage-stops-data-plane",
-      "title": "Config service outage stalls all data plane requests",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.resilience",
-      "scenario": {
-        "symptoms": "When the control plane API blipped for three minutes, every API request blocked waiting for fresh route tables. p99 latency hit 12 s.",
-        "interviewerSetup": "Data plane fetches config synchronously per request with no local snapshot or TTL cache."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-client",
-            "type": "systemNode",
-            "position": {
-              "x": 40,
-              "y": 120
-            },
-            "data": {
-              "kind": "client",
-              "label": "Clients"
-            }
-          },
-          {
-            "id": "n-dp",
-            "type": "systemNode",
-            "position": {
-              "x": 240,
-              "y": 120
-            },
-            "data": {
-              "kind": "api-gateway",
-              "label": "Data plane"
-            }
-          },
-          {
-            "id": "n-cp",
-            "type": "systemNode",
-            "position": {
-              "x": 240,
-              "y": 260
-            },
-            "data": {
-              "kind": "config",
-              "label": "Control plane"
-            }
-          },
-          {
-            "id": "n-backend",
-            "type": "systemNode",
-            "position": {
-              "x": 460,
-              "y": 120
-            },
-            "data": {
-              "kind": "microservice",
-              "label": "Services"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-client",
-            "target": "n-dp",
-            "label": "Requests"
-          },
-          {
-            "id": "e2",
-            "source": "n-dp",
-            "target": "n-cp",
-            "label": "Sync lookup"
-          },
-          {
-            "id": "e3",
-            "source": "n-dp",
-            "target": "n-backend",
-            "label": "Blocked proxy"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-dp",
-          "n-cp"
-        ],
-        "edgeIds": [
-          "e2"
-        ],
-        "headline": "Synchronous config lookup on hot path"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Ensure instances can start and run using cached config if the control plane is down.",
-            "opener": "A brief control plane blip froze traffic—the fetch path is highlighted. How do you decouple?",
-            "evidence": {
-              "strong": "Describes an SDK or sidecar that caches the last-known-good configuration to the local disk, reading it on boot before attempting to contact the control plane.",
-              "adequate": "Mentions caching config in memory, but realizes disk is needed upon prompting about a restart.",
-              "weak": "Instance fails to start because it blocks indefinitely waiting for the control plane."
-            },
-            "misconceptions": [
-              {
-                "id": "redis-cache",
-                "pattern": "Relying on a centralized Redis cache for fallback.",
-                "challenge": "If a network partition cuts off the whole region from the control plane and your Redis cluster, how does the instance start?"
-              }
-            ],
-            "probes": [
-              "How do you ensure the local file isn't corrupted?",
-              "How does the service know that the local config is 'good' and not the broken one that just caused it to crash?"
-            ],
-            "hints": [
-              "Where is the only place data survives a container restart but remains isolated to that instance?",
-              "Think about writing to a local file only after the service has successfully started and served traffic."
-            ],
-            "referenceFix": "Last-known-good snapshot in memory with background refresh, push updates over stream, fail open on stale within bounds, separate liveness from config freshness metrics."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "config-control-plane/key-collision-overwrites-tenant",
-      "title": "Shared config key overwrites another tenant's routes",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.datamodel",
-      "scenario": {
-        "symptoms": "Tenant B suddenly routed to Tenant A's payment service after an operator typo in a shared namespace key. Blast radius crossed isolation boundary.",
-        "interviewerSetup": "Flat key namespace without tenant prefix enforcement; UI allows editing global keys with insufficient RBAC."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-op",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "admin",
-              "label": "Operator"
-            }
-          },
-          {
-            "id": "n-cp",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 140
-            },
-            "data": {
-              "kind": "config",
-              "label": "Config API"
-            }
-          },
-          {
-            "id": "n-kv",
-            "type": "systemNode",
-            "position": {
-              "x": 460,
-              "y": 140
-            },
-            "data": {
-              "kind": "kv-store",
-              "label": "Config KV"
-            }
-          },
-          {
-            "id": "n-a",
-            "type": "systemNode",
-            "position": {
-              "x": 660,
-              "y": 80
-            },
-            "data": {
-              "kind": "microservice",
-              "label": "Tenant A svc"
-            }
-          },
-          {
-            "id": "n-b",
-            "type": "systemNode",
-            "position": {
-              "x": 660,
-              "y": 200
-            },
-            "data": {
-              "kind": "microservice",
-              "label": "Tenant B svc"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-op",
-            "target": "n-cp",
-            "label": "Edit key"
-          },
-          {
-            "id": "e2",
-            "source": "n-cp",
-            "target": "n-kv",
-            "label": "Write routes/payment"
-          },
-          {
-            "id": "e3",
-            "source": "n-kv",
-            "target": "n-a",
-            "label": "Wrong binding"
-          },
-          {
-            "id": "e4",
-            "source": "n-kv",
-            "target": "n-b",
-            "label": "Wrong binding"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-kv"
-        ],
-        "edgeIds": [
-          "e2",
           "e4"
         ],
-        "headline": "Flat namespace allows cross-tenant config overwrite"
+        "headline": "A rollback is silently overwritten by a delayed background deployment."
       },
       "miniPack": {
         "agenda": [
@@ -647,25 +307,30 @@
             "id": "incident.fix",
             "stage": "incident",
             "dimension": "data",
-            "weight": 3,
+            "weight": 2,
             "required": true,
-            "goal": "Design a storage model that supports immutability, versioning, and fast lookups.",
-            "opener": "One typo crossed tenants—the config key model is highlighted. How do you enforce isolation?",
+            "goal": "Prevent concurrent writes from overwriting the current state out of order.",
+            "opener": "We rolled back a bad config, but two minutes later it was active again, spiking errors to 15%. Looking at the Publisher and Config DB, what happened and how do we prevent it?",
             "evidence": {
-              "strong": "Designs immutable records with composite primary keys (service_id, version), includes metadata (author, timestamp, signature), and separates the 'target state' from the 'config history'.",
-              "adequate": "Proposes a single table with a JSON blob and a version column.",
-              "weak": "Updates rows in place, destroying the history of previous configurations."
+              "strong": "Explains a race condition where a delayed pipeline write clobbered the rollback. Recommends implementing Optimistic Concurrency Control (OCC) using monotonic version numbers and Compare-And-Swap (CAS) operations in the Config DB.",
+              "adequate": "Recognizes two things tried to write at once and suggests locking the database or adding a version number check.",
+              "weak": "Suggests turning off the CI/CD pipeline or manually coordinating deploys."
             },
-            "misconceptions": [],
             "probes": [
-              "How do you quickly find the 'active' version for a specific region?",
-              "If a security audit requires seeing who changed a value three months ago, how do we provide that?"
+              "What exact query mechanism in the database ensures the version hasn't changed between read and write?"
             ],
             "hints": [
-              "Is it better to update a row or insert a new one when a config changes?",
-              "Consider separating the table that stores the big JSON payloads from the table that tracks which version is currently active."
+              "What might happen if a CI pipeline was stuck in a retry loop during the manual rollback?",
+              "How can the database ensure an update is only applied if the current version matches what the client expects?"
             ],
-            "referenceFix": "Mandatory tenant-scoped keys, validation on write, RBAC per namespace, preview diff showing affected services, and audit on shared keys."
+            "referenceFix": "Use monotonic versioning and Compare-And-Swap (CAS) in the Config DB. The Publisher must read the latest version, increment it, and write back only if the database version hasn't changed. Fail the write otherwise.",
+            "misconceptions": [
+              {
+                "id": "db.distributed_lock",
+                "pattern": "Use a distributed lock in Redis when writing to the DB.",
+                "challenge": "If the lock expires during a long network partition, could the write still go through out of order?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -674,7 +339,193 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
+    },
+    {
+      "id": "config-control-plane/noisy-canary-rollback",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Canary aborted despite zero errors",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.rollback",
+      "scenario": {
+        "symptoms": "A deploy to the 1% canary group was automatically aborted by the Rollout Engine after 5 minutes due to a 4% error rate spike. However, manual inspection showed the canary nodes themselves had 0 errors.",
+        "interviewerSetup": "The Rollout Engine is querying global fleet metrics instead of isolating canary metrics. A random error spike in the 99% production baseline triggered the rollback threshold."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-rollout",
+          "n-metrics"
+        ],
+        "edgeIds": [
+          "e8"
+        ],
+        "headline": "A successful canary deployment is automatically rolled back due to unrelated noise."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "requirements",
+            "weight": 2,
+            "required": true,
+            "goal": "Isolate health signals so rollouts are only evaluated on the nodes running the new version.",
+            "opener": "The Rollout Engine aborted a canary deploy due to a 4% error rate spike, but the canary nodes actually had zero errors. Looking at the Rollout Engine and Metrics, why did this happen and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that the Rollout Engine is querying global metrics instead of targeted metrics. Proposes tagging metrics by config version and comparing the canary group's metrics strictly against a control group of the same size on the old version.",
+              "adequate": "Notices the metrics aren't separated and suggests filtering queries by node ID or version.",
+              "weak": "Suggests increasing the error threshold to 10% to ignore the noise."
+            },
+            "probes": [
+              "How do we know if a 2% error rate on the canary is bad if the rest of the fleet also has a 2% error rate at that exact time?"
+            ],
+            "hints": [
+              "If the canary had 0 errors, whose errors did the Rollout Engine see?",
+              "How should the Rollout Engine filter the metrics query to only evaluate the canary's health?"
+            ],
+            "referenceFix": "Tag all metrics with the active config version. The Rollout Engine should strictly compare the error rate of the canary version against a control group running the previous version to filter out global noise.",
+            "misconceptions": [
+              {
+                "id": "metrics.static_baseline",
+                "pattern": "Compare canary errors to a hardcoded threshold like 1%.",
+                "challenge": "What if the baseline error rate fluctuates organically throughout the day?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "config-control-plane/etcd-thundering-herd",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Network blip crashes Etcd cluster",
+      "minutes": 5,
+      "parentAgendaItemId": "hl.propagation",
+      "scenario": {
+        "symptoms": "A datacenter switch rebooted, dropping connections for 10,000 Config Agents. When the network restored 30 seconds later, the Etcd Cluster's CPU spiked to 100%, it OOMed, and entered a crash loop.",
+        "interviewerSetup": "When connections drop, all 10,000 agents attempt to reconnect simultaneously, establishing new gRPC watches and pulling full configuration payloads, creating a massive thundering herd that kills Etcd."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-agent",
+          "n-dist-store"
+        ],
+        "edgeIds": [
+          "e9"
+        ],
+        "headline": "A mass reconnect event overwhelms the distribution store, causing a cascading failure."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 3,
+            "required": true,
+            "goal": "Protect the central distribution store from mass reconnects and optimize state synchronization.",
+            "opener": "After a 30-second network drop, 10,000 Config Agents reconnected and instantly caused the Etcd Cluster to OOM and crash loop. Looking at the Agents and Etcd, what is the root cause and how do we build a resilient fix?",
+            "evidence": {
+              "strong": "Diagnoses a thundering herd. Proposes at least three fixes: 1) Client-side exponential backoff with jitter on reconnects. 2) Optimizing the payload by only sending config deltas instead of full state on reconnect. 3) Introducing read replicas or an intermediate caching proxy to fan out the watch load.",
+              "adequate": "Identifies the thundering herd and suggests adding backoff/jitter to the agents.",
+              "weak": "Suggests scaling up Etcd's RAM and CPU vertically."
+            },
+            "probes": [
+              "Even with jitter, downloading 10,000 full config payloads takes a lot of bandwidth. How can we optimize the data transfer?",
+              "If Etcd stays down for an hour, what should the fleet do?"
+            ],
+            "hints": [
+              "What happens when 10,000 clients run a tight retry loop at the exact same millisecond?",
+              "Is there a way for agents to resume their watch from a specific revision rather than pulling the whole config?"
+            ],
+            "referenceFix": "Implement client-side exponential backoff with jitter for reconnects. Have agents request only deltas based on their last known revision. Consider a fan-out layer (like an Etcd grpc-proxy) to shield the core consensus cluster.",
+            "misconceptions": [
+              {
+                "id": "etcd.scale_out",
+                "pattern": "Just add more Etcd nodes.",
+                "challenge": "Etcd is a consensus system. Will adding more write nodes actually improve read/watch performance under massive connection spikes, or hurt consensus latency?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "config-control-plane/cross-service-dependency-sync",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Shared secret breaks routing mid-rollout",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.sync_rollout",
+      "scenario": {
+        "symptoms": "An operator pushed a new JWT secret key for the Gateway and Auth services. During the 10-minute rollout, 8% of requests failed with 'Invalid Signature'. Errors dropped to 0% once the rollout completed.",
+        "interviewerSetup": "The Gateway and Auth services receive the config update at slightly different times. For a brief window, Gateway signs with the new key while Auth expects the old key (or vice-versa)."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-rollout",
+          "n-agent",
+          "n-fleet"
+        ],
+        "edgeIds": [
+          "e11"
+        ],
+        "headline": "A cross-service configuration change causes temporary signature mismatches during rollout."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 3,
+            "required": true,
+            "goal": "Design a safe migration strategy for configuration changes that span multiple dependent services.",
+            "opener": "During the rollout of a new JWT secret key, we saw an 8% spike in 'Invalid Signature' errors for 10 minutes, which then resolved itself. Looking at the Rollout Engine, Agents, and Fleet, why did this happen and how can we safely deploy cross-service secrets?",
+            "evidence": {
+              "strong": "Recognizes that perfectly synchronous updates are impossible in distributed systems (version skew). Fixes this using the Expand/Contract pattern: Phase 1 adds the new key as a valid secondary key to both services. Phase 2 configures the writer to use the new key. Phase 3 removes the old key.",
+              "adequate": "Understands that the services were out of sync and suggests updating the verifier service before the signer service.",
+              "weak": "Proposes distributed locks to pause traffic until both services have the new config."
+            },
+            "probes": [
+              "How do we structure the configuration schema to support multiple active keys at once?",
+              "If a rollback is required during Phase 2, how does the system behave?"
+            ],
+            "hints": [
+              "If the Gateway updates first, it signs with Key B while Auth only knows Key A.",
+              "Instead of instantly swapping Key A for Key B, what if Auth accepted *both* keys for a while?"
+            ],
+            "referenceFix": "Abandon synchronous updates. Use an Expand/Contract (two-phase) strategy. First, deploy a config where Auth accepts both old and new keys. Once 100% rolled out, deploy a second config telling the Gateway to sign with the new key.",
+            "misconceptions": [
+              {
+                "id": "rollout.distributed_lock",
+                "pattern": "Use a global lock to update both services simultaneously.",
+                "challenge": "What if one service reboots mid-update? Can we really pause all production traffic while waiting for a distributed transaction to commit?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
     }
   ]
 }

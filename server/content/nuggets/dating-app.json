@@ -1,0 +1,544 @@
+{
+  "schemaVersion": 2,
+  "promptId": "dating-app",
+  "inputsFingerprint": "e2d131af1d5ae57f039d966a2d1180492c67486d9b803f8a0f71deaecf866c8a",
+  "design": {
+    "summary": "This swipe-based dating architecture serves nearby profiles and evaluates mutual matches in near real-time. The Feed Service queries a geospatial index for candidates, filters out previously seen profiles using a Bloom filter, and fetches profile details. The Swipe Service ingests user decisions asynchronously via an event topic, allowing Match Workers to safely record swipes, detect mutual matches, and trigger push notifications.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-mobile",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "mobile",
+            "label": "Mobile App"
+          }
+        },
+        {
+          "id": "api-gw",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "feed-svc",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "service",
+            "label": "Feed Service"
+          }
+        },
+        {
+          "id": "swipe-svc",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "service",
+            "label": "Swipe Service"
+          }
+        },
+        {
+          "id": "seen-cache",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "bloom-filter",
+            "label": "Seen Filter"
+          }
+        },
+        {
+          "id": "geo-db",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "in-memory-db",
+            "label": "Geo Index"
+          }
+        },
+        {
+          "id": "swipe-topic",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "topic",
+            "label": "Swipe Events"
+          }
+        },
+        {
+          "id": "profile-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "database",
+            "label": "Profile Store"
+          }
+        },
+        {
+          "id": "match-worker",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "worker",
+            "label": "Match Worker"
+          }
+        },
+        {
+          "id": "swipe-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "wide-column",
+            "label": "Swipe Store"
+          }
+        },
+        {
+          "id": "match-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 300
+          },
+          "data": {
+            "kind": "database",
+            "label": "Match Store"
+          }
+        },
+        {
+          "id": "push-svc",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 430
+          },
+          "data": {
+            "kind": "notification-service",
+            "label": "Push Service"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e-mobile-api",
+          "source": "c-mobile",
+          "target": "api-gw",
+          "label": "HTTPS"
+        },
+        {
+          "id": "e-api-feed",
+          "source": "api-gw",
+          "target": "feed-svc",
+          "label": "get feed"
+        },
+        {
+          "id": "e-api-swipe",
+          "source": "api-gw",
+          "target": "swipe-svc",
+          "label": "swipe"
+        },
+        {
+          "id": "e-feed-seen",
+          "source": "feed-svc",
+          "target": "seen-cache",
+          "label": "check"
+        },
+        {
+          "id": "e-feed-geo",
+          "source": "feed-svc",
+          "target": "geo-db",
+          "label": "nearby"
+        },
+        {
+          "id": "e-feed-profile",
+          "source": "feed-svc",
+          "target": "profile-db",
+          "label": "fetch profiles"
+        },
+        {
+          "id": "e-swipe-seen",
+          "source": "swipe-svc",
+          "target": "seen-cache",
+          "label": "add"
+        },
+        {
+          "id": "e-swipe-topic",
+          "source": "swipe-svc",
+          "target": "swipe-topic",
+          "label": "publish",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-topic-worker",
+          "source": "swipe-topic",
+          "target": "match-worker",
+          "label": "consume",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-worker-swipe-db",
+          "source": "match-worker",
+          "target": "swipe-db",
+          "label": "check/write"
+        },
+        {
+          "id": "e-worker-match-db",
+          "source": "match-worker",
+          "target": "match-db",
+          "label": "save match"
+        },
+        {
+          "id": "e-worker-push",
+          "source": "match-worker",
+          "target": "push-svc",
+          "label": "notify"
+        }
+      ]
+    }
+  },
+  "nuggets": [
+    {
+      "id": "dating-app/bloom-filter-saturation",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Premature Empty Feeds",
+      "minutes": 3,
+      "scenario": {
+        "symptoms": "Active users in dense cities report the app shows 'No more profiles' after about a month of usage. Metrics show the Feed Service is returning empty lists for these users, despite Geo Index returning thousands of candidates.",
+        "interviewerSetup": "The Seen Filter uses a fixed-size Bloom filter per user to skip already-swiped profiles. As users swipe, the filter fills up, increasing the false positive rate until it reaches nearly 100%, effectively hiding all profiles."
+      },
+      "incident": {
+        "nodeIds": [
+          "seen-cache",
+          "feed-svc"
+        ],
+        "edgeIds": [
+          "e-feed-seen"
+        ],
+        "headline": "Bloom filter saturation causing 100% false positive rate"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 1,
+            "required": true,
+            "goal": "Identify that the Bloom filter is saturated and propose a way to reset or scale it.",
+            "opener": "We're seeing active users get 'No more profiles' prematurely, and Feed Service is returning empty lists despite Geo Index finding matches. Take a look at the Feed Service and Seen Filter—what could be going wrong, and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that the Bloom filter's false positive rate has grown too high due to reaching its capacity. Fixes it by resetting the filter periodically, sizing it dynamically, or keeping only the last N days of history in a Redis Set or rotating Bloom filters.",
+              "adequate": "Recognizes the Bloom filter is full and suggests increasing its size, but misses the need for an ongoing lifecycle strategy like rotation.",
+              "weak": "Suggests the Geo Index is broken or that we should stop using a cache entirely."
+            },
+            "probes": [
+              "If we just increase the size of the Bloom filter, what happens to users who stay on the app for years?"
+            ],
+            "hints": [
+              "Think about how a Bloom filter works under the hood. What happens to its accuracy as you insert more and more items?",
+              "The Bloom filters were created with a fixed size. After a month of heavy swiping, they are saturated. How does a saturated Bloom filter behave when checking if a new profile has been seen?"
+            ],
+            "referenceFix": "Implement a rotating Bloom filter strategy (e.g., one filter per month) and drop older filters, or switch to a scalable Bloom filter implementation that grows dynamically.",
+            "misconceptions": [
+              {
+                "id": "bloom.scale_out",
+                "pattern": "Just add more Redis nodes to the Seen Filter cluster.",
+                "challenge": "Adding more nodes doesn't change the mathematical capacity of the existing Bloom filters. How does a Bloom filter behave when it contains too many elements?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "dating-app/location-update-storm",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Location Update Overload",
+      "minutes": 4,
+      "scenario": {
+        "symptoms": "Every evening at 8 PM, Geo Index CPU hits 100%, and location update requests from the mobile app time out. The mobile app sends its coordinates every 15 seconds while open.",
+        "interviewerSetup": "The app updates locations constantly, regardless of whether the user moved. Feed Service writes these synchronously to Geo Index, causing a massive write storm that chokes the Redis GEO index."
+      },
+      "incident": {
+        "nodeIds": [
+          "c-mobile",
+          "feed-svc",
+          "geo-db"
+        ],
+        "edgeIds": [
+          "e-feed-geo"
+        ],
+        "headline": "Redundant location updates overwhelming the geospatial index"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 2,
+            "required": true,
+            "goal": "Throttle redundant location updates and decouple ingestion from the read path.",
+            "opener": "Geo Index is getting hammered with writes every evening, causing timeouts. The app sends location updates every 15 seconds. Looking at the Feed Service and Geo Index flow, why is this crushing our database, and how can we reduce the load?",
+            "evidence": {
+              "strong": "Identifies the excessive, mostly redundant location writes. Suggests client-side throttling (only send if moved > 500m) and server-side batching or async ingestion to decouple location updates from the main feed read path.",
+              "adequate": "Suggests throttling the updates on the client side, but doesn't address decoupling the server-side ingestion.",
+              "weak": "Suggests scaling up the Geo Index without addressing the root cause of the redundant writes."
+            },
+            "probes": [
+              "If we throttle updates to only when a user moves 500 meters, how does that impact the accuracy of the feed for other users?"
+            ],
+            "hints": [
+              "Look at the frequency of the location updates. Does the Feed Service really need to know the user's exact coordinates every 15 seconds?",
+              "Most of the time, users haven't moved far enough in 15 seconds to change their nearby feed. Where could we intervene to drop redundant updates?"
+            ],
+            "referenceFix": "Implement client-side logic to only send location updates if the user has moved a significant distance (e.g., 500m) or a significant time has passed. Route location updates through an async queue rather than writing synchronously to Geo Index.",
+            "misconceptions": [
+              {
+                "id": "geo.vertical_scale",
+                "pattern": "Scale up the Geo Index instance to handle the write load.",
+                "challenge": "Scaling up might buy us a few months, but the app is sending updates every 15 seconds even when users are sitting on their couch. Is there a way to avoid doing useless work?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "dating-app/push-notification-bottleneck",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Match Processing Lag",
+      "minutes": 4,
+      "scenario": {
+        "symptoms": "Swipe Events consumer lag steadily climbs during peak hours. Match Worker CPU and memory are low, and both Swipe Store and Match Store respond in < 5ms. Matches are delayed by up to 20 minutes.",
+        "interviewerSetup": "Match Worker calls Push Service synchronously over HTTP to notify users of a match. Network latency to APNs/FCM causes the worker threads to block, limiting throughput and causing Kafka lag."
+      },
+      "incident": {
+        "nodeIds": [
+          "match-worker",
+          "push-svc"
+        ],
+        "edgeIds": [
+          "e-worker-push"
+        ],
+        "headline": "Synchronous external push calls blocking match workers"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 2,
+            "required": true,
+            "goal": "Identify the synchronous blocking call to the push service and decouple it.",
+            "opener": "Matches are taking 20 minutes to process during peak. The databases are fast, but Swipe Events is backing up and Match Worker is underutilized. Check out the Match Worker and Push Service—what's holding up our workers, and how should we fix it?",
+            "evidence": {
+              "strong": "Identifies that the synchronous call to Push Service is blocking worker threads. Proposes publishing match events to a separate notification topic or using asynchronous HTTP clients to decouple push delivery from core match processing.",
+              "adequate": "Notices the blocking call and suggests increasing the timeout or adding more worker threads, without fully decoupling the systems.",
+              "weak": "Blames the database or Kafka performance despite the metrics showing they are fast."
+            },
+            "probes": [
+              "If we decouple the push notifications into an async queue, what happens if Push Service goes down completely for an hour?"
+            ],
+            "hints": [
+              "The worker has to wait for a response from Push Service before it can finish processing the message and commit its offset to Kafka.",
+              "If Push Service takes 2 seconds to respond, that worker thread is blocked for 2 seconds. How can we restructure this so the worker doesn't have to wait for the notification to be delivered?"
+            ],
+            "referenceFix": "Publish a 'Match Created' event to a separate Kafka topic that a dedicated notification worker consumes, removing the synchronous Push Service call from the critical match detection path.",
+            "misconceptions": [
+              {
+                "id": "worker.more_threads",
+                "pattern": "Increase the number of threads or instances for Match Worker.",
+                "challenge": "More threads might temporarily increase throughput, but they'll just end up blocked waiting on the Push Service too. How can we prevent the worker from waiting on the Push Service at all?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "dating-app/mutual-swipe-race",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Simultaneous Swipes Not Matching",
+      "minutes": 5,
+      "scenario": {
+        "symptoms": "Customer support is getting screenshots from friends who sat next to each other, swiped right on each other at the exact same time, but didn't get a match. The swipes are in Swipe Store, but no match is in Match Store.",
+        "interviewerSetup": "A race condition in match detection. If A and B swipe simultaneously, their events go to different Swipe Events partitions. Two Match Worker instances process them concurrently. Both check Swipe Store, see no prior swipe, and write their own swipe. Neither triggers a match."
+      },
+      "incident": {
+        "nodeIds": [
+          "swipe-topic",
+          "match-worker"
+        ],
+        "edgeIds": [
+          "e-topic-worker"
+        ],
+        "headline": "Race condition causing simultaneous mutual swipes to miss each other"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 3,
+            "required": true,
+            "goal": "Identify the read-before-write race condition and fix it using deterministic partitioning or locks.",
+            "opener": "Users who swipe right on each other simultaneously aren't matching! Their swipes are saving correctly, but Match Store is empty. Take a look at Swipe Events and Match Worker. How could a simultaneous swipe slip through the cracks, and how do we guarantee they match?",
+            "evidence": {
+              "strong": "Explains the exact concurrency flaw: both workers read before either writes. Fixes it by ensuring deterministic ordering—e.g., partitioning Swipe Events by a deterministic ID like `min(A,B)_max(A,B)` so both swipes go to the same worker sequentially.",
+              "adequate": "Finds the race condition and suggests database locks, but misses the performance impact of locking in a high-throughput wide-column store.",
+              "weak": "Suggests the swipes are just getting lost in Kafka or delayed, missing the concurrency angle."
+            },
+            "probes": [
+              "If we use a deterministic partition key like `min(A,B)_max(A,B)`, what happens if user A swipes right on 10,000 users? Does that create a hot partition in Kafka?"
+            ],
+            "hints": [
+              "Walk through the exact timeline: A swipes B and B swipes A at the same millisecond. They land in different partitions. What does Worker 1 see when it queries Swipe Store? What does Worker 2 see?",
+              "Because they are processed concurrently, both workers experience a 'read-before-write' miss. How could we route these messages in Kafka so that any two swipes between the same pair of users always go to the exact same worker?"
+            ],
+            "referenceFix": "Use a deterministic match identifier, such as `sort(userA, userB)`, as the partition key for Swipe Events. This guarantees that both sides of a potential match are processed sequentially by the exact same worker thread.",
+            "misconceptions": [
+              {
+                "id": "db.read_committed",
+                "pattern": "Change the isolation level in Swipe Store to serializable.",
+                "challenge": "Swipe Store is a distributed wide-column store (like Cassandra), which doesn't support traditional serializable transactions across rows. How can we ensure both swipes are processed sequentially before they even reach the database?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "dating-app/popular-profile-hot-partition",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Celebrity Swipes Crash Database",
+      "minutes": 5,
+      "scenario": {
+        "symptoms": "We launched a 'See Who Liked You' feature and re-partitioned Swipe Store by target_id. Since then, whenever a highly desirable user joins, Swipe Store gets write timeouts on specific nodes, causing cascading Match Worker failures.",
+        "interviewerSetup": "Partitioning by target_id creates massive hot partitions for popular users, as thousands of right-swipes all attempt to write to the exact same Cassandra node simultaneously."
+      },
+      "incident": {
+        "nodeIds": [
+          "match-worker",
+          "swipe-db"
+        ],
+        "edgeIds": [
+          "e-worker-swipe-db"
+        ],
+        "headline": "Partitioning by target_id causes hot partitions for popular profiles"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 3,
+            "required": true,
+            "goal": "Identify the hot partition bottleneck and propose salting or a secondary index to distribute writes.",
+            "opener": "Since we re-partitioned Swipe Store by target_id, a few attractive profiles are bringing down entire database nodes with write timeouts. Looking at Match Worker and Swipe Store, what's happening under the hood, and how do we fix the data model?",
+            "evidence": {
+              "strong": "Identifies the hot partition problem: all writes for a popular profile hit a single node. Fixes it by adding a salt/shard suffix to the partition key (e.g., `target_id, rand(1..10)`), or partitioning by `swiper_id` and using a materialized view or asynchronous index for the premium feature.",
+              "adequate": "Recognizes the hot node issue and suggests rate-limiting swipes on popular profiles, but doesn't resolve the underlying data modeling flaw.",
+              "weak": "Suggests adding more database nodes, which won't help if all traffic is routed to one partition."
+            },
+            "probes": [
+              "If we add a random salt from 1 to 10 to the partition key, how does the premium feature query to see all 50,000 people who liked the celebrity?"
+            ],
+            "hints": [
+              "Cassandra distributes data across nodes based on the partition key. We partitioned by `target_id` so users can see who liked them.",
+              "When 50,000 people all swipe right on a single celebrity, what is the partition key for those 50,000 writes, and which node do they all go to?"
+            ],
+            "referenceFix": "Append a random bucket/salt to the partition key (e.g., `target_id + bucket_id`). The premium feature then issues scatter-gather reads across all 10 buckets, effectively distributing the write load without breaking the read requirement.",
+            "misconceptions": [
+              {
+                "id": "db.cache",
+                "pattern": "Put a cache in front of Swipe Store.",
+                "challenge": "This is a write-heavy issue (thousands of users swiping right on the popular profile). A cache helps with reads, but how does it solve write timeouts on the single database node?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    }
+  ]
+}

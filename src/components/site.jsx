@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Check, Clock3, Crown, Layers2, LockKeyhole, LockKeyholeOpen, LogOut, Menu, X } from "lucide-react";
 import { findPrompt, getTrack, tracks } from "../data/prompts.js";
+import { DIFFICULTIES, difficultyMeta } from "../data/nuggets.js";
 import { CATEGORIES, LEARN_PATH, topicMeta, topicPath } from "../learn/catalog.js";
 import { isPlus, useAuth } from "../auth.jsx";
 import { Link, navigate, useRoute } from "../router.js";
@@ -267,6 +268,35 @@ export function RoundCard({ round, onStart, status, index = 0 }) {
   );
 }
 
+// A drill's difficulty as a pill: the bars and the word carry the meaning, the colour only helps.
+export function DifficultyBadge({ difficulty, level = null, size = "md" }) {
+  const meta = difficultyMeta(difficulty);
+  if (!meta) return null;
+  return (
+    <span className={`difficulty difficulty-${meta.id}${size === "sm" ? " difficulty-sm" : ""}`}>
+      <i aria-hidden="true"><b /><b /><b /></i>
+      {level ? <><span className="difficulty-level">Level {level}</span><span aria-hidden="true">·</span></> : null}
+      {meta.label}
+    </span>
+  );
+}
+
+// "2 easy · 2 medium · 2 hard": what a question's ladder holds.
+export function LadderMix({ mix }) {
+  if (!mix) return null;
+  const parts = DIFFICULTIES.filter(({ id }) => mix[id] > 0);
+  if (!parts.length) return null;
+  return (
+    <span className="ladder-mix" aria-label={parts.map(({ id, label }) => `${mix[id]} ${label.toLowerCase()}`).join(", ")}>
+      {parts.map(({ id, label }) => (
+        <span key={id} className={`ladder-mix-part difficulty-${id}`} aria-hidden="true">
+          <i />{mix[id]} {label.toLowerCase()}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 // Parent design question with incident drills — compact card for the nuggets catalog.
 export function NuggetParentCard({ parent, to, index = 0 }) {
   const prompt = findPrompt(parent.id);
@@ -284,8 +314,9 @@ export function NuggetParentCard({ parent, to, index = 0 }) {
             {access === "paid" ? <span className="badge badge-plus"><Crown size={12} /> Plus</span> : <span className="badge badge-free">Free</span>}
           </span>
         </div>
-        <div className="round-track"><b>{track.shortLabel}</b><span>·</span><span>{count} drill{count === 1 ? "" : "s"}</span></div>
+        <div className="round-track"><b>{track.shortLabel}</b><span>·</span><span>{count} drill{count === 1 ? "" : "s"}, easy to hard</span></div>
         <h3>{parent.title}</h3>
+        <LadderMix mix={parent.mix} />
       </div>
       <span className="nugget-parent-cta">
         Browse drills <ArrowRight size={14} className="nudge" />
@@ -295,7 +326,9 @@ export function NuggetParentCard({ parent, to, index = 0 }) {
 }
 
 // Incident drill card — same shell as RoundCard (tone outline, access badge, Plus lock).
-export function NuggetCard({ nugget, onStart, onLockRound, disabled = false, index = 0 }) {
+// showParent: the card sits in a mixed list (not inside one question's ladder), so it says
+// which discipline it belongs to and shows its difficulty in the footer instead.
+export function NuggetCard({ nugget, onStart, onLockRound, disabled = false, index = 0, showParent = true }) {
   const { user } = useAuth();
   const parent = findPrompt(nugget.parentPromptId);
   const track = getTrack(nugget.track || parent?.track);
@@ -320,7 +353,7 @@ export function NuggetCard({ nugget, onStart, onLockRound, disabled = false, ind
       style={{ "--i": index % 12 }}
       role={disabled ? undefined : "button"}
       tabIndex={disabled ? undefined : 0}
-      aria-label={disabled ? undefined : `${playable ? "Start" : "Plus"} incident drill: ${nugget.title}`}
+      aria-label={disabled ? undefined : `${playable ? "Start" : "Plus"} incident drill${nugget.level ? `, level ${nugget.level}` : ""}${nugget.difficulty ? `, ${nugget.difficulty}` : ""}: ${nugget.title}`}
       onClick={disabled ? undefined : go}
       onKeyDown={disabled ? undefined : (event) => {
         if (event.key === "Enter" || event.key === " ") {
@@ -335,11 +368,14 @@ export function NuggetCard({ nugget, onStart, onLockRound, disabled = false, ind
           <AccessBadge round={round} user={user} />
         </span>
       </div>
-      <div className="round-track"><b>{track.shortLabel}</b><span>·</span><span>Incident drill</span></div>
+      <div className="round-track">
+        {showParent ? <><b>{track.shortLabel}</b><span>·</span><span>Incident drill</span></> : <DifficultyBadge difficulty={nugget.difficulty} level={nugget.level} size="sm" />}
+      </div>
       <h3>{nugget.title}</h3>
       <p>{nugget.symptomsPreview}…</p>
       <div className="round-foot">
         <span className="round-facts">
+          {showParent && <DifficultyBadge difficulty={nugget.difficulty} size="sm" />}
           <span><Clock3 size={13} /> {nugget.minutes} min</span>
         </span>
         <button type="button" className={`round-go ${playable && !disabled ? "" : "locked"}`} disabled={disabled && playable} onClick={(event) => { event.stopPropagation(); go(); }} aria-hidden="true" tabIndex={-1}>

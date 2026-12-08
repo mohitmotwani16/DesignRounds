@@ -1,137 +1,518 @@
 {
+  "schemaVersion": 2,
   "promptId": "ride-hailing",
+  "packVersion": "pack-b77a69ba",
+  "inputsFingerprint": "cac46d3c5a2cd4fc8cf4899a15b0df309bddc182d2803d556e471a4428c8cef9",
+  "design": {
+    "summary": "This architecture supports real-time ride matching and trip tracking. Drivers continuously stream their GPS coordinates through a WebSocket gateway into a fast geospatial cache. When a rider requests a trip, the Ride Service persists the intent and delegates to the Dispatch Service, which queries the geospatial cache for nearby drivers, evaluates surge pricing, and manages driver offers.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "n-rider",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "mobile",
+            "label": "Rider App"
+          }
+        },
+        {
+          "id": "n-driver",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {
+            "kind": "mobile",
+            "label": "Driver App"
+          }
+        },
+        {
+          "id": "n-gw",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "n-ws-gw",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 300
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "WebSocket Gateway"
+          }
+        },
+        {
+          "id": "n-ride-svc",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "microservice",
+            "label": "Ride Service"
+          }
+        },
+        {
+          "id": "n-dispatch-svc",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "matching-service",
+            "label": "Dispatch Service"
+          }
+        },
+        {
+          "id": "n-loc-svc",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "microservice",
+            "label": "Location Service"
+          }
+        },
+        {
+          "id": "n-ride-db",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "database",
+            "label": "Ride DB"
+          }
+        },
+        {
+          "id": "n-surge-svc",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "microservice",
+            "label": "Surge Service"
+          }
+        },
+        {
+          "id": "n-loc-cache",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "in-memory-db",
+            "label": "Location Cache"
+          }
+        },
+        {
+          "id": "n-payment",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "payment-service",
+            "label": "Payment Service"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "n-rider",
+          "target": "n-gw",
+          "label": "Request ride"
+        },
+        {
+          "id": "e2",
+          "source": "n-driver",
+          "target": "n-ws-gw",
+          "label": "Location stream"
+        },
+        {
+          "id": "e3",
+          "source": "n-gw",
+          "target": "n-ride-svc",
+          "label": "Create trip"
+        },
+        {
+          "id": "e4",
+          "source": "n-ws-gw",
+          "target": "n-loc-svc",
+          "label": "Ingest ping"
+        },
+        {
+          "id": "e5",
+          "source": "n-loc-svc",
+          "target": "n-loc-cache",
+          "label": "Update geohash"
+        },
+        {
+          "id": "e6",
+          "source": "n-ride-svc",
+          "target": "n-dispatch-svc",
+          "label": "Find match"
+        },
+        {
+          "id": "e7",
+          "source": "n-ride-svc",
+          "target": "n-ride-db",
+          "label": "Store state"
+        },
+        {
+          "id": "e8",
+          "source": "n-dispatch-svc",
+          "target": "n-loc-cache",
+          "label": "Query nearby"
+        },
+        {
+          "id": "e9",
+          "source": "n-dispatch-svc",
+          "target": "n-surge-svc",
+          "label": "Get multiplier"
+        },
+        {
+          "id": "e10",
+          "source": "n-ride-svc",
+          "target": "n-payment",
+          "label": "Process charge"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "ride-hailing/dispatch-double-assign",
-      "title": "Two drivers assigned one ride",
+      "id": "ride-hailing/location-cache-oom",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Location cache exhaustion",
+      "minutes": 2,
+      "parentAgendaItemId": "deep.geoindex",
+      "scenario": {
+        "symptoms": "The Location Cache memory usage has reached 100%, causing continuous key evictions. Latency on driver location updates has spiked from 10ms to 2.5 seconds.",
+        "interviewerSetup": "The Redis geospatial cache stores driver coordinates. Without an expiration set, drivers who log off or delete the app remain in the database forever, eventually filling up memory."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-loc-cache"
+        ],
+        "edgeIds": [],
+        "headline": "Location Cache evicts keys due to 100% memory utilization"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Identify the unbounded data growth and implement expiry.",
+            "opener": "Our Location Cache is maxed out at 100% memory, and driver location updates are taking over two seconds. Looking at the highlighted cache, what is filling up the memory and how do we resolve it?",
+            "evidence": {
+              "strong": "Recognizes that driver locations are being stored indefinitely. Proposes adding a short TTL (Time-To-Live) of a few minutes to the location records, refreshed on every new ping.",
+              "adequate": "Suggests deleting drivers when they go offline, but may miss that abnormal network drops would bypass explicit offline events without a TTL fallback.",
+              "weak": "Suggests provisioning a larger cache instance or setting up read replicas without addressing the unbounded data growth."
+            },
+            "probes": [
+              "What happens if a driver drives into a tunnel and loses signal without sending a 'log off' event?"
+            ],
+            "hints": [
+              "Think about what happens to the cache record when a driver closes the app.",
+              "If a driver doesn't send a ping for 10 minutes, do we still need their location in the cache? How does Redis handle temporary data?"
+            ],
+            "referenceFix": "Add a 3-5 minute TTL (Time-To-Live) on driver geohash entries, resetting the timer on every location update.",
+            "misconceptions": [
+              {
+                "id": "cache.scale_up",
+                "pattern": "Horizontally shard or vertically scale the cache to handle more drivers.",
+                "challenge": "Scaling up buys us time, but if old records are never removed, won't the memory eventually fill up again regardless of size?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "ride-hailing/active-trip-query-scan",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Slow rider app loading",
+      "minutes": 3,
+      "parentAgendaItemId": "deep.statemachine",
+      "scenario": {
+        "symptoms": "The Ride DB CPU utilization is pegged at 95%. Rider apps are taking 4-5 seconds to load the home screen, which checks if they have an active trip.",
+        "interviewerSetup": "When the app launches, it queries the database for `rider_id = ? AND status IN ('REQUESTED', 'IN_PROGRESS')`. Without an index on `rider_id` and `status`, this triggers a sequential scan on a massive historical trips table."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-ride-db"
+        ],
+        "edgeIds": [
+          "e7"
+        ],
+        "headline": "Ride DB CPU spikes due to active trip lookups"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 1,
+            "required": true,
+            "goal": "Identify the unoptimized database query and add the appropriate index.",
+            "opener": "Riders are complaining that the app takes 5 seconds to load, and we're seeing the Ride DB CPU maxed out at 95%. Based on the highlighted database interaction, what could be causing this slow read and how do we solve it?",
+            "evidence": {
+              "strong": "Identifies that checking for an active trip is likely doing a table scan. Recommends adding a compound index or a partial index on `rider_id` filtered by active statuses.",
+              "adequate": "Suggests adding a basic index on `rider_id`, which solves the immediate table scan issue but is less optimal than a partial index.",
+              "weak": "Suggests scaling the database vertically or moving all trip data to a NoSQL store."
+            },
+            "probes": [
+              "Most trips in this table are completed. How can we make an index that only targets the active ones?"
+            ],
+            "hints": [
+              "The query filtering by rider ID and trip status is scanning the entire table of past rides.",
+              "How do databases speed up lookups on specific columns without scanning every row?"
+            ],
+            "referenceFix": "Add a partial database index on `rider_id` where `status IN ('REQUESTED', 'IN_PROGRESS')` to make active trip lookups instant.",
+            "misconceptions": [
+              {
+                "id": "db.add_cache",
+                "pattern": "Cache active trips in Redis to offload the database.",
+                "challenge": "Caching active trips adds complexity for a state that mutates rapidly. Since we just need to look up one active trip per rider efficiently, is there a simpler relational database fix?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "ride-hailing/double-dispatch-race",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Two drivers arrive for one ride",
       "minutes": 4,
       "parentAgendaItemId": "deep.concurrency",
       "scenario": {
-        "symptoms": "Riders reported two drivers arriving for the same trip during surge. Support logs show two ACCEPT transitions on one ride id within 200 ms in different regions.",
-        "interviewerSetup": "Dispatch uses read-modify-write on ride status in SQL without row-level locking or compare-and-set. Mobile retries race on accept."
+        "symptoms": "Support tickets are surging because two drivers are arriving to pick up the same rider. Application logs reveal two different drivers transitioning the same trip to 'ACCEPTED' within 30 milliseconds.",
+        "interviewerSetup": "The Dispatch Service extends an offer to multiple drivers, or sequentially very fast. Both drivers tap 'Accept'. The Ride Service performs a read-modify-write without concurrency controls, allowing both to succeed."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-d1", "type": "systemNode", "position": { "x": 40, "y": 80 }, "data": { "kind": "mobile", "label": "Driver A app" } },
-          { "id": "n-d2", "type": "systemNode", "position": { "x": 40, "y": 200 }, "data": { "kind": "mobile", "label": "Driver B app" } },
-          { "id": "n-dispatch", "type": "systemNode", "position": { "x": 300, "y": 140 }, "data": { "kind": "service", "label": "Dispatch service" } },
-          { "id": "n-db", "type": "systemNode", "position": { "x": 560, "y": 140 }, "data": { "kind": "database", "label": "Rides DB" } }
+      "incident": {
+        "nodeIds": [
+          "n-ride-svc",
+          "n-ride-db"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-d1", "target": "n-dispatch", "label": "Accept" },
-          { "id": "e2", "source": "n-d2", "target": "n-dispatch", "label": "Accept" },
-          { "id": "e3", "source": "n-dispatch", "target": "n-db", "label": "Racy update" }
-        ]
+        "edgeIds": [
+          "e7"
+        ],
+        "headline": "Race condition results in duplicate driver assignments"
       },
-      "incident": { "nodeIds": ["n-dispatch", "n-db"], "edgeIds": ["e3"], "headline": "Concurrent accept requests assign multiple drivers to one ride" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "reliability", "weight": 3, "required": true,
-          "goal": "Ensure exactly one driver wins assignment for a given ride.",
-          "opener": "Two drivers were dispatched for one trip—what concurrency bug allowed that?",
-          "evidence": {
-            "strong": "Optimistic locking on ride version, single-row UPDATE … WHERE status=REQUESTED, idempotent accept tokens, and transactional outbox to notify loser.",
-            "adequate": "Application-level mutex on one server only.",
-            "weak": "Last accept wins without checking prior assignee."
-          },
-          "misconceptions": [{ "id": "dispatch.serial", "pattern": "Assuming mobile taps are naturally serialized.", "challenge": "Two drivers tap accept within milliseconds—what does the database see?" }],
-          "probes": ["Write the SQL or CAS operation for accept.", "How do you notify the losing driver?"],
-          "hints": ["State machine transitions must be atomic.", "Compare-and-set on status field."],
-          "referenceFix": "Atomic UPDATE ride SET driver_id=?, status=ASSIGNED WHERE id=? AND status=REQUESTED; if 0 rows, reject second accept and push ride taken event to loser."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Prevent concurrent state mutations using atomic database operations or optimistic locking.",
+            "opener": "We're getting bizarre support tickets where two drivers are dispatched to the exact same rider. The logs show both drivers accepting the ride within 30 milliseconds. How is this race condition happening across the Ride Service and Ride DB, and how can we prevent it?",
+            "evidence": {
+              "strong": "Identifies the race condition in a concurrent read-modify-write cycle. Proposes an atomic update query (e.g., `UPDATE ... WHERE status = 'OFFERED'`) or an optimistic locking version column, ensuring the second transaction fails.",
+              "adequate": "Proposes using a distributed lock like Redis to wrap the accept logic, acknowledging the concurrency issue but introducing unnecessary infrastructure overhead.",
+              "weak": "Suggests checking the status immediately after updating it, which doesn't solve the race condition."
+            },
+            "probes": [
+              "If we use a version column or status check in the UPDATE statement, what should the API return to the driver who loses the race?"
+            ],
+            "hints": [
+              "Two threads are reading the trip as 'OFFERED' and both are writing it as 'ACCEPTED' with different driver IDs.",
+              "How can you use a SQL `UPDATE` statement's `WHERE` clause to ensure you are the only one making the change?"
+            ],
+            "referenceFix": "Use optimistic locking or an atomic conditional update: `UPDATE trips SET driver_id = ?, status = 'ACCEPTED' WHERE id = ? AND status = 'OFFERED'`.",
+            "misconceptions": [
+              {
+                "id": "concurrency.redis_lock",
+                "pattern": "Put a Redis Mutex lock around the 'Accept Ride' function.",
+                "challenge": "A Redis lock works, but introduces another point of failure and latency. Since we are already writing to a relational DB, can we enforce the constraint atomically there?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "ride-hailing/geo-index-stale-drivers",
-      "title": "Nearby drivers list is stale",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.geoindex",
+      "id": "ride-hailing/ping-ingestion-backpressure",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "WebSocket connections dropping",
+      "minutes": 4,
+      "parentAgendaItemId": "hl.ingestion",
       "scenario": {
-        "symptoms": "Riders waited 12 minutes while the app showed three drivers ‘2 min away’. Those drivers had gone offline or moved neighborhoods; location index TTL was 5 minutes with 30s update interval.",
-        "interviewerSetup": "Geo index stores last ping without availability flag coupling. Offline events are processed asynchronously."
+        "symptoms": "During rush hour, the WebSocket Gateway abruptly drops 20% of driver connections. Location Service threads are exhausted, queueing at 100% capacity while waiting on downstream writes.",
+        "interviewerSetup": "The WS Gateway is making synchronous HTTP calls to the Location Service, which synchronously writes to the cache. A minor slowdown causes thread pools to exhaust, triggering cascading backpressure that drops websocket connections."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-rider", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "mobile", "label": "Rider app" } },
-          { "id": "n-match", "type": "systemNode", "position": { "x": 280, "y": 120 }, "data": { "kind": "service", "label": "Match API" } },
-          { "id": "n-geo", "type": "systemNode", "position": { "x": 520, "y": 120 }, "data": { "kind": "cache", "label": "Geo index (Redis)" } },
-          { "id": "n-drivers", "type": "systemNode", "position": { "x": 760, "y": 120 }, "data": { "kind": "mobile", "label": "Driver pings" } }
+      "incident": {
+        "nodeIds": [
+          "n-ws-gw",
+          "n-loc-svc"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-rider", "target": "n-match", "label": "Find nearby" },
-          { "id": "e2", "source": "n-match", "target": "n-geo", "label": "Stale entries" },
-          { "id": "e3", "source": "n-drivers", "target": "n-geo", "label": "Delayed offline" }
-        ]
+        "edgeIds": [
+          "e4",
+          "e5"
+        ],
+        "headline": "WebSocket Gateway drops driver connections due to synchronous backpressure"
       },
-      "incident": { "nodeIds": ["n-geo", "n-match"], "edgeIds": ["e2", "e3"], "headline": "Geo index retains offline drivers with outdated locations" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "data", "weight": 3, "required": true,
-          "goal": "Show only available drivers with fresh locations.",
-          "opener": "App showed nearby drivers who were not actually there—how should the geo index stay accurate?",
-          "evidence": {
-            "strong": "Short TTL on geo cells, heartbeat + availability bit, remove on offline event, verify with dispatch lock before confirm ETA.",
-            "adequate": "Longer ping interval without TTL eviction.",
-            "weak": "Static last-known location forever."
-          },
-          "misconceptions": [],
-          "probes": ["What happens if driver app loses network mid-ride?", "How fresh must location be for ETA quotes?"],
-          "hints": ["Geo entry should include available flag.", "Evict entries without recent heartbeat."],
-          "referenceFix": "Store driver_id with lat/lon, available flag, and timestamp; evict after 60–90s without ping; on match, revalidate availability before presenting ETA."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 2,
+            "required": true,
+            "goal": "Decouple ingestion from processing by introducing asynchronous messaging.",
+            "opener": "At rush hour, our WebSocket Gateway is dropping thousands of driver connections. The gateway is blocked waiting on the Location Service, which is completely out of threads. What is fundamentally flawed with how these location pings flow, and how should we redesign it?",
+            "evidence": {
+              "strong": "Identifies that synchronous processing of high-volume telemetry causes blocking and backpressure. Proposes decoupling the flow by having the gateway drop pings onto an asynchronous event stream (like Kafka) which the Location Service consumes at its own pace.",
+              "adequate": "Suggests implementing batching or rate limiting at the gateway. While helpful, this doesn't fully solve the tight coupling that makes the gateway vulnerable to downstream latency.",
+              "weak": "Suggests increasing the thread pool size on the Location Service and Gateway."
+            },
+            "probes": [
+              "If the Location Service goes down for 5 seconds, what should happen to the incoming pings?",
+              "How do we handle the trade-off of locations being a few milliseconds stale if we move to async?"
+            ],
+            "hints": [
+              "The gateway is holding a connection open while waiting for the Location Service to finish its work.",
+              "How can we acknowledge the driver's ping immediately without waiting for the cache update to finish?"
+            ],
+            "referenceFix": "Decouple the ingestion path by introducing a message broker (e.g., Kafka). The WS Gateway publishes pings to a topic asynchronously, and the Location Service consumes them to update the cache.",
+            "misconceptions": [
+              {
+                "id": "ingestion.more_threads",
+                "pattern": "Increase the maximum thread counts and timeout limits on the services.",
+                "challenge": "If we just add more threads, a slight slowdown downstream will eventually exhaust the new threads too. Do we actually need to block the driver's websocket while we write to the cache?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "ride-hailing/surge-regional-spike",
-      "title": "Surge pricing stuck after event ends",
-      "minutes": 3,
+      "id": "ride-hailing/stadium-surge-dispatch-overload",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Dispatch fails during major event",
+      "minutes": 5,
       "parentAgendaItemId": "deep.regional_spikes",
       "scenario": {
-        "symptoms": "After a stadium concert, surge multiplier stayed at 3.5x for 90 minutes in a geohash that no longer had demand. Drivers avoided the area while riders still saw high prices.",
-        "interviewerSetup": "Surge computed on 15-minute sliding demand/supply ratio without decay when supply returns; geohash granularity too coarse."
+        "symptoms": "A major stadium concert ended and 15,000 riders opened the app in the same square mile. The Dispatch Service CPU hit 100%, went unresponsive, and matchmaking failed across the entire city for 10 minutes.",
+        "interviewerSetup": "Thousands of concurrent requests query the Location Cache for drivers in the same geohash. For each rider, Dispatch retrieves 1,000 drivers, and attempts to calculate ETAs for all of them, leading to an O(N^2) CPU explosion that takes down the shared global service."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-demand", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "stream-processor", "label": "Demand signals" } },
-          { "id": "n-surge", "type": "systemNode", "position": { "x": 280, "y": 120 }, "data": { "kind": "service", "label": "Surge calculator" } },
-          { "id": "n-cache", "type": "systemNode", "position": { "x": 520, "y": 120 }, "data": { "kind": "cache", "label": "Geohash multipliers" } },
-          { "id": "n-apps", "type": "systemNode", "position": { "x": 760, "y": 120 }, "data": { "kind": "mobile", "label": "Rider/driver apps" } }
+      "incident": {
+        "nodeIds": [
+          "n-dispatch-svc",
+          "n-loc-cache"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-demand", "target": "n-surge" },
-          { "id": "e2", "source": "n-surge", "target": "n-cache", "label": "Sticky 3.5x" },
-          { "id": "e3", "source": "n-cache", "target": "n-apps" }
-        ]
+        "edgeIds": [
+          "e8"
+        ],
+        "headline": "Dispatch Service crashes under $O(N^2)$ load during regional traffic spike"
       },
-      "incident": { "nodeIds": ["n-surge", "n-cache"], "edgeIds": ["e2"], "headline": "Surge multipliers fail to decay after localized demand spike ends" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "tradeoffs", "weight": 3, "required": true,
-          "goal": "Localize surge to real-time supply/demand imbalance.",
-          "opener": "Surge stayed high long after the concert crowd left—what would you fix in pricing signals?",
-          "evidence": {
-            "strong": "Finer geohashes, exponential decay on multiplier, cap ramp-down speed, blend supply online counts, and manual ops override hooks.",
-            "adequate": "Shorter window but same coarse cells.",
-            "weak": "Fixed multiplier until manual reset."
-          },
-          "misconceptions": [],
-          "probes": ["How do you prevent surge oscillation?", "What inputs besides ride requests matter?"],
-          "hints": ["Supply returning should drop multiplier.", "Too-large geohashes smear spikes."],
-          "referenceFix": "Recompute surge every minute on fine geohashes with decay toward 1.0 when supply/demand ratio normalizes, and expose staleness timestamp to clients."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 3,
+            "required": true,
+            "goal": "Design a resilient dispatch flow using search caps, bulkheading, and load shedding.",
+            "opener": "A stadium concert just ended, and 15,000 riders requested rides in the same square mile. Our Dispatch Service locked up attempting to match them, and rides failed for the entire city. Looking at Dispatch and the Location Cache, what caused this catastrophic failure, and how do we build resilience against massive localized spikes?",
+            "evidence": {
+              "strong": "Understands the algorithmic explosion of querying and sorting thousands of drivers per rider. Recommends three layers: 1) Cap the geospatial radius search (e.g., limit 50 drivers), 2) Partition/Bulkhead dispatch workers by region so one hot zone doesn't starve the global pool, and 3) Use dynamic pricing (surge) upstream to suppress demand before it reaches the dispatch logic.",
+              "adequate": "Identifies the heavy computation and suggests caching ETAs or limiting the driver search size, but misses isolating the regional failure (bulkheading) to protect the rest of the city.",
+              "weak": "Suggests aggressive auto-scaling of the Dispatch Service."
+            },
+            "probes": [
+              "If one neighborhood has a spike, why did the rest of the city experience failures?",
+              "How can we drop excess requests safely before they even reach the Dispatch Service?"
+            ],
+            "hints": [
+              "If 15,000 riders each trigger a search that returns 1,000 drivers, how many ETA calculations is the service trying to do at once?",
+              "Think about how ship hulls are divided into separate watertight compartments. How can we apply that to our dispatch workers?"
+            ],
+            "referenceFix": "Cap the radius search to the nearest 50 drivers to bound ETA computation. Implement bulkheading by partitioning dispatch queues geographically, and enforce load shedding/surge pricing at the Gateway to reject excess traffic.",
+            "misconceptions": [
+              {
+                "id": "surge.autoscale",
+                "pattern": "Configure auto-scaling to add more Dispatch Service instances when CPU hits 70%.",
+                "challenge": "Auto-scaling takes minutes to spin up new nodes—by then, the system is dead. Also, computing ETA for 5,000 drivers per rider scales poorly. How do we reduce the actual work being done?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

@@ -1,163 +1,647 @@
 {
+  "schemaVersion": 2,
   "promptId": "model-monitoring",
+  "packVersion": "pack-b264e6a5",
+  "inputsFingerprint": "5e788ce9afee3e8e6335e73f8481b810c8879f2c63e9045a25c3a44e8d088a38",
+  "design": {
+    "summary": "This architecture monitors an ML model in production by splitting telemetry into a fast path and a slow path. The fast path computes real-time operational metrics from the prediction stream. The slow path redacts PII, lands raw logs in a data lake for drift analysis, and joins them with delayed ground-truth labels in a data warehouse to compute exact model accuracy.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "client",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "client",
+            "label": "Client App"
+          }
+        },
+        {
+          "id": "serving",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "model-serving",
+            "label": "Model Serving"
+          }
+        },
+        {
+          "id": "pred-stream",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "stream",
+            "label": "Prediction Stream"
+          }
+        },
+        {
+          "id": "fast-metrics",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "stream-processor",
+            "label": "Operational Metrics"
+          }
+        },
+        {
+          "id": "metrics-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "timeseries-db",
+            "label": "Metrics DB"
+          }
+        },
+        {
+          "id": "pii-redactor",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "worker",
+            "label": "PII Redactor"
+          }
+        },
+        {
+          "id": "data-lake",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "data-lake",
+            "label": "Prediction Data Lake"
+          }
+        },
+        {
+          "id": "drift-analyzer",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "drift-monitor",
+            "label": "Drift Analyzer"
+          }
+        },
+        {
+          "id": "alerting",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 40
+          },
+          "data": {
+            "kind": "alerting",
+            "label": "Alert Manager"
+          }
+        },
+        {
+          "id": "label-source",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {
+            "kind": "external-api",
+            "label": "Ground Truth Source"
+          }
+        },
+        {
+          "id": "label-api",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 300
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "Label API"
+          }
+        },
+        {
+          "id": "label-stream",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "stream",
+            "label": "Label Stream"
+          }
+        },
+        {
+          "id": "label-loader",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "etl",
+            "label": "Label Loader"
+          }
+        },
+        {
+          "id": "warehouse",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "warehouse",
+            "label": "Analytical Warehouse"
+          }
+        },
+        {
+          "id": "eval-job",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 300
+          },
+          "data": {
+            "kind": "batch-job",
+            "label": "Evaluation Job"
+          }
+        },
+        {
+          "id": "dashboard",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 170
+          },
+          "data": {
+            "kind": "monitoring-dashboard",
+            "label": "ML Dashboard"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "client",
+          "target": "serving",
+          "label": "Predict"
+        },
+        {
+          "id": "e2",
+          "source": "serving",
+          "target": "pred-stream",
+          "label": "Features",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e3",
+          "source": "pred-stream",
+          "target": "fast-metrics",
+          "label": "Raw logs",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e4",
+          "source": "fast-metrics",
+          "target": "metrics-db",
+          "label": "Op metrics"
+        },
+        {
+          "id": "e5",
+          "source": "pred-stream",
+          "target": "pii-redactor",
+          "label": "Raw logs",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e6",
+          "source": "pii-redactor",
+          "target": "data-lake",
+          "label": "Clean logs"
+        },
+        {
+          "id": "e7",
+          "source": "data-lake",
+          "target": "drift-analyzer",
+          "label": "Read features"
+        },
+        {
+          "id": "e8",
+          "source": "drift-analyzer",
+          "target": "metrics-db",
+          "label": "Drift scores"
+        },
+        {
+          "id": "e9",
+          "source": "metrics-db",
+          "target": "alerting",
+          "label": "Alert rules"
+        },
+        {
+          "id": "e10",
+          "source": "metrics-db",
+          "target": "dashboard",
+          "label": "Op metrics"
+        },
+        {
+          "id": "e11",
+          "source": "label-source",
+          "target": "label-api",
+          "label": "Delayed labels"
+        },
+        {
+          "id": "e12",
+          "source": "label-api",
+          "target": "label-stream",
+          "label": "Queue labels",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e13",
+          "source": "label-stream",
+          "target": "label-loader",
+          "label": "Consume",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e14",
+          "source": "label-loader",
+          "target": "warehouse",
+          "label": "Raw labels"
+        },
+        {
+          "id": "e15",
+          "source": "data-lake",
+          "target": "eval-job",
+          "label": "Predictions"
+        },
+        {
+          "id": "e16",
+          "source": "warehouse",
+          "target": "eval-job",
+          "label": "Labels"
+        },
+        {
+          "id": "e17",
+          "source": "eval-job",
+          "target": "warehouse",
+          "label": "Joined evals"
+        },
+        {
+          "id": "e18",
+          "source": "warehouse",
+          "target": "dashboard",
+          "label": "Eval metrics"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "model-monitoring/psi-drift-silent",
-      "title": "Silent feature drift before labels arrive",
+      "id": "model-monitoring/exposed-raw-pii",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Analyst queries return raw PII",
+      "minutes": 2,
+      "parentAgendaItemId": "deep.privacy",
+      "scenario": {
+        "symptoms": "A data analyst querying the prediction data lake for drift analysis discovers that the logs contain plain-text user email addresses and full IP addresses.",
+        "interviewerSetup": "The serving layer logs the full request payload for debugging, and the PII redactor is configured as a simple pass-through without an active blocklist or hashing rule."
+      },
+      "incident": {
+        "nodeIds": [
+          "pii-redactor"
+        ],
+        "edgeIds": [
+          "e6"
+        ],
+        "headline": "Raw PII exposed in data lake"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 1,
+            "required": true,
+            "goal": "Ensure sensitive user data logged during inference is minimized or protected before reaching analysts.",
+            "opener": "We've got a security flag: raw PII is visible in the data lake. Looking at the PII redactor, what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that the PII redactor needs to actively drop or hash sensitive fields (like email and IP) using a schema registry or blocklist before writing to the data lake.",
+              "adequate": "Suggests dropping the PII fields at the redactor step.",
+              "weak": "Suggests stopping logging entirely or adding passwords to the data lake."
+            },
+            "probes": [
+              "How do we handle features that might look like PII but are needed for the model?"
+            ],
+            "hints": [
+              "The PII redactor sits between the stream and the lake. What should it be doing with the JSON payload?",
+              "Can we transform the email addresses so they are still unique for cohort analysis but not readable?"
+            ],
+            "referenceFix": "Configure the PII redactor to apply a one-way hash to identifiers like email, and drop raw IP addresses, replacing them with coarse geographic features before writing to the data lake.",
+            "misconceptions": [
+              {
+                "id": "privacy.stop_logging",
+                "pattern": "Just stop logging the features.",
+                "challenge": "If we don't log the features, how can the drift analyzer monitor for covariate shift?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "model-monitoring/unmatched-delayed-labels",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Ground-truth labels won't join",
+      "minutes": 3,
+      "parentAgendaItemId": "deep.delayed_labels",
+      "scenario": {
+        "symptoms": "The evaluation dashboard shows 0 joins between yesterday's predictions and today's arrived labels. The Label Loader is successfully processing incoming labels, and the prediction data lake has data, but the Evaluation Job outputs an empty table.",
+        "interviewerSetup": "The model serving layer generates predictions but does not create or return a unique prediction ID. The client sends labels back, but without a correlation ID, the Evaluation Job cannot match them to the original predictions."
+      },
+      "incident": {
+        "nodeIds": [
+          "serving",
+          "client"
+        ],
+        "edgeIds": [
+          "e1"
+        ],
+        "headline": "Evaluation job yields zero matched labels"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Architect a robust mechanism to join delayed labels with historical predictions using unique identifiers.",
+            "opener": "Our evaluation job is outputting zero matches despite having both predictions and labels. Looking at the client and model serving, what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies the lack of a unique correlation ID (prediction ID). Proposes generating a UUID at the serving layer, logging it with the prediction, returning it to the client, and having the client include it with the delayed label.",
+              "adequate": "Suggests joining on user ID and timestamp, then realizes it's imprecise and suggests adding a unique ID.",
+              "weak": "Suggests trying to join by the feature values or assuming labels arrive in the same order."
+            },
+            "probes": [
+              "What if the client loses the Prediction ID before the label occurs?"
+            ],
+            "hints": [
+              "How does the Evaluation Job know which prediction corresponds to which label?",
+              "If the client receives a prediction, what piece of data must it hold onto to send back later with the ground truth?"
+            ],
+            "referenceFix": "Generate a unique `prediction_id` UUID in the serving service, include it in the prediction stream logs, return it in the API response, and require the client to pass this same ID when submitting the ground-truth label.",
+            "misconceptions": [
+              {
+                "id": "labels.join_uid",
+                "pattern": "Join on User ID and timestamp.",
+                "challenge": "Users can make multiple predictions in a short window, and the label timestamp might be days later. How do we ensure an exact 1:1 match?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "model-monitoring/undetected-covariate-shift",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Model degradation goes undetected",
       "minutes": 4,
       "parentAgendaItemId": "deep.drift",
       "scenario": {
-        "symptoms": "Checkout conversion looks stable in business dashboards, but fraud block rate dropped 18% over two weeks. Ground-truth chargeback labels lag 30 days, so model accuracy charts still show green.",
-        "interviewerSetup": "The team only monitors precision/recall after label joins complete. A mobile app release changed how device fingerprints are encoded, shifting live feature distributions without triggering infra alerts."
-      },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-serving", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "service", "label": "Fraud model serving" } },
-          { "id": "n-log", "type": "systemNode", "position": { "x": 260, "y": 120 }, "data": { "kind": "ingestion", "label": "Prediction log stream" } },
-          { "id": "n-metrics", "type": "systemNode", "position": { "x": 480, "y": 40 }, "data": { "kind": "metrics-platform", "label": "Drift job (PSI)" } },
-          { "id": "n-wh", "type": "systemNode", "position": { "x": 480, "y": 200 }, "data": { "kind": "warehouse", "label": "Label join warehouse" } },
-          { "id": "n-dash", "type": "systemNode", "position": { "x": 700, "y": 120 }, "data": { "kind": "dashboard", "label": "Model dashboards" } }
-        ],
-        "edges": [
-          { "id": "e1", "source": "n-serving", "target": "n-log", "label": "Log features + score" },
-          { "id": "e2", "source": "n-log", "target": "n-metrics", "label": "Live traffic" },
-          { "id": "e3", "source": "n-log", "target": "n-wh", "label": "Delayed labels" },
-          { "id": "e4", "source": "n-wh", "target": "n-dash", "label": "Accuracy only" }
-        ]
+        "symptoms": "Over the last week, business dashboards report an 8% drop in fraud catch rate. However, our fast operational metrics (latency, errors) are completely stable, and our drift analyzer hasn't fired a single alert.",
+        "interviewerSetup": "A new client release changed the encoding of a crucial feature (e.g., passing 'iOS15' instead of '15.0'). The drift analyzer only checks for nulls or schema changes, not distributional shifts, so it misses the covariate shift."
       },
       "incident": {
-        "nodeIds": ["n-metrics", "n-dash"],
-        "edgeIds": ["e4"],
-        "headline": "Monitoring waits on delayed labels while live feature drift goes undetected"
+        "nodeIds": [
+          "drift-analyzer",
+          "client"
+        ],
+        "edgeIds": [
+          "e7",
+          "e8"
+        ],
+        "headline": "Business impact from undetected covariate shift"
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix",
-          "stage": "incident",
-          "dimension": "data",
-          "weight": 3,
-          "required": true,
-          "goal": "Detect covariate shift on live inputs before ground-truth labels arrive.",
-          "opener": "Business metrics moved but model accuracy still looks fine—what broke in monitoring, and how would you catch this earlier?",
-          "evidence": {
-            "strong": "Compares live feature distributions to a training baseline with PSI/KL on prioritized features, alerts on drift, and ties to model version and cohort dimensions.",
-            "adequate": "Mentions watching input features but without baseline comparison or statistical tests.",
-            "weak": "Relies only on delayed label-based accuracy or generic latency/error metrics."
-          },
-          "misconceptions": [{ "id": "drift.day_over_day", "pattern": "Comparing today’s traffic only to yesterday’s traffic.", "challenge": "Gradual drift over weeks can look normal day-to-day—what is the stable reference?" }],
-          "probes": ["Which features would you monitor first given hundreds of columns?", "How do you separate a real drift from a holiday traffic mix shift?"],
-          "hints": ["Think about what the model was trained on.", "Population Stability Index compares distributions to a reference."],
-          "referenceFix": "Run scheduled PSI (or KL) against training baselines on top features and prediction score distributions; alert before label joins; slice by model version and app version to localize the bad release."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "requirements",
+            "weight": 2,
+            "required": true,
+            "goal": "Design a mechanism to detect data drift before labels arrive, comparing live traffic distributions to baselines.",
+            "opener": "Fraud catch rate dropped 8%, but our monitors are green. Given the client and the drift analyzer, what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Diagnoses a silent feature shift (covariate shift) caused by the client. Fixes it by implementing statistical distribution tests (like PSI or KL Divergence) in the drift analyzer to compare incoming feature distributions against the training baseline.",
+              "adequate": "Suggests the features changed and proposes checking min/max or distinct values in the drift analyzer.",
+              "weak": "Suggests waiting for the delayed labels to arrive so we can compute accuracy."
+            },
+            "probes": [
+              "How do we choose the baseline to compare today's traffic against?",
+              "Statistical tests can be noisy. How do we tune them to avoid alert fatigue?"
+            ],
+            "hints": [
+              "Operational metrics are fine, so the model is successfully making predictions. What if the input data looks fundamentally different?",
+              "How can the drift analyzer detect that a numeric feature's bell curve has shifted to the right, even if there are no nulls?"
+            ],
+            "referenceFix": "Upgrade the drift analyzer to compute Population Stability Index (PSI) or KL divergence for key features, comparing today's live distributions against the reference baseline from training data, and alert on significant divergence.",
+            "misconceptions": [
+              {
+                "id": "drift.schema",
+                "pattern": "Just add schema validation.",
+                "challenge": "The data type is still a string, and it's not null. It's just a different string format. Will schema validation catch this?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "model-monitoring/cohort-alert-storm",
-      "title": "Cohort alert storm overwhelms on-call",
-      "minutes": 3,
+      "id": "model-monitoring/threshold-alert-fatigue",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Alert storm on low-traffic cohorts",
+      "minutes": 4,
       "parentAgendaItemId": "deep.anomaly_detection",
       "scenario": {
-        "symptoms": "PagerDuty fired 400 alerts in one hour after a minor deployment. Most cohorts have fewer than 50 events per day, and static thresholds were copied from the global dashboard.",
-        "interviewerSetup": "Each country × product × model version slice has its own threshold. Low-volume cohorts breach constantly on noise, while the global metric still looks healthy."
-      },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-olap", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "warehouse", "label": "Metrics OLAP" } },
-          { "id": "n-rules", "type": "systemNode", "position": { "x": 260, "y": 120 }, "data": { "kind": "service", "label": "Static threshold rules" } },
-          { "id": "n-pd", "type": "systemNode", "position": { "x": 480, "y": 120 }, "data": { "kind": "alerting", "label": "PagerDuty" } },
-          { "id": "n-ops", "type": "systemNode", "position": { "x": 700, "y": 120 }, "data": { "kind": "user", "label": "On-call" } }
-        ],
-        "edges": [
-          { "id": "e1", "source": "n-olap", "target": "n-rules", "label": "Per-cohort metrics" },
-          { "id": "e2", "source": "n-rules", "target": "n-pd", "label": "400 breaches/hr" },
-          { "id": "e3", "source": "n-pd", "target": "n-ops" }
-        ]
+        "symptoms": "On-call received 400 alerts in two hours. Almost all alerts are for 'Accuracy drop > 5%' in tiny cohorts (e.g., 'Country: LV, App: 1.0.2') that only see 5-10 predictions per day.",
+        "interviewerSetup": "The alerting system uses static percentage thresholds copied from the global level, applying them indiscriminately across all segmented cohorts without considering statistical significance or minimum sample size."
       },
       "incident": {
-        "nodeIds": ["n-rules", "n-pd"],
-        "edgeIds": ["e2"],
-        "headline": "Static per-cohort thresholds create alert fatigue on sparse slices"
+        "nodeIds": [
+          "alerting",
+          "metrics-db"
+        ],
+        "edgeIds": [
+          "e9"
+        ],
+        "headline": "Static thresholds trigger alert storm on sparse cohorts"
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix",
-          "stage": "incident",
-          "dimension": "scalability",
-          "weight": 3,
-          "required": true,
-          "goal": "Scale alerting across high-cardinality cohorts without drowning operators in false positives.",
-          "opener": "On-call got hundreds of pages after a small deploy—how would you redesign alerting for thousands of cohorts?",
-          "evidence": {
-            "strong": "Uses anomaly detection or dynamic baselines, minimum sample size gates, hierarchical rollups, and alert grouping/deduping.",
-            "adequate": "Suggests raising thresholds or muting low-traffic cohorts without a systematic policy.",
-            "weak": "Manually configures static thresholds for every cohort slice."
-          },
-          "misconceptions": [],
-          "probes": ["How do you alert on a cohort with 10 events per day?", "When should a child cohort roll up to a parent alert?"],
-          "hints": ["Sparse counts make fixed thresholds noisy.", "Seasonal baselines beat one global cutoff."],
-          "referenceFix": "Gate alerts on minimum volume, use automated baselines/anomaly detection per tier, rollup rare cohorts to parent dimensions, and dedupe correlated pages into one incident."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "tradeoffs",
+            "weight": 2,
+            "required": true,
+            "goal": "Design an alerting strategy that scales to thousands of cohorts without overwhelming operators with false positives.",
+            "opener": "We're drowning in 400 alerts, mostly from tiny cohorts that only see a few predictions a day. Looking at the metrics DB and the alerting system, what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that static percentage thresholds fail on low-volume data due to high variance. Recommends gating alerts on a minimum sample size (volume threshold), rolling up small cohorts, or using anomaly detection with confidence intervals.",
+              "adequate": "Suggests turning off alerts for small countries or increasing the threshold percentage.",
+              "weak": "Suggests deleting the small cohorts from the metrics database entirely."
+            },
+            "probes": [
+              "If we require a minimum volume of 1000 events, how do we monitor a new country launch that only gets 50 events a day?"
+            ],
+            "hints": [
+              "If a cohort has 4 predictions, and 1 is wrong, the error rate is 25%. Does a 5% static threshold make sense here?",
+              "How can we make the alerting rule aware of the sample size before it triggers?"
+            ],
+            "referenceFix": "Modify the alerting rules to require a minimum traffic volume before evaluating percentage drops, use binomial confidence intervals for accuracy drops instead of static thresholds, and group rare cohorts into a 'Rest of World' aggregate.",
+            "misconceptions": [
+              {
+                "id": "alerting.delete_cohorts",
+                "pattern": "Just stop tracking small cohorts.",
+                "challenge": "If we launch a new country, it will start small. Don't we still want to track its performance without being spammed?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "model-monitoring/pii-in-prediction-logs",
-      "title": "Analysts query raw PII in prediction logs",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.privacy",
+      "id": "model-monitoring/inflated-eval-metrics",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Joined accuracy metrics exceed 100%",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.delayed_labels",
       "scenario": {
-        "symptoms": "Security review flagged that model monitoring logs store full billing addresses and emails. A data analyst exported 2M rows for drift analysis without field-level restrictions.",
-        "interviewerSetup": "Logging was added quickly at inference time with the full request payload. RBAC exists on dashboards but the warehouse table is wide open to the analytics role."
-      },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-inf", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "service", "label": "Inference API" } },
-          { "id": "n-ingest", "type": "systemNode", "position": { "x": 260, "y": 120 }, "data": { "kind": "ingestion", "label": "Log pipeline" } },
-          { "id": "n-wh", "type": "systemNode", "position": { "x": 480, "y": 120 }, "data": { "kind": "warehouse", "label": "Monitoring lake" } },
-          { "id": "n-analyst", "type": "systemNode", "position": { "x": 700, "y": 120 }, "data": { "kind": "user", "label": "Analyst" } }
-        ],
-        "edges": [
-          { "id": "e1", "source": "n-inf", "target": "n-ingest", "label": "Full payload" },
-          { "id": "e2", "source": "n-ingest", "target": "n-wh", "label": "No redaction" },
-          { "id": "e3", "source": "n-wh", "target": "n-analyst", "label": "SQL export" }
-        ]
+        "symptoms": "The warehouse shows 1.15 million evaluation rows for yesterday, but we only logged 1.0 million predictions. Conversion rate dashboards show some cohorts hitting 115% accuracy.",
+        "interviewerSetup": "Labels can change over time (e.g., an order is placed, then charged back 5 days later). The label stream processes these as new events. The Evaluation Job blindly appends them to the warehouse, causing duplicate joins for the same prediction_id."
       },
       "incident": {
-        "nodeIds": ["n-ingest", "n-wh"],
-        "edgeIds": ["e1", "e2"],
-        "headline": "Sensitive inference payloads land in analytics storage unredacted"
+        "nodeIds": [
+          "eval-job",
+          "warehouse",
+          "label-stream"
+        ],
+        "edgeIds": [
+          "e13",
+          "e16",
+          "e17"
+        ],
+        "headline": "Append-only joins inflate metrics via duplicate labels"
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix",
-          "stage": "incident",
-          "dimension": "requirements",
-          "weight": 3,
-          "required": true,
-          "goal": "Minimize and protect sensitive fields in monitoring data while keeping drift signals.",
-          "opener": "Monitoring logs exposed PII to analysts—where should privacy controls live in this pipeline?",
-          "evidence": {
-            "strong": "Redacts or tokenizes PII at ingestion, logs only features needed for drift, applies column-level ACLs, retention limits, and sampling.",
-            "adequate": "Masks fields in the BI tool but leaves raw tables queryable.",
-            "weak": "Assumes all engineers and analysts may read full payloads."
-          },
-          "misconceptions": [{ "id": "privacy.dashboard_only", "pattern": "Masking only in the dashboard UI.", "challenge": "What stops someone from querying the warehouse directly?" }],
-          "probes": ["Do you need 100% of payloads to compute PSI on categorical features?", "Where is the earliest safe point to strip emails and addresses?"],
-          "hints": ["Clean at the source before durable storage.", "Hashing stable identifiers can preserve joins without exposing PII."],
-          "referenceFix": "Redact/tokenize PII in the inference logging agent, store hashed user keys and numeric features for drift, enforce warehouse column ACLs, shorten retention, and sample high-cardinality text fields."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 3,
+            "required": true,
+            "goal": "Architect an idempotent pipeline that handles late-arriving and updated labels without creating duplicate records or inflating aggregates.",
+            "opener": "We have 15% more evaluation rows than actual predictions, and some accuracy metrics are over 100%. Looking at the label stream, Evaluation Job, and warehouse, what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Diagnoses that ground-truth labels are mutable (e.g., state changes over time) and the Evaluation Job is appending duplicates. Proposes an idempotent `MERGE` (upsert) strategy in the warehouse keyed on `prediction_id` to overwrite previous label states, ensuring a 1:1 relationship.",
+              "adequate": "Realizes the labels are arriving multiple times and suggests deduplicating the label stream before joining.",
+              "weak": "Suggests grouping by prediction_id in the dashboard SQL, leaving the warehouse full of duplicates."
+            },
+            "probes": [
+              "If a label changes from 'Success' to 'Fraud' 5 days later, how does your fix update the daily accuracy metric for 5 days ago?",
+              "What is the compute cost trade-off of doing a MERGE on large historical warehouse partitions?"
+            ],
+            "hints": [
+              "Think about the lifecycle of a ground-truth event. Does a transaction's status ever change days after it was created?",
+              "If the Evaluation Job runs daily, what happens when it receives a new label event for a prediction it already joined yesterday?"
+            ],
+            "referenceFix": "Implement an idempotent `MERGE` operation in the Evaluation Job. Use the `prediction_id` as the primary key in the warehouse evaluation table, so when a late or updated label arrives, it overwrites the previous state instead of appending a new row. Recalculate past aggregates based on the updated state.",
+            "misconceptions": [
+              {
+                "id": "labels.stream_dedupe",
+                "pattern": "Deduplicate the label stream before the warehouse.",
+                "challenge": "If a chargeback arrives 5 days after the initial 'success' label, deduplicating a 1-hour stream window won't catch it. How do we update the historical record?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

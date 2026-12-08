@@ -142,8 +142,10 @@ async function readAllowance(conn, user, session, state) {
   };
 }
 
-async function recentTurns(sessionId, summarizedThrough) {
-  const rows = await query(`${TURNS_WITH_AUDIO} where t.session_id = $1 and t.seq > $2 order by t.seq desc limit $3`, [sessionId, summarizedThrough, RECENT_TURNS]);
+// Inside a transaction, pass its connection: a query on the pool would wait for a second
+// connection, and PGlite (local development) has only one, so it would wait forever.
+async function recentTurns(sessionId, summarizedThrough, db = { query }) {
+  const rows = await db.query(`${TURNS_WITH_AUDIO} where t.session_id = $1 and t.seq > $2 order by t.seq desc limit $3`, [sessionId, summarizedThrough, RECENT_TURNS]);
   return rows.reverse();
 }
 
@@ -285,7 +287,7 @@ async function attachNuggetDrillReview(session, user, payload, { scheduleCommuni
   const drillReview = await nuggetDrillReview(session, state, turns);
   if (!drillReview) return payload;
   if (scheduleCommunication && drillReview.communicationPending) {
-    afterResponse(() => ensureNuggetDrillCommunication({ session, user, turns }).catch((error) => {
+    afterResponse(ensureNuggetDrillCommunication({ session, user, turns }).catch((error) => {
       console.error("[ai] nugget drill communication scheduling failed:", error.message);
     }));
   }
@@ -434,7 +436,7 @@ async function reserveLearnerTurn({ session, user, kind, content, requestId, hin
       if (freshSession.status !== "in_progress") throw new HttpError(409, "ROUND_FINISHED", ROUND_FINISHED);
       const state = await ensureState(conn, session);
       if (session.session_kind === "nugget") {
-        const turns = await recentTurns(session.id, state.summarized_through);
+        const turns = await recentTurns(session.id, state.summarized_through, conn);
         if (nuggetDebriefSent(turns)) {
           throw new HttpError(409, "NUGGET_DEBRIEF", "This drill is in debrief. Use Finish round to complete the session.");
         }

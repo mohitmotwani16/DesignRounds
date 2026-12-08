@@ -21,6 +21,14 @@ async function requestHeaders() {
   }
 }
 
+// Fetches the Google token ahead of the first AI call, so the first learner after a deploy
+// or a cold start does not wait for the sign-in. Never throws: a failure here is logged,
+// and the next real call signs in (and reports the error) as usual.
+export function warmAiAuth() {
+  if (aiConfig.provider !== "gemini-vertex" || !aiConfig.enabled) return;
+  googleAccessToken().catch((error) => console.warn(`[ai] Google sign-in warm-up failed: ${String(error?.message || error).slice(0, 200)}`));
+}
+
 // Messages may carry content as cache-marked parts (see run.js messagesFromBlocks).
 // OpenAI-style APIs cache by prefix on their own, so the parts are joined in order.
 export function plainMessages(messages) {
@@ -219,6 +227,11 @@ async function* streamCompleteOnce(request) {
   };
   if (effort) body.reasoning_effort = effort;
 
+  // Sign in before the clock starts. A cold instance can take seconds to get its first
+  // Google token; that is not a slow model, and failing over would only wait for the same
+  // sign-in again and pay for a second call.
+  const firstHeaders = await requestHeaders();
+
   // `firstTokenMs` cuts the call off if no content has arrived by then.
   const slow = new AbortController();
   const timer = firstTokenMs ? setTimeout(() => slow.abort(), firstTokenMs) : null;
@@ -234,7 +247,7 @@ async function* streamCompleteOnce(request) {
     try {
       response = await fetch(`${baseUrl}/chat/completions`, {
         method: "POST",
-        headers: await requestHeaders(),
+        headers: attempt === 0 ? firstHeaders : await requestHeaders(),
         body: JSON.stringify(body),
         signal,
       });

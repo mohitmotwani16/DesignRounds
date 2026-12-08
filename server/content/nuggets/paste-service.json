@@ -1,137 +1,548 @@
 {
+  "schemaVersion": 2,
   "promptId": "paste-service",
+  "packVersion": "pack-27922a01",
+  "inputsFingerprint": "821cc86b62b7939f540013a5ac7a22448641e38219e741dc1f97df5d6568de92",
+  "design": {
+    "summary": "This architecture provides a scalable text snippet sharing service. Clients access snippets via a CDN and API Gateway. The Snippet API retrieves metadata from a Postgres database and text content from S3, using Redis to cache frequent reads. A background sweeper handles the cleanup of expired snippets.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-web",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "client",
+            "label": "Web Client"
+          }
+        },
+        {
+          "id": "cdn",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "cdn",
+            "label": "CDN Cache"
+          }
+        },
+        {
+          "id": "gw",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "api",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "service",
+            "label": "Snippet API"
+          }
+        },
+        {
+          "id": "sweeper",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "worker",
+            "label": "Expiry Sweeper"
+          }
+        },
+        {
+          "id": "cache",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-redis",
+            "label": "Read Cache"
+          }
+        },
+        {
+          "id": "id-gen",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "id-generator",
+            "label": "ID Generator"
+          }
+        },
+        {
+          "id": "db",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-postgres",
+            "label": "Metadata DB"
+          }
+        },
+        {
+          "id": "s3",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-s3",
+            "label": "Content Storage"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "c-web",
+          "target": "cdn",
+          "label": "HTTP requests"
+        },
+        {
+          "id": "e2",
+          "source": "cdn",
+          "target": "gw",
+          "label": "cache miss"
+        },
+        {
+          "id": "e3",
+          "source": "gw",
+          "target": "api",
+          "label": "route"
+        },
+        {
+          "id": "e4",
+          "source": "api",
+          "target": "cache",
+          "label": "read/write"
+        },
+        {
+          "id": "e5",
+          "source": "api",
+          "target": "id-gen",
+          "label": "get short id"
+        },
+        {
+          "id": "e6",
+          "source": "api",
+          "target": "db",
+          "label": "metadata"
+        },
+        {
+          "id": "e7",
+          "source": "api",
+          "target": "s3",
+          "label": "payloads"
+        },
+        {
+          "id": "e8",
+          "source": "sweeper",
+          "target": "db",
+          "label": "find expired"
+        },
+        {
+          "id": "e9",
+          "source": "sweeper",
+          "target": "s3",
+          "label": "delete payload"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "paste-service/viral-paste-hot-key",
-      "title": "Viral paste melts read path",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.viral",
+      "id": "paste-service/missing-payload-limits",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Gateway OOM on abuse traffic",
+      "minutes": 2,
+      "parentAgendaItemId": "deep.abuse",
       "scenario": {
-        "symptoms": "A paste linked from a trending forum drove read QPS to 200k on a single short id. Origin DB CPU pegged at 100% despite Redis in front.",
-        "interviewerSetup": "Cache-aside with no request coalescing; hot key expired during a traffic spike and thousands of app servers stampeded the database."
+        "symptoms": "API nodes crashed with Out-Of-Memory errors. S3 storage costs spiked, storing 500GB of junk data in 10 minutes from a single IP.",
+        "interviewerSetup": "There is no payload size limit at the API Gateway and no rate limiting. A malicious user is uploading massive payloads repeatedly."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-users", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "user", "label": "Readers" } },
-          { "id": "n-app", "type": "systemNode", "position": { "x": 260, "y": 120 }, "data": { "kind": "app-server", "label": "Read API" } },
-          { "id": "n-cache", "type": "systemNode", "position": { "x": 480, "y": 40 }, "data": { "kind": "cache", "label": "Redis" } },
-          { "id": "n-db", "type": "systemNode", "position": { "x": 480, "y": 200 }, "data": { "kind": "database", "label": "Paste metadata DB" } }
+      "incident": {
+        "nodeIds": [
+          "gw",
+          "api"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-users", "target": "n-app", "label": "GET /abc" },
-          { "id": "e2", "source": "n-app", "target": "n-cache", "label": "cache-aside" },
-          { "id": "e3", "source": "n-app", "target": "n-db", "label": "stampede on miss" }
-        ]
+        "edgeIds": [],
+        "headline": "Massive payloads exhaust API memory and S3 storage."
       },
-      "incident": { "nodeIds": ["n-cache", "n-db"], "edgeIds": ["e2", "e3"], "headline": "Hot paste key expiry triggers cache stampede into the database" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "scalability", "weight": 3, "required": true,
-          "goal": "Serve viral paste reads without collapsing origin storage.",
-          "opener": "One paste went viral and DB melted—what broke in caching and how would you fix it?",
-          "evidence": {
-            "strong": "Single-flight coalescing, TTL jitter, proactive refresh for hot ids, CDN for public pastes, local LRU on app nodes.",
-            "adequate": "Scale DB read replicas without coalescing.",
-            "weak": "Only add app servers."
-          },
-          "misconceptions": [{ "id": "viral.scale_app", "pattern": "More app servers fix viral read latency.", "challenge": "Every server still misses together—what happens to DB?" }],
-          "probes": ["What happens the instant a hot key expires?", "Would you CDN-cache public paste bodies?"],
-          "hints": ["Same thundering herd pattern as URL shorteners.", "Jitter + single-flight are key."],
-          "referenceFix": "Add request coalescing on miss, jittered TTL with proactive refresh for trending ids, optional CDN for public content, and monitor hot-key metrics."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Protect the system from resource exhaustion caused by oversized payloads.",
+            "opener": "API nodes are crashing with OOM errors and S3 is filling up rapidly from a single IP. Looking at the Gateway and API, what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies the lack of rate limiting and payload size limits. Recommends adding an IP-based rate limiter and a strict 1MB payload limit at the API Gateway.",
+              "adequate": "Suggests adding rate limiting or blocking the IP, but misses the payload size limit.",
+              "weak": "Suggests scaling up the API nodes or adding more storage to S3."
+            },
+            "probes": [
+              "How do we choose the right payload limit?",
+              "Where exactly should we drop the oversized requests?"
+            ],
+            "hints": [
+              "If a single IP can fill up S3 in minutes, what's missing at the entry point?",
+              "How large of a snippet can someone upload right now?"
+            ],
+            "referenceFix": "Enforce a strict 1MB payload size limit at the API Gateway and add IP-based rate limiting to reject abusive traffic early.",
+            "misconceptions": [
+              {
+                "id": "scale.more_memory",
+                "pattern": "Just give the API nodes more RAM.",
+                "challenge": "If an attacker uploads a 10GB file, will more RAM solve the root issue, or just delay the crash?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "paste-service/expiry-sweep-lag",
-      "title": "Expired pastes linger for days",
+      "id": "paste-service/expired-snippets-accessible",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Expired snippets remain readable",
       "minutes": 3,
       "parentAgendaItemId": "deep.expiry",
       "scenario": {
-        "symptoms": "Compliance audit found 1.2M pastes older than their TTL still downloadable. The nightly cron sweeper fell 18 hours behind after a DB migration.",
-        "interviewerSetup": "Expiry relies on a batch job scanning the table; there is no per-key TTL in storage or lazy delete on read."
+        "symptoms": "A user reported that a snippet set to expire 10 minutes ago is still readable via its link. The Expiry Sweeper runs every hour.",
+        "interviewerSetup": "Expiry relies solely on the hourly sweeper job. There is no lazy check on the read path to hide snippets immediately when their TTL passes."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-cron", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "worker", "label": "Expiry cron" } },
-          { "id": "n-db", "type": "systemNode", "position": { "x": 280, "y": 120 }, "data": { "kind": "database", "label": "Paste table" } },
-          { "id": "n-blob", "type": "systemNode", "position": { "x": 520, "y": 120 }, "data": { "kind": "object-store", "label": "Blob store" } },
-          { "id": "n-read", "type": "systemNode", "position": { "x": 760, "y": 120 }, "data": { "kind": "app-server", "label": "Read API" } }
+      "incident": {
+        "nodeIds": [
+          "api",
+          "db"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-cron", "target": "n-db", "label": "Full table scan" },
-          { "id": "e2", "source": "n-read", "target": "n-db", "label": "No TTL check" },
-          { "id": "e3", "source": "n-db", "target": "n-blob", "label": "Orphan blobs" }
-        ]
+        "edgeIds": [],
+        "headline": "Snippets remain accessible after their TTL expires."
       },
-      "incident": { "nodeIds": ["n-cron", "n-read"], "edgeIds": ["e1", "e2"], "headline": "Batch-only expiry falls behind and reads skip TTL enforcement" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "reliability", "weight": 3, "required": true,
-          "goal": "Guarantee pastes become inaccessible promptly after TTL.",
-          "opener": "Expired pastes were still readable—how should expiry be enforced?",
-          "evidence": {
-            "strong": "Lazy delete on read with expires_at column, object-store lifecycle rules, incremental sweeper by expiry index, metrics on lag.",
-            "adequate": "Faster cron scan only.",
-            "weak": "Trust nightly job without read-path checks."
-          },
-          "misconceptions": [],
-          "probes": ["What index supports efficient expiry sweeps?", "Should blob deletion be synchronous with metadata delete?"],
-          "hints": ["Defense in depth: read path + background job.", "Store expires_at on every row."],
-          "referenceFix": "Check expires_at on every read, index expires_at for chunked sweeper, apply object-store lifecycle deletion, and alert when sweeper lag exceeds SLA."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "requirements",
+            "weight": 1,
+            "required": true,
+            "goal": "Ensure expired snippets are immediately hidden from users, even before backend cleanup.",
+            "opener": "Users are still able to read snippets 10 minutes after they should have expired. Looking at the API and DB, what failed and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that the system relies solely on the asynchronous sweeper. Suggests adding a lazy expiration check in the API read path: if expires_at is in the past, return 404.",
+              "adequate": "Suggests running the sweeper more frequently, like every minute.",
+              "weak": "Suggests caching the expiry times or manually deleting them."
+            },
+            "probes": [
+              "What happens to the actual storage costs if we only hide snippets but don't delete them?",
+              "Is the sweeper still necessary if we check expiration on read?"
+            ],
+            "hints": [
+              "The sweeper only runs every hour. What happens to read requests in between runs?",
+              "Can the API itself decide if a snippet is expired before returning it?"
+            ],
+            "referenceFix": "Add a lazy expiration check in the API read path: verify expires_at is in the future before returning the snippet.",
+            "misconceptions": [
+              {
+                "id": "expiry.faster_sweeper",
+                "pattern": "Run the sweeper every second to delete them instantly.",
+                "challenge": "What happens to the database performance if we run full table scans every second?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "paste-service/abuse-scan-bypass",
-      "title": "Malware paste served before scan completes",
+      "id": "paste-service/predictable-unlisted-ids",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Unlisted snippets easily guessed",
       "minutes": 3,
-      "parentAgendaItemId": "deep.abuse",
+      "parentAgendaItemId": "deep.id_gen",
       "scenario": {
-        "symptoms": "Security team flagged malware download links served from new pastes for up to 90 seconds. Upload API returns 201 immediately while async scanning queues behind bulk uploads.",
-        "interviewerSetup": "Public pastes are readable before abuse scanner marks them blocked. Private pastes wait, but public ones optimistically serve content."
+        "symptoms": "Users report that their 'unlisted' snippets are being viewed by strangers. Access logs show a single IP rapidly requesting IDs like 'A101', 'A102', 'A103', getting many 200 OK responses.",
+        "interviewerSetup": "The ID Generator uses sequential IDs encoded to Base62. Attackers can easily increment the ID to scrape unlisted snippets."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-up", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "api-gateway", "label": "Create API" } },
-          { "id": "n-store", "type": "systemNode", "position": { "x": 280, "y": 120 }, "data": { "kind": "object-store", "label": "Paste blobs" } },
-          { "id": "n-scan", "type": "systemNode", "position": { "x": 480, "y": 40 }, "data": { "kind": "worker", "label": "Abuse scanner" } },
-          { "id": "n-read", "type": "systemNode", "position": { "x": 480, "y": 200 }, "data": { "kind": "app-server", "label": "Public read API" } }
+      "incident": {
+        "nodeIds": [
+          "id-gen",
+          "api"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-up", "target": "n-store", "label": "Instant publish" },
-          { "id": "e2", "source": "n-read", "target": "n-store", "label": "Serve before scan" },
-          { "id": "e3", "source": "n-scan", "target": "n-store", "label": "Async block" }
-        ]
+        "edgeIds": [],
+        "headline": "Attackers scrape unlisted snippets using sequential IDs."
       },
-      "incident": { "nodeIds": ["n-read", "n-scan"], "edgeIds": ["e2"], "headline": "Public reads allowed before abuse scanning completes" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "requirements", "weight": 3, "required": true,
-          "goal": "Block abusive paste content from being served publicly.",
-          "opener": "Malware pastes were live for 90 seconds—where should gating happen?",
-          "evidence": {
-            "strong": "Quarantine state until scan passes, hash blocklists, rate limits, and hold public URL until status=clean.",
-            "adequate": "Scan async but take down after detection only.",
-            "weak": "Serve immediately for UX."
-          },
-          "misconceptions": [],
-          "probes": ["Can private unlisted pastes use different policy?", "How do you prioritize scanner queue during attacks?"],
-          "hints": ["Treat unknown content as pending, not public.", "Return 404/403 until cleared."],
-          "referenceFix": "Write pastes as pending, expose public links only after scanner approval, fast-path known-good hashes, and prioritize scanner workers under abuse spikes."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Generate unguessable IDs for unlisted snippets.",
+            "opener": "Attackers are scraping 'unlisted' snippets by sequentially requesting URLs like A101, A102. Looking at the ID Generator, what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that sequential IDs are predictable. Suggests switching to cryptographically random Base62 strings and handling the rare collisions via retry, or encrypting the sequential ID.",
+              "adequate": "Suggests using UUIDs, without acknowledging the trade-off of very long URLs.",
+              "weak": "Suggests blocking the attacker's IP."
+            },
+            "probes": [
+              "How do we handle the inevitable collisions when generating random short strings?",
+              "Why not just use standard 36-character UUIDs?"
+            ],
+            "hints": [
+              "If the IDs are A101, A102, what kind of generation strategy is being used?",
+              "How can we make IDs unguessable without losing the short URL format?"
+            ],
+            "referenceFix": "Switch ID generation to cryptographically secure random Base62 strings and implement retry logic for the rare collisions.",
+            "misconceptions": [
+              {
+                "id": "id_gen.uuid",
+                "pattern": "Just use standard UUIDv4 for the snippet IDs.",
+                "challenge": "UUIDs are 36 characters long. This is a *short* snippet sharing service. How can we keep URLs short but secure?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
+    },
+    {
+      "id": "paste-service/cdn-leaks-private-snippets",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Private snippets leaked by CDN",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.caching",
+      "scenario": {
+        "symptoms": "A user shared a password-protected snippet link in a public chat. Other users who clicked it could read the snippet without entering the password.",
+        "interviewerSetup": "The API successfully authorized the first user, but didn't set Cache-Control: private. The CDN cached the response and served it to everyone else."
+      },
+      "incident": {
+        "nodeIds": [
+          "cdn",
+          "api"
+        ],
+        "edgeIds": [
+          "e2"
+        ],
+        "headline": "Unauthorized users access password-protected snippets."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Ensure the CDN does not cache and leak private, authenticated content.",
+            "opener": "A password-protected snippet was just viewed by someone who didn't enter the password. Looking at the CDN and API, what failed and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that the API returned a 200 OK without Cache-Control headers for a private snippet, causing the CDN to cache it globally. Suggests setting Cache-Control: private, no-store for protected snippets.",
+              "adequate": "Suggests disabling the CDN completely.",
+              "weak": "Suggests encrypting the snippet in the database."
+            },
+            "probes": [
+              "How do we ensure the CDN still caches public snippets efficiently?",
+              "What happens if a user bypasses the CDN and hits the API directly?"
+            ],
+            "hints": [
+              "The first user authenticated successfully. How did the second user get the content without hitting the API?",
+              "What HTTP headers control how a CDN caches responses?"
+            ],
+            "referenceFix": "Set Cache-Control: private, no-store headers for authenticated or protected snippets so the CDN bypasses the cache.",
+            "misconceptions": [
+              {
+                "id": "caching.disable_cdn",
+                "pattern": "Turn off the CDN so every request goes to the API.",
+                "challenge": "If we turn off the CDN, how do we handle the massive read traffic for public, viral snippets?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "paste-service/viral-cache-stampede",
+      "level": 5,
+      "difficulty": "medium",
+      "title": "Viral snippet causes cache stampede",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.viral",
+      "scenario": {
+        "symptoms": "An influencer tweeted a public snippet link. Read QPS spiked to 50k. Redis metrics were fine, but Metadata DB CPU pegged at 100% and the API started timing out.",
+        "interviewerSetup": "The snippet's cache TTL expired. Thousands of concurrent requests missed the cache and hit the DB at the exact same time."
+      },
+      "incident": {
+        "nodeIds": [
+          "api",
+          "cache",
+          "db"
+        ],
+        "edgeIds": [],
+        "headline": "Database overwhelmed by simultaneous cache misses."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 2,
+            "required": true,
+            "goal": "Protect the database from thundering herds on cache misses.",
+            "opener": "An influencer tweeted a snippet link. Redis is fine, but Metadata DB CPU is at 100% and the API is timing out. What broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies a cache stampede / thundering herd. Suggests implementing request coalescing (singleflight) in the API, or using a distributed lock to ensure only one thread queries the DB.",
+              "adequate": "Suggests increasing the cache TTL or scaling up the database.",
+              "weak": "Suggests adding more Redis nodes."
+            },
+            "probes": [
+              "What happens to the waiting requests if the DB query takes a long time?",
+              "How do we implement request coalescing across multiple API servers?"
+            ],
+            "hints": [
+              "If a highly requested snippet suddenly expires from Redis, what happens to the next 5,000 concurrent requests?",
+              "How can we ensure only one request fetches the data from the DB while the others wait?"
+            ],
+            "referenceFix": "Implement request coalescing (singleflight) so only one request queries the database on a cache miss, while others wait for the result.",
+            "misconceptions": [
+              {
+                "id": "cache.more_nodes",
+                "pattern": "Add more Redis replicas to handle the read traffic.",
+                "challenge": "Redis CPU is fine. The issue is what happens *after* Redis returns a cache miss. How do Redis replicas help if the key isn't there?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "paste-service/sweeper-cascading-failure",
+      "level": 6,
+      "difficulty": "hard",
+      "title": "Sweeper causes cascading failure",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.storage",
+      "scenario": {
+        "symptoms": "Every midnight, API latency jumps to 15s and snippet creations fail. The Metadata DB CPU hits 100%. The Expiry Sweeper logs show a 45-minute run time.",
+        "interviewerSetup": "The Sweeper runs a massive unindexed DELETE WHERE expires_at < NOW(), locking the DB table. It also synchronously deletes from S3 in the same loop, holding locks longer."
+      },
+      "incident": {
+        "nodeIds": [
+          "sweeper",
+          "db",
+          "s3"
+        ],
+        "edgeIds": [],
+        "headline": "Nightly cleanup job locks database and degrades API."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 3,
+            "required": true,
+            "goal": "Ensure the cleanup job scales safely without impacting the critical path.",
+            "opener": "Every midnight, API latency jumps to 15s and the DB CPU hits 100%. The Sweeper logs show a 45-minute run time. Looking at the Sweeper, DB, and S3, what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies table locking from unindexed or massive deletes and synchronous S3 calls. Suggests 3 parts: indexing expires_at, chunking DB deletes with LIMIT, and handling S3 deletions asynchronously (via queue or S3 lifecycle).",
+              "adequate": "Suggests running the sweeper during low traffic or adding an index, but misses chunking or async S3 deletes.",
+              "weak": "Suggests scaling up the database vertically."
+            },
+            "probes": [
+              "How does chunking the deletes prevent the DB from locking up?",
+              "What if S3 deletion fails after we delete the metadata row?"
+            ],
+            "hints": [
+              "What happens to DB locks if the Sweeper runs a massive DELETE query across millions of rows?",
+              "If S3 deletion takes 200ms per file, and we do it synchronously while holding DB locks, what happens?"
+            ],
+            "referenceFix": "Index the expires_at column, chunk the database deletes using LIMIT, and offload S3 deletions to an async queue or lifecycle rules.",
+            "misconceptions": [
+              {
+                "id": "sweeper.scale_db",
+                "pattern": "Scale up the DB instance to make the deletes faster.",
+                "challenge": "Even a massive DB will lock rows during a giant delete. How can we change the query pattern to avoid locking?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
     }
   ]
 }

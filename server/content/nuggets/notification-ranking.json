@@ -1,139 +1,590 @@
 {
+  "schemaVersion": 2,
   "promptId": "notification-ranking",
+  "packVersion": "pack-98a49e5d",
+  "inputsFingerprint": "e87af4bcb70d902843e5bfbd20717732fefe303e2eb1934b3726879ae32d5d20",
+  "design": {
+    "summary": "Event sources send candidates to an aggregator, which forwards them to the Decision service. The Decision service enforces daily budgets, fetches user features, and scores the notification using the Ranking Model. Approved pushes are queued or held in the Scheduler until the optimal time, then sent via the Delivery service, while receipts and engagement metrics flow back to the Data Lake for model training.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "n-app",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "mobile",
+            "label": "Mobile App"
+          }
+        },
+        {
+          "id": "n-sources",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {
+            "kind": "microservice",
+            "label": "Event Sources"
+          }
+        },
+        {
+          "id": "n-feedback",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "ingestion",
+            "label": "Feedback API"
+          }
+        },
+        {
+          "id": "n-aggregator",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 300
+          },
+          "data": {
+            "kind": "stream-processor",
+            "label": "Aggregator"
+          }
+        },
+        {
+          "id": "n-datalake",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "data-lake",
+            "label": "Data Lake"
+          }
+        },
+        {
+          "id": "n-decision",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "service",
+            "label": "Decision Service"
+          }
+        },
+        {
+          "id": "n-budgets",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "kv-store",
+            "label": "Budgets"
+          }
+        },
+        {
+          "id": "n-scheduler",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "scheduler",
+            "label": "Scheduler"
+          }
+        },
+        {
+          "id": "n-model",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 430
+          },
+          "data": {
+            "kind": "model-serving",
+            "label": "Ranking Model"
+          }
+        },
+        {
+          "id": "n-features",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 560
+          },
+          "data": {
+            "kind": "feature-store",
+            "label": "Feature Store"
+          }
+        },
+        {
+          "id": "n-queue",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "queue",
+            "label": "Delivery Queue"
+          }
+        },
+        {
+          "id": "n-delivery",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 300
+          },
+          "data": {
+            "kind": "notification-service",
+            "label": "Delivery Service"
+          }
+        },
+        {
+          "id": "n-apns",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 300
+          },
+          "data": {
+            "kind": "push",
+            "label": "APNs / FCM"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "n-sources",
+          "target": "n-aggregator",
+          "label": "Events",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e2",
+          "source": "n-aggregator",
+          "target": "n-decision",
+          "label": "Candidates"
+        },
+        {
+          "id": "e3",
+          "source": "n-decision",
+          "target": "n-features",
+          "label": "Fetch features"
+        },
+        {
+          "id": "e4",
+          "source": "n-decision",
+          "target": "n-model",
+          "label": "Score"
+        },
+        {
+          "id": "e5",
+          "source": "n-decision",
+          "target": "n-budgets",
+          "label": "Check limit"
+        },
+        {
+          "id": "e6",
+          "source": "n-decision",
+          "target": "n-scheduler",
+          "label": "Schedule",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e7",
+          "source": "n-scheduler",
+          "target": "n-queue",
+          "label": "Ready items",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e8",
+          "source": "n-queue",
+          "target": "n-delivery",
+          "label": "Consume",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e9",
+          "source": "n-delivery",
+          "target": "n-apns",
+          "label": "Push API"
+        },
+        {
+          "id": "e10",
+          "source": "n-apns",
+          "target": "n-app",
+          "label": "Deliver push",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e11",
+          "source": "n-app",
+          "target": "n-feedback",
+          "label": "Engagement",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e12",
+          "source": "n-delivery",
+          "target": "n-feedback",
+          "label": "Receipts",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e13",
+          "source": "n-feedback",
+          "target": "n-datalake",
+          "label": "Logs",
+          "data": {
+            "style": "async"
+          }
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "notification-ranking/daily-cap-bypass",
-      "title": "Ranking ignores per-user send budget",
-      "minutes": 3,
+      "id": "notification-ranking/missing-budget-ttl",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Budget store memory exhaustion",
+      "minutes": 2,
       "parentAgendaItemId": "deep.budget",
       "scenario": {
-        "symptoms": "Push opt-out rate spiked 12% after a marketing campaign. Some users received 28 pushes in one day despite a product policy of max 3 ranked notifications per day.",
-        "interviewerSetup": "Each vertical team runs its own ranker and sends directly to the delivery service. There is no global counter enforcing daily caps before send."
+        "symptoms": "The memory usage of the Budgets key-value store grows steadily by 5GB every day. By Sunday, the cluster hits its memory limit and begins randomly evicting keys. Users then receive pushes far exceeding their daily limits.",
+        "interviewerSetup": "The Decision service increments daily counters keyed by user_id and date in Redis. However, it does not set an expiry (TTL) on these keys, so historical days accumulate indefinitely and cause OOM."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-soc", "type": "systemNode", "position": { "x": 40, "y": 80 }, "data": { "kind": "service", "label": "Social ranker" } },
-          { "id": "n-mkt", "type": "systemNode", "position": { "x": 40, "y": 200 }, "data": { "kind": "service", "label": "Marketing ranker" } },
-          { "id": "n-del", "type": "systemNode", "position": { "x": 300, "y": 140 }, "data": { "kind": "service", "label": "Delivery service" } },
-          { "id": "n-user", "type": "systemNode", "position": { "x": 560, "y": 140 }, "data": { "kind": "mobile", "label": "User device" } }
+      "incident": {
+        "nodeIds": [
+          "n-budgets"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-soc", "target": "n-del", "label": "Uncoordinated sends" },
-          { "id": "e2", "source": "n-mkt", "target": "n-del", "label": "Campaign blast" },
-          { "id": "e3", "source": "n-del", "target": "n-user", "label": "28 pushes/day" }
-        ]
+        "edgeIds": [
+          "e5"
+        ],
+        "headline": "Budget counters exhausting memory"
       },
-      "incident": { "nodeIds": ["n-del"], "edgeIds": ["e1", "e2"], "headline": "Multiple rankers bypass a global daily notification budget" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "requirements", "weight": 3, "required": true,
-          "goal": "Enforce cross-channel notification budgets before delivery.",
-          "opener": "Users got 28 pushes in a day—where should the daily cap be enforced in this stack?",
-          "evidence": {
-            "strong": "Central budget service with atomic counters, unified ranking gate, priority tiers, and defer/drop rules with audit logs.",
-            "adequate": "Per-team caps without global coordination.",
-            "weak": "Trusts each ranker to self-limit sends."
-          },
-          "misconceptions": [{ "id": "budget.client", "pattern": "Relying on client-side notification settings only.", "challenge": "How do you stop server-side marketing sends from ignoring the cap?" }],
-          "probes": ["How do you choose which notification wins when three teams compete for the last slot?", "Where is the counter stored for idempotent retries?"],
-          "hints": ["Think centralized gate vs many writers.", "Redis INCR with TTL can track daily counts."],
-          "referenceFix": "Route all sends through a budget-aware orchestrator that decrements per-user/day counters, applies priority rules, and drops or schedules overflow."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Ensure that transient counter keys are automatically cleaned up.",
+            "opener": "The Budgets store memory is growing daily until it hits the limit and evicts keys randomly, causing users to get spammed. Look at the highlighted Budgets store—what's causing the memory growth and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that the daily counters lack a TTL. Recommends adding a 48-hour TTL when creating or incrementing the keys, allowing old days to expire automatically.",
+              "adequate": "Suggests clearing old data but relies on a cron job or manual cleanup rather than native TTLs.",
+              "weak": "Suggests provisioning more memory or disabling the budget check."
+            },
+            "probes": [
+              "How exactly would you implement the expiry so it doesn't add extra round trips?",
+              "What happens if a user travels across time zones—do we need the TTL to be exactly 24 hours?"
+            ],
+            "hints": [
+              "What happens to the counter for yesterday once today starts?",
+              "Is there a native feature in key-value stores to automatically remove old data?"
+            ],
+            "referenceFix": "Set a TTL (e.g., 48 hours to account for time zones) on the counter key during the INCR operation.",
+            "misconceptions": [
+              {
+                "id": "scale.up",
+                "pattern": "Add more Redis nodes to handle the memory.",
+                "challenge": "If we keep adding memory, won't it just fill up again eventually? Do we need to keep yesterday's counters forever?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "notification-ranking/timezone-misfire",
-      "title": "Quiet hours ignored for travelers",
+      "id": "notification-ranking/unbounded-delivery-queue",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Queue crash during APNs slowdown",
+      "minutes": 3,
+      "parentAgendaItemId": "deep.delivery",
+      "scenario": {
+        "symptoms": "APNs latency spiked from 50ms to 2s. During this time, the Delivery Queue's memory usage spiked until the nodes crashed from OOM. When the nodes restarted, millions of stale pushes from hours ago were suddenly delivered to confused users.",
+        "interviewerSetup": "The queue has no configured maximum depth or message TTL. Slower consumption during the APNs slowdown causes the queue to grow unbounded until it crashes. Pushes staying in the queue forever implies missing TTLs."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-queue"
+        ],
+        "edgeIds": [
+          "e8"
+        ],
+        "headline": "Unbounded queue crashes during slowdown"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Protect the queue with capacity limits and ensure time-sensitive alerts expire.",
+            "opener": "When APNs slowed down, the Delivery Queue crashed from OOM, and then spammed users with stale messages upon restart. Looking at the queue, what configuration is missing?",
+            "evidence": {
+              "strong": "Identifies the lack of bounded capacity and message expiry. Fixes this by setting a max queue depth (with drop or DLQ policy) and adding a TTL to the messages so stale pushes are discarded.",
+              "adequate": "Mentions adding a max size, but misses message TTL, so stale messages might still be delivered.",
+              "weak": "Suggests scaling up the queue or switching to a different queue technology."
+            },
+            "probes": [
+              "If we set a max depth, what should happen to new messages when it's full?",
+              "How do we ensure a time-sensitive sports score isn't sent 4 hours late?"
+            ],
+            "hints": [
+              "What happens if producers push faster than consumers can send?",
+              "If an alert is 3 hours late, is it better to send it or drop it?"
+            ],
+            "referenceFix": "Configure a maximum queue size, and apply a message TTL so stale pushes expire naturally.",
+            "misconceptions": [
+              {
+                "id": "scale.queue",
+                "pattern": "Autoscale the queue nodes so they don't crash.",
+                "challenge": "Even if we add infinite memory, do we really want to deliver a breaking news alert three hours late?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "notification-ranking/stale-scheduled-pushes",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Scheduled pushes contain stale data",
       "minutes": 4,
       "parentAgendaItemId": "deep.timing",
       "scenario": {
-        "symptoms": "Complaints flooded support after users in Europe received shopping alerts at 3 a.m. local time. The ranker schedules on UTC hour buckets using signup timezone only.",
-        "interviewerSetup": "Users who traveled did not update profile timezone. The timing model uses a static table instead of recent device locale or IP hints."
+        "symptoms": "The 'Morning Digest' push is scheduled at 2 AM to be sent at 8 AM user local time. Users are complaining that the digest mentions unread messages they already read at 7 AM. CTR for the digest has dropped 30%.",
+        "interviewerSetup": "Decision service bakes the entire push payload at 2 AM before placing it into the Scheduler. The user's state changes before 8 AM, but the scheduled payload is static."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-rank", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "service", "label": "Timing ranker" } },
-          { "id": "n-profile", "type": "systemNode", "position": { "x": 280, "y": 40 }, "data": { "kind": "database", "label": "Static timezone profile" } },
-          { "id": "n-sched", "type": "systemNode", "position": { "x": 280, "y": 200 }, "data": { "kind": "queue", "label": "UTC send scheduler" } },
-          { "id": "n-apns", "type": "systemNode", "position": { "x": 520, "y": 120 }, "data": { "kind": "service", "label": "Push provider" } }
+      "incident": {
+        "nodeIds": [
+          "n-decision",
+          "n-scheduler"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-rank", "target": "n-profile", "label": "Stale TZ" },
-          { "id": "e2", "source": "n-rank", "target": "n-sched", "label": "UTC bucket" },
-          { "id": "e3", "source": "n-sched", "target": "n-apns", "label": "3 a.m. local" }
-        ]
+        "edgeIds": [
+          "e6"
+        ],
+        "headline": "Scheduled notifications have stale content"
       },
-      "incident": { "nodeIds": ["n-profile", "n-sched"], "edgeIds": ["e1", "e2"], "headline": "Send-time model uses stale timezone so quiet hours fail" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "data", "weight": 3, "required": true,
-          "goal": "Deliver ranked notifications in each user’s appropriate local window.",
-          "opener": "Users got pushes at 3 a.m.—how should timing features decide when to send?",
-          "evidence": {
-            "strong": "Combines device-reported timezone, decaying travel signals, quiet-hour constraints, and per-user send windows in the ranker.",
-            "adequate": "Uses profile timezone with manual update only.",
-            "weak": "Schedules purely on UTC without user locale."
-          },
-          "misconceptions": [],
-          "probes": ["What signal updates timezone when someone flies abroad?", "How do you back off if the user dismisses late-night pushes?"],
-          "hints": ["Mobile clients know local offset from the OS.", "Quiet hours are a hard constraint, not just a model feature."],
-          "referenceFix": "Ingest device timezone heartbeat, fall back to profile, enforce quiet-hour windows before scoring, and reschedule sends into the next allowed local slot."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Defer feature fetching and payload generation until just before sending.",
+            "opener": "Users report their 8 AM Morning Digest pushes contain outdated information from hours ago. Look at how Decision interacts with the Scheduler. What's causing the staleness and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies early binding as the root cause. Recommends late binding: the Scheduler should just hold a 'wake-up' trigger. At 8 AM, it triggers the Decision service to fetch fresh features and generate the payload. Calls out the trade-off: late binding ensures freshness but clusters CPU load at the top of the hour.",
+              "adequate": "Suggests evaluating right before sending, but doesn't mention the impact on peak CPU load or how to handle the execution.",
+              "weak": "Suggests running a batch job to update the payloads inside the scheduler."
+            },
+            "probes": [
+              "If we generate payloads at 8 AM, millions of pushes trigger at exactly the same minute. How does this impact our Feature Store?",
+              "How can we smooth out the top-of-the-hour traffic spike?"
+            ],
+            "hints": [
+              "At what exact moment is the text of the notification decided?",
+              "Is it better to do the heavy lifting when scheduling, or right before sending?"
+            ],
+            "referenceFix": "Switch to late binding: store only a reference in the Scheduler, and fetch fresh features to construct the payload at send time.",
+            "misconceptions": [
+              {
+                "id": "update.in.place",
+                "pattern": "Have the app send an event to update the scheduled job if the user reads a message.",
+                "challenge": "If a user reads 50 messages, do we want to search and update the scheduler 50 times? What's a simpler way?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "notification-ranking/duplicate-channel-spam",
-      "title": "Same event ranked on push and email",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.aggregation",
+      "id": "notification-ranking/breaking-news-latency",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Breaking news delayed by model scoring",
+      "minutes": 4,
+      "parentAgendaItemId": "hl.pipeline",
       "scenario": {
-        "symptoms": "Users report duplicate alerts for the same order shipment on push, email, and SMS within two minutes. Engagement dropped because each channel ranker optimizes independently.",
-        "interviewerSetup": "There is no dedupe key across channels. Each channel model scores the event separately and sends if above threshold."
+        "symptoms": "A major breaking news alert was published, but took 25 minutes to deliver to all users. During this time, the Ranking Model hit 100% CPU and P99 latency for the Decision Service spiked to 4 seconds, delaying all normal pushes as well.",
+        "interviewerSetup": "The Aggregator sends millions of individual broadcast events to Decision. Decision calls the Ranking Model for every single user to rank the breaking news. Broadcasts don't need personalization and overload the ranker."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-events", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "event-bus", "label": "Order shipped event" } },
-          { "id": "n-orch", "type": "systemNode", "position": { "x": 280, "y": 120 }, "data": { "kind": "service", "label": "Channel rankers (3x)" } },
-          { "id": "n-push", "type": "systemNode", "position": { "x": 520, "y": 40 }, "data": { "kind": "service", "label": "Push" } },
-          { "id": "n-email", "type": "systemNode", "position": { "x": 520, "y": 140 }, "data": { "kind": "service", "label": "Email" } },
-          { "id": "n-sms", "type": "systemNode", "position": { "x": 520, "y": 240 }, "data": { "kind": "service", "label": "SMS" } }
+      "incident": {
+        "nodeIds": [
+          "n-decision",
+          "n-model"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-events", "target": "n-orch" },
-          { "id": "e2", "source": "n-orch", "target": "n-push" },
-          { "id": "e3", "source": "n-orch", "target": "n-email" },
-          { "id": "e4", "source": "n-orch", "target": "n-sms" }
-        ]
+        "edgeIds": [
+          "e4"
+        ],
+        "headline": "Ranker bottleneck during broadcast fan-out"
       },
-      "incident": { "nodeIds": ["n-orch"], "edgeIds": ["e2", "e3", "e4"], "headline": "Independent channel rankers triple-send the same logical notification" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "tradeoffs", "weight": 3, "required": true,
-          "goal": "Pick the best channel mix without spamming users for one event.",
-          "opener": "Users got push, email, and SMS for one shipment—how would you coordinate ranking across channels?",
-          "evidence": {
-            "strong": "Unified decision layer with dedupe keys, channel preference model, mutual exclusion rules, and fallback only if primary undelivered.",
-            "adequate": "Caps per channel but still allows triple send.",
-            "weak": "Each channel optimizes CTR independently."
-          },
-          "misconceptions": [],
-          "probes": ["When is it OK to use two channels for the same event?", "How do you represent user channel preferences?"],
-          "hints": ["Treat event+user as a single decision.", "Delivery receipts can trigger fallback channel."],
-          "referenceFix": "Central orchestrator scores channels jointly, sends at most one primary notification per dedupe key, and uses async fallback if delivery fails."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 2,
+            "required": true,
+            "goal": "Implement a fast-path for broadcast alerts to bypass individual ML scoring.",
+            "opener": "A breaking news alert took 25 minutes to reach users, causing the Ranking Model to max out its CPU. Why did this broadcast overwhelm the system, and how can we speed it up?",
+            "evidence": {
+              "strong": "Identifies that running a personalized model for millions of identical breaking news alerts is the bottleneck. Proposes a fast-path where high-priority broadcasts bypass the ML model and daily budgeting, going straight to the Delivery Queue. Notes the trade-off: loss of personalization and budget enforcement in exchange for extreme low latency.",
+              "adequate": "Suggests caching the model score or batching requests, which helps but still leaves unnecessary work on the critical path for a broadcast.",
+              "weak": "Suggests autoscaling the Model service."
+            },
+            "probes": [
+              "If we bypass the Decision service, how do we prevent breaking news from violating a user's daily budget?",
+              "How should we handle the fan-out if we bypass the ranker?"
+            ],
+            "hints": [
+              "Does a global breaking news alert need to be individually scored for every single user?",
+              "Is there a way to route high-priority traffic around the heavy ML components?"
+            ],
+            "referenceFix": "Add a fast-path for transactional and broadcast alerts that bypasses the Ranking Model and goes directly to the queue.",
+            "misconceptions": [
+              {
+                "id": "scale.model",
+                "pattern": "Just autoscale the Ranking Model nodes when news breaks.",
+                "challenge": "Autoscaling takes minutes, but news needs to go out in seconds. Do we even need to personalize a 'President Elected' alert?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
+    },
+    {
+      "id": "notification-ranking/apns-retry-storm",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Delivery service causes APNs lock-out",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.delivery",
+      "scenario": {
+        "symptoms": "The Delivery Service started receiving 429 Too Many Requests from APNs. Within a minute, the Delivery Service CPU hit 100%, queue consumption halted, and APNs completely blocked our IPs for 10 minutes.",
+        "interviewerSetup": "Delivery service retries 429s immediately without backoff. The massive number of concurrent workers thunder-herd APNs, burning CPU on retries and triggering a harsh IP ban."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-queue",
+          "n-delivery",
+          "n-apns"
+        ],
+        "edgeIds": [
+          "e8",
+          "e9"
+        ],
+        "headline": "Cascading failure from delivery retry storm"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 3,
+            "required": true,
+            "goal": "Implement safe retries with exponential backoff and circuit breaking to gracefully handle rate limits.",
+            "opener": "After receiving a 429 rate limit error from APNs, the Delivery Service CPU pegged to 100% and we got completely blocked. What caused this cascading failure, and how do we recover safely?",
+            "evidence": {
+              "strong": "Identifies a retry storm/thundering herd. Recommends three parts: 1) Exponential backoff with jitter on retries. 2) Respecting the 'Retry-After' header from APNs. 3) A circuit breaker that pauses queue consumption temporarily when rate limits are hit, rather than pulling more work.",
+              "adequate": "Identifies retries as the issue and adds backoff, but misses circuit breaking or pausing queue consumption, meaning the service still pulls new messages while rate-limited.",
+              "weak": "Suggests ignoring 429s or just sending alerts to a Dead Letter Queue immediately without retrying."
+            },
+            "probes": [
+              "If 1,000 workers are retrying with backoff, how do we prevent them from all retrying at the exact same moment?",
+              "If APNs says 'Retry-After 60s', what should the consumers do with new messages in the queue during those 60 seconds?"
+            ],
+            "hints": [
+              "When the Delivery Service gets a 429, what does it do next?",
+              "If it retries immediately, what happens when thousands of threads do that at once?"
+            ],
+            "referenceFix": "Implement exponential backoff with jitter, respect the APNs Retry-After header, and use a circuit breaker to pause queue consumption when rate-limited.",
+            "misconceptions": [
+              {
+                "id": "drop.traffic",
+                "pattern": "Drop the notifications if we get a 429 to protect the system.",
+                "challenge": "If we drop pushes on a 429, users won't get their alerts. How can we delay them instead of dropping them?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
     }
   ]
 }

@@ -1,37 +1,474 @@
 {
+  "schemaVersion": 2,
   "promptId": "url-shortener",
+  "packVersion": "pack-144ed4af",
+  "inputsFingerprint": "114cb6dcb05d7ba8b2731e2ef5129ff949eff002212532c210950082aee1693a",
+  "design": {
+    "summary": "This URL shortener uses a split architecture: a Write API for creating short links and a Read API for fast redirects. A dedicated ID Generator provides unique short codes, while hot URLs are cached in memory to reduce database load. Click events are sent asynchronously to a message queue, decoupling analytics processing from the critical redirect path.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-user",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "client",
+            "label": "User"
+          }
+        },
+        {
+          "id": "api-gw",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "svc-write",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "service",
+            "label": "Shortener API"
+          }
+        },
+        {
+          "id": "gen-id",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "id-generator",
+            "label": "ID Generator"
+          }
+        },
+        {
+          "id": "svc-read",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "service",
+            "label": "Redirect API"
+          }
+        },
+        {
+          "id": "cache",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "distributed-cache",
+            "label": "URL Cache"
+          }
+        },
+        {
+          "id": "db-main",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "kv-store",
+            "label": "URL Database"
+          }
+        },
+        {
+          "id": "q-analytics",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 430
+          },
+          "data": {
+            "kind": "queue",
+            "label": "Click Events"
+          }
+        },
+        {
+          "id": "proc-analytics",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 430
+          },
+          "data": {
+            "kind": "stream-processor",
+            "label": "Analytics Worker"
+          }
+        },
+        {
+          "id": "db-analytics",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 430
+          },
+          "data": {
+            "kind": "timeseries-db",
+            "label": "Analytics DB"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "c-user",
+          "target": "api-gw",
+          "label": "HTTPS"
+        },
+        {
+          "id": "e2",
+          "source": "api-gw",
+          "target": "svc-write",
+          "label": "/create"
+        },
+        {
+          "id": "e3",
+          "source": "api-gw",
+          "target": "svc-read",
+          "label": "/{short}"
+        },
+        {
+          "id": "e4",
+          "source": "svc-write",
+          "target": "gen-id",
+          "label": "get ID"
+        },
+        {
+          "id": "e5",
+          "source": "svc-write",
+          "target": "db-main",
+          "label": "insert URL"
+        },
+        {
+          "id": "e6",
+          "source": "svc-read",
+          "target": "cache",
+          "label": "get URL"
+        },
+        {
+          "id": "e7",
+          "source": "svc-read",
+          "target": "db-main",
+          "label": "fetch on miss"
+        },
+        {
+          "id": "e8",
+          "source": "svc-read",
+          "target": "q-analytics",
+          "label": "click event",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e9",
+          "source": "q-analytics",
+          "target": "proc-analytics",
+          "label": "consume",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e10",
+          "source": "proc-analytics",
+          "target": "db-analytics",
+          "label": "write stats"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "url-shortener/cache-stampede",
-      "title": "Redirect latency spikes after a viral link",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.cache",
+      "id": "url-shortener/missing-click-analytics",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Missing click analytics",
+      "minutes": 2,
+      "parentAgendaItemId": "deep.redirect_type",
       "scenario": {
-        "symptoms": "A celebrity shared a short link and redirect p99 latency jumped from 20 ms to over 800 ms. The cache layer shows near 100% CPU and the database read IOPS tripled.",
-        "interviewerSetup": "The design uses a single Redis cluster with cache-aside but no request coalescing, no TTL jitter, and hot keys for the viral short code. The app servers stampede the database when the key expires."
-      },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-user", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "user", "label": "Users" } },
-          { "id": "n-gw", "type": "systemNode", "position": { "x": 220, "y": 120 }, "data": { "kind": "api-gateway", "label": "API / redirect" } },
-          { "id": "n-lb", "type": "systemNode", "position": { "x": 400, "y": 120 }, "data": { "kind": "load-balancer", "label": "Load balancer" } },
-          { "id": "n-app", "type": "systemNode", "position": { "x": 580, "y": 120 }, "data": { "kind": "app-server", "label": "Redirect service" } },
-          { "id": "n-cache", "type": "systemNode", "position": { "x": 760, "y": 40 }, "data": { "kind": "cache", "label": "Redis cache" } },
-          { "id": "n-db", "type": "systemNode", "position": { "x": 760, "y": 200 }, "data": { "kind": "kv-store", "label": "Link store" } }
-        ],
-        "edges": [
-          { "id": "e1", "source": "n-user", "target": "n-gw", "label": "GET /abc" },
-          { "id": "e2", "source": "n-gw", "target": "n-lb" },
-          { "id": "e3", "source": "n-lb", "target": "n-app" },
-          { "id": "e4", "source": "n-app", "target": "n-cache", "label": "cache-aside" },
-          { "id": "e5", "source": "n-app", "target": "n-db", "label": "on miss" }
-        ]
+        "symptoms": "The marketing team reports that click analytics are severely undercounting. A heavily promoted link has 1M impressions on social media, but our analytics dashboard shows only 45 clicks, mostly from the first few minutes.",
+        "interviewerSetup": "The redirect service uses HTTP 301 (Permanent) to redirect users. Browsers cache this indefinitely, so subsequent clicks on the same short link bypass our servers entirely. This causes analytics to severely undercount clicks for highly active users."
       },
       "incident": {
-        "nodeIds": ["n-cache", "n-db"],
-        "edgeIds": ["e4", "e5"],
-        "headline": "Hot key expiry causes cache stampede into the database"
+        "nodeIds": [
+          "svc-read"
+        ],
+        "edgeIds": [],
+        "headline": "Redirects bypassing analytics"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "requirements",
+            "weight": 1,
+            "required": true,
+            "goal": "Understand the difference between 301 and 302 redirects and choose the right one for analytics.",
+            "opener": "Marketing is complaining about missing click data. A viral link shows only 45 clicks in our system. Looking at the Redirect API, what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that 301 redirects are cached by the browser, preventing subsequent clicks from reaching the server. Recommends changing the HTTP status code to 302 (Found) or 307 (Temporary Redirect) so every click hits the server and gets tracked.",
+              "adequate": "Suggests changing the redirect status code to 302 so browsers don't cache it.",
+              "weak": "Suggests the analytics queue is dropping messages or the database is losing data."
+            },
+            "probes": [
+              "What is the trade-off of using 302 instead of 301 for our server load?"
+            ],
+            "hints": [
+              "Check the HTTP status code the Redirect API returns to the client.",
+              "How do browsers handle HTTP 301 Permanent Redirects?"
+            ],
+            "referenceFix": "Change the redirect status code from 301 to 302 (or 307) so browsers do not cache the redirect and every click reaches the server.",
+            "misconceptions": [
+              {
+                "id": "analytics.queue_drop",
+                "pattern": "The queue is dropping messages due to high load.",
+                "challenge": "If the queue were dropping messages, we'd see high error rates or queue-full metrics. Here, the requests aren't even reaching the Redirect API. Why might a browser not send a request to our server?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "url-shortener/custom-alias-overwritten",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Custom alias collisions",
+      "minutes": 3,
+      "parentAgendaItemId": "deep.custom_aliases",
+      "scenario": {
+        "symptoms": "Users report that their custom short links are suddenly redirecting to other people's websites. Logs show multiple users trying to claim the same custom alias at the exact same millisecond.",
+        "interviewerSetup": "The Shortener API allows custom aliases. It checks if the alias exists, and if not, inserts it. Under concurrent requests for the same popular alias, a race condition occurs (check-then-insert) and the last write wins, overwriting the destination URL."
+      },
+      "incident": {
+        "nodeIds": [
+          "svc-write",
+          "db-main"
+        ],
+        "edgeIds": [
+          "e5"
+        ],
+        "headline": "Concurrent alias overwrites"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Identify the check-then-insert race condition and fix it using database constraints.",
+            "opener": "We're getting reports of custom aliases pointing to the wrong destinations. Logs show concurrent creation requests for the same alias. Looking at the Shortener API and the database, what failed and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies the check-then-insert race condition. Recommends adding a UNIQUE constraint on the alias column in the database. The application should catch the constraint violation error and return a 409 Conflict to the user. Notes that pushing this to the database avoids complex distributed locks at the cost of relying on the DB schema.",
+              "adequate": "Suggests adding a unique constraint to the database to prevent duplicates.",
+              "weak": "Suggests checking the database twice or adding a distributed lock in Redis."
+            },
+            "probes": [
+              "How does the application handle the error when the database rejects the insert?"
+            ],
+            "hints": [
+              "If two requests check the database at the same time, both will see the alias is available.",
+              "How can we make the database enforce the rule instead of the application code?"
+            ],
+            "referenceFix": "Add a UNIQUE constraint on the short_code/alias column in the database. Change the API to attempt the insert directly and handle the unique violation exception by returning an error to the user.",
+            "misconceptions": [
+              {
+                "id": "db.distributed_lock",
+                "pattern": "Use a Redis lock around the alias creation.",
+                "challenge": "A distributed lock adds latency and another point of failure. Is there a built-in database feature that guarantees uniqueness perfectly?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "url-shortener/analytics-dashboard-lagging",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Analytics processing delay",
+      "minutes": 3,
+      "parentAgendaItemId": "deep.analytics",
+      "scenario": {
+        "symptoms": "During peak hours, click stats take up to 2 hours to appear on user dashboards. The Click Events queue depth is growing rapidly. The Analytics Worker CPU is at 15%, and the Analytics DB CPU is at 40%.",
+        "interviewerSetup": "The Analytics Worker consumes click events from the queue and inserts them into the Analytics DB one by one. During traffic spikes, the single-row inserts become a network and I/O bottleneck. The queue backs up, but the worker CPU remains low because it's waiting for the DB."
+      },
+      "incident": {
+        "nodeIds": [
+          "proc-analytics",
+          "db-analytics"
+        ],
+        "edgeIds": [
+          "e9",
+          "e10"
+        ],
+        "headline": "Analytics queue buildup"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 2,
+            "required": true,
+            "goal": "Identify the I/O bottleneck of single-row inserts and implement batching.",
+            "opener": "Our analytics are lagging by hours during peak traffic. The queue is backing up, but the worker CPU is surprisingly low. Looking at the Analytics Worker and DB, what's the bottleneck and how do we fix it?",
+            "evidence": {
+              "strong": "Diagnoses that the worker is I/O bound, doing synchronous, single-row inserts. Recommends batching the inserts (e.g., 1000 records or every 1 second) to increase throughput. Notes the trade-off: batching introduces a slight delay in stats visibility and risks losing a batch if the worker crashes before committing.",
+              "adequate": "Suggests the worker is waiting on the database and proposes batching the writes.",
+              "weak": "Suggests adding more worker instances or increasing the database size."
+            },
+            "probes": [
+              "What happens to the batched events in memory if the worker crashes before writing to the DB?"
+            ],
+            "hints": [
+              "The worker CPU is low, meaning it's spending most of its time waiting.",
+              "How many network round trips does it take to insert 1,000 click events right now?"
+            ],
+            "referenceFix": "Implement batching in the Analytics Worker. Accumulate events in memory and write them to the Analytics DB in batches of 1,000 or every 1 second, significantly reducing I/O overhead.",
+            "misconceptions": [
+              {
+                "id": "scale.more_workers",
+                "pattern": "Just add more Analytics Worker instances.",
+                "challenge": "Adding more workers might just overwhelm the database with more concurrent single-row inserts. How can we make the writes themselves more efficient?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "url-shortener/viral-link-cache-stampede",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Cache stampede on viral link",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.cache_stampede",
+      "scenario": {
+        "symptoms": "A celebrity tweeted a short link. P99 redirect latency immediately spiked from 20ms to over 2 seconds. The URL Database read IOPS tripled and its CPU hit 100%. The cache hit rate momentarily dropped.",
+        "interviewerSetup": "A viral link's cache entry expires (TTL). Thousands of concurrent requests miss the cache and hit the database simultaneously to fetch the same URL, causing a massive latency spike and DB overload (Cache Stampede)."
+      },
+      "incident": {
+        "nodeIds": [
+          "svc-read",
+          "cache",
+          "db-main"
+        ],
+        "edgeIds": [
+          "e6",
+          "e7"
+        ],
+        "headline": "Database overload on cache miss"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 3,
+            "required": true,
+            "goal": "Identify the cache stampede and implement request coalescing or proactive cache refresh.",
+            "opener": "A viral link just brought our database to its knees. Latency spiked to 2 seconds and DB CPU hit 100%. Looking at the Redirect API, Cache, and DB, what exactly happened and how do we fix it?",
+            "evidence": {
+              "strong": "Diagnoses a cache stampede: the viral link's TTL expired, and thousands of concurrent requests missed the cache and hit the DB at once. Fixes it by implementing request coalescing (single-flight) in the Redirect API. Notes the trade-off: coalescing holds open client connections, requiring strict timeouts and circuit breakers to prevent thread pool exhaustion.",
+              "adequate": "Identifies that the cache expired and everyone hit the database. Suggests locking so only one request goes to the database.",
+              "weak": "Suggests increasing the cache size or upgrading the database instances."
+            },
+            "probes": [
+              "How does request coalescing handle the waiting requests? Do they block threads?",
+              "What if the single request that goes to the DB fails or hangs?"
+            ],
+            "hints": [
+              "What happens when the TTL for a highly requested key reaches zero?",
+              "If 5,000 requests ask for the same missing key at the same time, how many hit the database?"
+            ],
+            "referenceFix": "Implement request coalescing (single-flight) in the Redirect API so only the first request queries the DB while others wait for its result. Alternatively, use probabilistic early refresh for hot keys.",
+            "misconceptions": [
+              {
+                "id": "cache.longer_ttl",
+                "pattern": "Just set a longer TTL for viral links.",
+                "challenge": "A longer TTL just delays the problem. What happens the exact millisecond that longer TTL finally expires?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "url-shortener/id-generator-exhaustion",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "ID generation timeouts",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.generation",
+      "scenario": {
+        "symptoms": "A B2B customer used our API to bulk-create 500,000 links. The Shortener API started returning 504 Timeouts. The ID Generator service CPU is pegged at 100% and network latency between the two services is highly elevated.",
+        "interviewerSetup": "The Shortener API requests a new unique ID from the ID Generator for every single URL created. During a bulk import, the network overhead of fetching IDs one-by-one overwhelms the generator."
+      },
+      "incident": {
+        "nodeIds": [
+          "svc-write",
+          "gen-id"
+        ],
+        "edgeIds": [
+          "e4"
+        ],
+        "headline": "ID generation timeouts"
       },
       "miniPack": {
         "agenda": [
@@ -41,98 +478,38 @@
             "dimension": "scalability",
             "weight": 3,
             "required": true,
-            "goal": "Stop correlated expiry and collapse thundering herds on a viral short code.",
-            "opener": "Look at the highlighted parts of the diagram. Redirects spiked to 800 ms p99 after one link went viral. What broke, and how would you fix it?",
+            "goal": "Identify the chatty network pattern and implement range-based ID allocation.",
+            "opener": "A bulk import job is causing creation timeouts. The ID Generator CPU is maxed out and network latency is high. Looking at the Shortener API and the ID Generator, what's failing and how do we scale it?",
             "evidence": {
-              "strong": "Names hot-key stampede, TTL jitter or proactive refresh, request coalescing / single-flight, possibly local in-process cache for mega-hot keys, and measuring hit ratio and DB load.",
-              "adequate": "Says add more cache or scale DB without addressing correlated expiry or coalescing.",
-              "weak": "Only scales app servers or ignores the cache/database interaction."
+              "strong": "Identifies that fetching IDs one-by-one is too chatty and network-bound. Recommends range-based allocation: the Shortener API requests a block of IDs, stores them in memory, and issues them locally. Notes the trade-off: if a server crashes, the unused IDs in its memory block are lost forever, leaving gaps, which is an acceptable trade-off for a URL shortener.",
+              "adequate": "Suggests the API is making too many requests to the generator and proposes fetching IDs in batches.",
+              "weak": "Suggests adding a load balancer to the ID generator or caching the IDs in Redis."
             },
+            "probes": [
+              "What happens to the pre-allocated IDs in memory if the Shortener API server crashes?",
+              "How does this approach handle multiple Shortener API instances running concurrently?"
+            ],
+            "hints": [
+              "Think about the network overhead. We are making one HTTP call to the generator for every single link created.",
+              "Can the Shortener API ask for more than one ID at a time?"
+            ],
+            "referenceFix": "Implement range-based ID allocation. The Shortener API requests a block of IDs (e.g., 10,000) from the ID Generator at once, issues them locally from memory, and requests a new block only when empty.",
             "misconceptions": [
               {
-                "id": "scale.app",
-                "pattern": "Believes more app servers alone fixes redirect latency.",
-                "challenge": "Every new app server still misses the same hot key at once—what happens to the database?"
+                "id": "gen.scale_up",
+                "pattern": "Scale up the ID Generator horizontally.",
+                "challenge": "If the ID Generator ensures global uniqueness, horizontally scaling it introduces synchronization overhead. How can we reduce the number of requests instead?"
               }
-            ],
-            "probes": [
-              "What happens the millisecond that hot key expires?",
-              "How would you refresh a viral mapping before it falls out of cache?"
-            ],
-            "hints": [
-              "Think about many requests missing the same key at the same instant.",
-              "Jitter and single-flight are common tools for hot keys."
-            ],
-            "referenceFix": "Add TTL jitter and proactive refresh for hot codes, single-flight or request coalescing on cache miss, optional local LRU for top-N codes, monitor cache hit ratio and DB read IOPS, and consider splitting hot keys to a dedicated shard."
+            ]
           }
         ],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
       },
       "status": "published",
-      "source": "hand"
-    },
-    {
-      "id": "url-shortener/collision-handling",
-      "title": "Duplicate short codes under load",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.codegen",
-      "scenario": {
-        "symptoms": "Two API servers occasionally return the same short code for different long URLs. Support tickets mention wrong redirects after heavy create traffic.",
-        "interviewerSetup": "The design uses random 7-character codes with a check-then-insert pattern and no centralized id allocation. Race windows allow duplicates."
-      },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-user", "type": "systemNode", "position": { "x": 40, "y": 140 }, "data": { "kind": "user", "label": "Users" } },
-          { "id": "n-gw", "type": "systemNode", "position": { "x": 220, "y": 140 }, "data": { "kind": "api-gateway", "label": "Create API" } },
-          { "id": "n-app1", "type": "systemNode", "position": { "x": 420, "y": 80 }, "data": { "kind": "app-server", "label": "API server A" } },
-          { "id": "n-app2", "type": "systemNode", "position": { "x": 420, "y": 200 }, "data": { "kind": "app-server", "label": "API server B" } },
-          { "id": "n-db", "type": "systemNode", "position": { "x": 640, "y": 140 }, "data": { "kind": "kv-store", "label": "Link store" } }
-        ],
-        "edges": [
-          { "id": "e1", "source": "n-user", "target": "n-gw", "label": "POST /shorten" },
-          { "id": "e2", "source": "n-gw", "target": "n-app1" },
-          { "id": "e3", "source": "n-gw", "target": "n-app2" },
-          { "id": "e4", "source": "n-app1", "target": "n-db", "label": "check + insert" },
-          { "id": "e5", "source": "n-app2", "target": "n-db", "label": "check + insert" }
-        ]
-      },
-      "incident": {
-        "nodeIds": ["n-app1", "n-app2", "n-db"],
-        "edgeIds": ["e4", "e5"],
-        "headline": "Race on check-then-insert allows duplicate short codes"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "data",
-            "weight": 3,
-            "required": true,
-            "goal": "Guarantee unique short codes across many writers.",
-            "opener": "We're seeing duplicate short codes when create traffic is high—the app servers and database path are highlighted. What's going wrong and how would you fix it?",
-            "evidence": {
-              "strong": "Identifies check-then-insert race, proposes unique constraint with retry, range/counter allocation, or Snowflake-style ids encoded to base62, with idempotent create handling.",
-              "adequate": "Mentions unique index but not how writers coordinate under load.",
-              "weak": "Suggests longer random strings without eliminating the race."
-            },
-            "misconceptions": [],
-            "probes": [
-              "Two servers generate the same candidate code in the same millisecond—walk me through the database operations.",
-              "How would you allocate codes without a central bottleneck?"
-            ],
-            "hints": [
-              "Database uniqueness helps, but the write path still needs a story.",
-              "Range allocation per server is a classic pattern here."
-            ],
-            "referenceFix": "Enforce unique constraint on short_code with insert-only and retry on conflict, or use centralized/range-based counter allocation encoded to base62; avoid check-then-insert; make create idempotent with client keys."
-          }
-        ],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "hand"
+      "source": "generated"
     }
   ]
 }

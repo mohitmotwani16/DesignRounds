@@ -1,136 +1,380 @@
 {
+  "schemaVersion": 2,
   "promptId": "content-moderation",
   "packVersion": "pack-75206fab",
   "inputsFingerprint": "558b539b1e3b62a7cca04f78d72d28f1e9b56c0e98a2ef50fdcd20bda4fb2667",
+  "design": {
+    "summary": "Uploads are checked synchronously against known bad hashes; if cleared, they are queued asynchronously for ML evaluation. An ML Router fans out to text, vision, and video models, passing scores to a Policy Engine. The engine auto-enforces clear violations and routes uncertain cases to a Review DB for human moderators, whose decisions feed back into a Metrics DB for retraining.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "n-client",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "client",
+            "label": "User App"
+          }
+        },
+        {
+          "id": "n-gateway",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "n-upload",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "service",
+            "label": "Upload Service"
+          }
+        },
+        {
+          "id": "n-hash-svc",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "service",
+            "label": "Hash Matcher"
+          }
+        },
+        {
+          "id": "n-eval-queue",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "queue",
+            "label": "Eval Queue"
+          }
+        },
+        {
+          "id": "n-media-store",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "block-storage",
+            "label": "Media Store"
+          }
+        },
+        {
+          "id": "n-hash-db",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "database",
+            "label": "Hash DB"
+          }
+        },
+        {
+          "id": "n-ml-router",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "orchestrator",
+            "label": "ML Router"
+          }
+        },
+        {
+          "id": "n-text-model",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "model-serving",
+            "label": "Text Classifier"
+          }
+        },
+        {
+          "id": "n-vision-model",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "model-serving",
+            "label": "Vision Classifier"
+          }
+        },
+        {
+          "id": "n-video-model",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 430
+          },
+          "data": {
+            "kind": "model-serving",
+            "label": "Video Classifier"
+          }
+        },
+        {
+          "id": "n-metrics-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "warehouse",
+            "label": "Metrics DB"
+          }
+        },
+        {
+          "id": "n-policy-engine",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 300
+          },
+          "data": {
+            "kind": "service",
+            "label": "Policy Engine"
+          }
+        },
+        {
+          "id": "n-review-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 430
+          },
+          "data": {
+            "kind": "database",
+            "label": "Review DB"
+          }
+        },
+        {
+          "id": "n-retrain-job",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 170
+          },
+          "data": {
+            "kind": "batch-job",
+            "label": "Retrain Pipeline"
+          }
+        },
+        {
+          "id": "n-moderator-ui",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 430
+          },
+          "data": {
+            "kind": "dashboard",
+            "label": "Moderator UI"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e-client-gw",
+          "source": "n-client",
+          "target": "n-gateway",
+          "label": "upload request"
+        },
+        {
+          "id": "e-gw-upload",
+          "source": "n-gateway",
+          "target": "n-upload",
+          "label": "forward"
+        },
+        {
+          "id": "e-upload-store",
+          "source": "n-upload",
+          "target": "n-media-store",
+          "label": "save bytes"
+        },
+        {
+          "id": "e-upload-hash",
+          "source": "n-upload",
+          "target": "n-hash-svc",
+          "label": "verify hash"
+        },
+        {
+          "id": "e-hash-db",
+          "source": "n-hash-svc",
+          "target": "n-hash-db",
+          "label": "query known bad"
+        },
+        {
+          "id": "e-upload-queue",
+          "source": "n-upload",
+          "target": "n-eval-queue",
+          "label": "eval task",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-queue-router",
+          "source": "n-eval-queue",
+          "target": "n-ml-router",
+          "label": "consume",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-router-store",
+          "source": "n-ml-router",
+          "target": "n-media-store",
+          "label": "fetch media"
+        },
+        {
+          "id": "e-router-text",
+          "source": "n-ml-router",
+          "target": "n-text-model",
+          "label": "predict text"
+        },
+        {
+          "id": "e-router-vision",
+          "source": "n-ml-router",
+          "target": "n-vision-model",
+          "label": "predict image"
+        },
+        {
+          "id": "e-router-video",
+          "source": "n-ml-router",
+          "target": "n-video-model",
+          "label": "predict video"
+        },
+        {
+          "id": "e-router-policy",
+          "source": "n-ml-router",
+          "target": "n-policy-engine",
+          "label": "submit scores"
+        },
+        {
+          "id": "e-policy-review",
+          "source": "n-policy-engine",
+          "target": "n-review-db",
+          "label": "uncertain cases"
+        },
+        {
+          "id": "e-policy-metrics",
+          "source": "n-policy-engine",
+          "target": "n-metrics-db",
+          "label": "decisions",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-mod-review",
+          "source": "n-moderator-ui",
+          "target": "n-review-db",
+          "label": "pull tasks"
+        },
+        {
+          "id": "e-mod-metrics",
+          "source": "n-moderator-ui",
+          "target": "n-metrics-db",
+          "label": "human labels",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-retrain-metrics",
+          "source": "n-retrain-job",
+          "target": "n-metrics-db",
+          "label": "fetch training data"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "content-moderation/threshold-shift-blocks-feed",
-      "title": "Aggressive threshold blocks 30% of benign posts",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.thresholds",
+      "id": "content-moderation/hash-timeout",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Upload latency spikes to 4s",
+      "minutes": 2,
+      "parentAgendaItemId": "hl.pipeline",
       "scenario": {
-        "symptoms": "After tuning NSFW model threshold down, creator reach dropped sharply and appeals queue grew 10×. False positive rate jumped while recall barely improved.",
-        "interviewerSetup": "Single global threshold applied to all locales; no shadow mode before production cutover."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-post",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "mobile",
-              "label": "Upload client"
-            }
-          },
-          {
-            "id": "n-ing",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 140
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Ingest"
-            }
-          },
-          {
-            "id": "n-clf",
-            "type": "systemNode",
-            "position": {
-              "x": 460,
-              "y": 140
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "NSFW classifier"
-            }
-          },
-          {
-            "id": "n-feed",
-            "type": "systemNode",
-            "position": {
-              "x": 660,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Feed builder"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-post",
-            "target": "n-ing",
-            "label": "New post"
-          },
-          {
-            "id": "e2",
-            "source": "n-ing",
-            "target": "n-clf",
-            "label": "Score"
-          },
-          {
-            "id": "e3",
-            "source": "n-clf",
-            "target": "n-feed",
-            "label": "Hard block"
-          }
-        ]
+        "symptoms": "Upload success rate dropped from 99.9% to 85%. P99 upload latency spiked from 200ms to 4 seconds. Hash Matcher dependency metrics show elevated internal latency.",
+        "interviewerSetup": "The Upload Service calls the Hash Matcher synchronously with no timeout. When the Hash DB slows down, it blocks the entire upload thread pool, causing user uploads to fail."
       },
       "incident": {
         "nodeIds": [
-          "n-clf",
-          "n-feed"
+          "n-upload",
+          "n-hash-svc"
         ],
         "edgeIds": [
-          "e2",
-          "e3"
+          "e-upload-hash"
         ],
-        "headline": "Global threshold change spiked false positives"
+        "headline": "Slow hash matching is breaking primary user uploads."
       },
       "miniPack": {
         "agenda": [
           {
             "id": "incident.fix",
             "stage": "incident",
-            "dimension": "tradeoffs",
-            "weight": 3,
+            "dimension": "reliability",
+            "weight": 1,
             "required": true,
-            "goal": "Set operating points per harm from the cost of each kind of error.",
-            "opener": "The feed suddenly empty for many creators—the classifier threshold path is highlighted. What went wrong?",
+            "goal": "Prevent synchronous dependencies from failing the primary user flow.",
+            "opener": "Upload success just dropped to 85% and P99 latency spiked to 4s. I've highlighted the Upload Service and Hash Service. What broke here, and how should we fix it?",
             "evidence": {
-              "strong": "Per-harm thresholds from error costs: very high recall with human review for the most severe harms, high precision for automatic removal of spam, a middle band sent to review or reduced distribution; tunes thresholds on labelled samples and revisits them as models change.",
-              "adequate": "Talks about precision and recall but uses one threshold.",
-              "weak": "Uses a fixed 0.5 everywhere."
+              "strong": "Identifies the synchronous blocking call without a timeout. Adds a short timeout (e.g., 50ms) and configures the upload service to 'fail open', passing the upload to the async eval queue if the hash check times out.",
+              "adequate": "Adds a timeout to the hash check so uploads don't hang, returning a generic error to the user if it fails.",
+              "weak": "Suggests scaling up the Hash Service or its database without addressing the hard dependency in the upload path."
             },
-            "misconceptions": [
-              {
-                "id": "thr.half",
-                "pattern": "Thinks 0.5 is the natural cut-off.",
-                "challenge": "A model is 40% sure an image shows child abuse. Do you ignore it?"
-              }
-            ],
             "probes": [
-              "Which harms justify automatic removal, and which need people?",
-              "What happens in the uncertain middle band?"
+              "If we add a timeout and the hash check fails, what should the upload service do with the file?"
             ],
             "hints": [
-              "Thresholds encode how costly mistakes are.",
-              "There's more than remove or allow."
+              "Look at the connection style between the Upload Service and the Hash Matcher.",
+              "What happens to the upload thread if the Hash Matcher takes 5 seconds to reply?"
             ],
-            "referenceFix": "Shadow evaluate new thresholds, per-locale calibration, human review queue for borderline scores, rollback switches, and monitor precision/recall by segment."
+            "referenceFix": "Add a tight timeout to the Hash Matcher client and fail-open by queuing the content for async ML evaluation anyway.",
+            "misconceptions": [
+              {
+                "id": "hash.scale",
+                "pattern": "Scale up the hash database.",
+                "challenge": "If the DB is inherently degraded, scaling might not work fast enough. How do we protect the upload path regardless of the DB's health?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -139,102 +383,29 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "content-moderation/review-queue-sla-breach",
-      "title": "Human review backlog lets harmful content stay live",
+      "id": "content-moderation/eval-queue-hol",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Evaluation queue delayed by 45 minutes",
       "minutes": 3,
-      "parentAgendaItemId": "deep.review",
+      "parentAgendaItemId": "hl.pipeline",
       "scenario": {
-        "symptoms": "Average time-to-decision in the review queue hit 18 hours during a protest event. Reported content stayed visible while moderators worked FIFO without risk scoring.",
-        "interviewerSetup": "Queue sorted by arrival time only; no priority by virality, reports, or model confidence."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-user",
-            "type": "systemNode",
-            "position": {
-              "x": 40,
-              "y": 120
-            },
-            "data": {
-              "kind": "user",
-              "label": "Reporters"
-            }
-          },
-          {
-            "id": "n-q",
-            "type": "systemNode",
-            "position": {
-              "x": 240,
-              "y": 120
-            },
-            "data": {
-              "kind": "queue",
-              "label": "Review queue"
-            }
-          },
-          {
-            "id": "n-mod",
-            "type": "systemNode",
-            "position": {
-              "x": 440,
-              "y": 120
-            },
-            "data": {
-              "kind": "admin",
-              "label": "Moderators"
-            }
-          },
-          {
-            "id": "n-feed",
-            "type": "systemNode",
-            "position": {
-              "x": 640,
-              "y": 120
-            },
-            "data": {
-              "kind": "service",
-              "label": "Public feed"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-user",
-            "target": "n-q",
-            "label": "Reports"
-          },
-          {
-            "id": "e2",
-            "source": "n-q",
-            "target": "n-mod",
-            "label": "FIFO"
-          },
-          {
-            "id": "e3",
-            "source": "n-feed",
-            "target": "n-q",
-            "label": "Live content"
-          }
-        ]
+        "symptoms": "End-to-end time from upload to policy decision grew from 2 seconds to 45 minutes. The Evaluation Queue depth is over 500,000. Video model processing is taking its normal 15s per video, but 10ms text posts are also delayed 45 minutes.",
+        "interviewerSetup": "The single Evaluation Queue processes all media types. Slow video evaluations cause head-of-line blocking, starving fast text and image evaluations."
       },
       "incident": {
         "nodeIds": [
-          "n-q"
+          "n-eval-queue",
+          "n-ml-router",
+          "n-video-model"
         ],
         "edgeIds": [
-          "e2"
+          "e-queue-router"
         ],
-        "headline": "FIFO review queue ignores risk and velocity"
+        "headline": "Slow video evaluations are blocking fast text evaluations in a shared queue."
       },
       "miniPack": {
         "agenda": [
@@ -242,31 +413,30 @@
             "id": "incident.fix",
             "stage": "incident",
             "dimension": "scalability",
-            "weight": 3,
+            "weight": 2,
             "required": true,
-            "goal": "Use limited reviewer time where it prevents the most harm.",
-            "opener": "Harmful posts stayed up because review couldn't keep up—the queue path is highlighted. How do you prioritize?",
+            "goal": "Ensure slow evaluations don't block fast evaluations by isolating workloads.",
+            "opener": "Uploads are taking 45 minutes to get a policy decision, and the Evaluation Queue is deeply backed up. I've highlighted the queue, router, and video model. What's causing this delay, and how can we resolve it?",
             "evidence": {
-              "strong": "Orders queues by expected harm (severity x probability x predicted reach), re-scores and re-prioritises when items get reports or go viral, routes by language and specialty, reduces distribution while waiting, and protects reviewer wellbeing.",
-              "adequate": "Prioritises by score only.",
-              "weak": "First in, first out."
+              "strong": "Identifies head-of-line blocking in the shared queue. Proposes splitting the queues by modality (text/image vs video) so slow tasks don't block fast ones, noting the trade-off that multi-modal posts might finish at different times.",
+              "adequate": "Proposes separating the queues to unblock text and image evaluations.",
+              "weak": "Suggests increasing the queue size or adding more ML router instances without fixing the architectural bottleneck."
             },
-            "misconceptions": [
-              {
-                "id": "rev.fifo",
-                "pattern": "Reviews items in arrival order.",
-                "challenge": "An account with millions of followers posts something borderline and it waits behind thousands of other items. What happens meanwhile?"
-              }
-            ],
             "probes": [
-              "How does a post's audience change its priority?",
-              "What happens to a post while it waits in the queue?"
+              "If a post has both text and a video, how does splitting the queues affect the Policy Engine?"
             ],
             "hints": [
-              "Reach multiplies harm.",
-              "Limiting distribution buys time."
+              "Compare the processing time of a text post to a video post.",
+              "What happens to a simple text post if it lands in the queue directly behind 10,000 heavy videos?"
             ],
-            "referenceFix": "Priority by report count, model score, and spread velocity; temporary visibility limits for uncertain content; surge staffing hooks; SLA alerts on queue age."
+            "referenceFix": "Split the evaluation queue by modality (text, image, video) to prevent head-of-line blocking.",
+            "misconceptions": [
+              {
+                "id": "queue.scale",
+                "pattern": "Just add more ML router instances to drain the queue faster.",
+                "challenge": "If video tasks intrinsically take 15 seconds each, throwing more routers at a single queue just means more routers waiting on videos. How can we prevent videos from blocking text tasks entirely?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -275,136 +445,60 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "content-moderation/label-schema-breaks-training",
-      "title": "Label taxonomy change silently breaks retraining",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.labels",
+      "id": "content-moderation/fifo-review-queue",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Viral harm ignored by human review",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.review",
       "scenario": {
-        "symptoms": "Weekly retrain job accuracy collapsed after moderators started using a new 'borderline' label not mapped in the training pipeline. Production still serves old model unaware.",
-        "interviewerSetup": "Label enum extended in UI without versioning training data contract; ETL defaults unknown labels to negative class."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-mod",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "admin",
-              "label": "Moderators"
-            }
-          },
-          {
-            "id": "n-ui",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 140
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Label UI"
-            }
-          },
-          {
-            "id": "n-etl",
-            "type": "systemNode",
-            "position": {
-              "x": 460,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Label ETL"
-            }
-          },
-          {
-            "id": "n-train",
-            "type": "systemNode",
-            "position": {
-              "x": 660,
-              "y": 140
-            },
-            "data": {
-              "kind": "training",
-              "label": "Retrain job"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-mod",
-            "target": "n-ui",
-            "label": "New label"
-          },
-          {
-            "id": "e2",
-            "source": "n-ui",
-            "target": "n-etl",
-            "label": "Export"
-          },
-          {
-            "id": "e3",
-            "source": "n-etl",
-            "target": "n-train",
-            "label": "Mis-mapped"
-          }
-        ]
+        "symptoms": "Average time-to-decision in human review hit 18 hours. Highly viral, intensely reported content stays visible while moderators are actively processing zero-view spam.",
+        "interviewerSetup": "The Policy Engine writes to the Review DB, but items are processed by the Moderator UI in strict FIFO order based on creation time. Viral harm isn't prioritized over low-impact spam."
       },
       "incident": {
         "nodeIds": [
-          "n-etl",
-          "n-train"
+          "n-policy-engine",
+          "n-review-db"
         ],
         "edgeIds": [
-          "e2",
-          "e3"
+          "e-policy-review",
+          "e-mod-review"
         ],
-        "headline": "Unversioned label schema corrupted training labels"
+        "headline": "Moderators are working FIFO, ignoring highly viral harm to review harmless spam."
       },
       "miniPack": {
         "agenda": [
           {
             "id": "incident.fix",
             "stage": "incident",
-            "dimension": "data",
-            "weight": 3,
+            "dimension": "architecture",
+            "weight": 2,
             "required": true,
-            "goal": "Keep a supply of accurate labels as policies and abuse change.",
-            "opener": "Moderators added labels but the model got worse—the label pipeline is highlighted. What broke?",
+            "goal": "Maximize harm reduction by directing limited human review capacity to the most impactful items.",
+            "opener": "During a major news event, highly reported content is staying live for hours while moderators review zero-view spam. I've highlighted the Policy Engine and Review DB. What's wrong with this flow, and how do we fix it?",
             "evidence": {
-              "strong": "Policy-written guidelines, multiple labels and adjudication for hard cases, agreement tracking, active learning around thresholds and for rare harms and languages, appeals and reversals as labels, and labels versioned with the policy so old labels can be relabelled.",
-              "adequate": "Uses reviewer decisions as labels without versioning or active learning.",
-              "weak": "No label strategy."
+              "strong": "Identifies FIFO processing as the flaw. Proposes calculating a priority score based on expected harm (severity × probability × reach/velocity) and updating the DB query to pull the highest priority first, with an aging mechanism to prevent starvation.",
+              "adequate": "Suggests sorting the review queue by report count or views instead of time.",
+              "weak": "Suggests autoscaling the moderator pool or blindly auto-deleting reported content."
             },
-            "misconceptions": [
-              {
-                "id": "lab.static",
-                "pattern": "Assumes labelled data stays valid forever.",
-                "challenge": "The definition of a banned category widens. Are last year's 'allowed' labels still right?"
-              }
-            ],
             "probes": [
-              "How do you get labels for a language with few reviewers?",
-              "Which reviewer decisions should you not trust?"
+              "If we sort strictly by views and severity, what happens to severe but low-view content at the bottom of the queue?"
             ],
             "hints": [
-              "Policies have versions; so should labels.",
-              "Label where the model is least sure."
+              "Look at how tasks are pulled from the Review DB to the Moderator UI.",
+              "If you have 10,000 items and 10 moderators, which 10 items should they look at first?"
             ],
-            "referenceFix": "Version label taxonomy, block export on unknown labels, mapping table with tests, notify ML on schema change, and monitor label distribution drift."
+            "referenceFix": "Implement priority queueing based on expected harm (model severity score × content velocity/reach), with an aging factor to avoid starvation.",
+            "misconceptions": [
+              {
+                "id": "review.hire",
+                "pattern": "Hire more moderators or auto-scale an outsourced pool.",
+                "challenge": "We can't staff up instantly during a viral event. How can we ensure the moderators we do have are looking at the right things?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -413,103 +507,28 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "content-moderation/adversarial-images-bypass-filter",
-      "title": "Adversarial padding fools image moderator",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.adversarial",
+      "id": "content-moderation/vision-retry-storm",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Vision model fails at 100% GPU",
+      "minutes": 4,
+      "parentAgendaItemId": "hl.models",
       "scenario": {
-        "symptoms": "A coordinated spam campaign used thin noise borders to drop NSFW scores just below threshold. Automated removal rate fell 60% for two days.",
-        "interviewerSetup": "Classifier runs on downscaled center crop; attackers add border patterns outside crop region."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-up",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "mobile",
-              "label": "Uploader"
-            }
-          },
-          {
-            "id": "n-pre",
-            "type": "systemNode",
-            "position": {
-              "x": 260,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Preprocessor"
-            }
-          },
-          {
-            "id": "n-clf",
-            "type": "systemNode",
-            "position": {
-              "x": 460,
-              "y": 140
-            },
-            "data": {
-              "kind": "model-serving",
-              "label": "Vision model"
-            }
-          },
-          {
-            "id": "n-act",
-            "type": "systemNode",
-            "position": {
-              "x": 660,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Enforcement"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-up",
-            "target": "n-pre",
-            "label": "Image bytes"
-          },
-          {
-            "id": "e2",
-            "source": "n-pre",
-            "target": "n-clf",
-            "label": "Center crop only"
-          },
-          {
-            "id": "e3",
-            "source": "n-clf",
-            "target": "n-act",
-            "label": "Low score pass"
-          }
-        ]
+        "symptoms": "Vision Model successful predictions dropped to near zero, but GPU utilization is pegged at 100%. ML Router logs show it is sending 5x the normal request volume to the Vision Model.",
+        "interviewerSetup": "The Vision model experienced a brief latency spike. The ML Router timed out and retried immediately. The model continued processing abandoned requests while receiving new retries, exhausting GPU capacity in a retry storm."
       },
       "incident": {
         "nodeIds": [
-          "n-pre",
-          "n-clf"
+          "n-ml-router",
+          "n-vision-model"
         ],
         "edgeIds": [
-          "e2"
+          "e-router-vision"
         ],
-        "headline": "Crop-based preprocessing misses border adversarial patterns"
+        "headline": "Indiscriminate retries from the ML router are overwhelming the vision model GPUs."
       },
       "miniPack": {
         "agenda": [
@@ -519,175 +538,102 @@
             "dimension": "reliability",
             "weight": 3,
             "required": true,
-            "goal": "Keep up with people actively evading detection.",
-            "opener": "Spam images evaded the model—the inference preprocessing path is highlighted. How do you harden?",
+            "goal": "Protect downstream services from cascading failures and retry storms.",
+            "opener": "The Vision Model is flatlining on successful predictions while GPU utilization is pegged at 100%, and the ML Router is sending massive traffic spikes. What's happening between these components, and how do we recover?",
             "evidence": {
-              "strong": "Augments training with perturbations (misspellings, noise, crops), monitors report rates against model flags to spot new patterns, lets analysts add hashes, keywords and rules within minutes, retrains frequently, and uses account and network signals that are harder to evade.",
-              "adequate": "Retrains periodically.",
-              "weak": "No plan for evasion."
+              "strong": "Diagnoses the retry storm. Implements exponential backoff with jitter and a circuit breaker at the ML Router. crucially, adds timeout cancellation contexts so the Vision model drops work if the caller has given up.",
+              "adequate": "Identifies retries as the issue causing the overload. Implements backoff and circuit breakers to give the model time to recover.",
+              "weak": "Suggests turning off retries completely or scaling up the GPUs indefinitely."
             },
-            "misconceptions": [
-              {
-                "id": "adv.retrain",
-                "pattern": "Thinks retraining every month is enough.",
-                "challenge": "A new coded slur spreads in a weekend. What catches it before the next retrain?"
-              }
-            ],
             "probes": [
-              "How would you notice a new evasion pattern?",
-              "Which signals are hardest to fake?"
+              "When the ML Router times out and retries, what is the GPU doing with the original request?",
+              "How can we signal the Vision model to stop processing a request that the Router no longer cares about?"
             ],
             "hints": [
-              "User reports reveal what models miss.",
-              "Behaviour is harder to disguise than words."
+              "Why would request volume spike 5x if user traffic didn't change?",
+              "If a request takes 2 seconds to process but the client times out and retries after 1 second, what happens on the server?"
             ],
-            "referenceFix": "Multi-scale and full-frame scoring, ensemble models, hash blocklists, rate limits on similar uploads, and rapid adversarial retraining loop."
+            "referenceFix": "Add exponential backoff, jitter, and a circuit breaker to the router, and pass cancellation tokens to the model to drop abandoned work.",
+            "misconceptions": [
+              {
+                "id": "retry.timeout",
+                "pattern": "Increase the timeout on the ML Router so it doesn't retry as quickly.",
+                "challenge": "If we increase the timeout, the ML Router holds connections open longer. Won't that exhaust the router's connection pool before the GPU recovers?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "content-moderation/metric-gap-hides-harm-spike",
-      "title": "Dashboards miss harm spike due to wrong denominator",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.measure",
+      "id": "content-moderation/label-schema-poisoning",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Hate speech recall drops silently",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.labels",
       "scenario": {
-        "symptoms": "Leadership dashboards show flat violation rate while user reports tripled. Denominator uses impressions instead of viewed posts, hiding surge in smaller creators.",
-        "interviewerSetup": "Metrics pipeline joins moderation decisions to ad impressions rather than content views; segment breakdown missing."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-mod",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 120
-            },
-            "data": {
-              "kind": "service",
-              "label": "Moderation svc"
-            }
-          },
-          {
-            "id": "n-metrics",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 120
-            },
-            "data": {
-              "kind": "metrics",
-              "label": "Metrics ETL"
-            }
-          },
-          {
-            "id": "n-wh",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 120
-            },
-            "data": {
-              "kind": "warehouse",
-              "label": "Warehouse"
-            }
-          },
-          {
-            "id": "n-dash",
-            "type": "systemNode",
-            "position": {
-              "x": 680,
-              "y": 120
-            },
-            "data": {
-              "kind": "dashboard",
-              "label": "Exec dashboard"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-mod",
-            "target": "n-metrics",
-            "label": "Decisions"
-          },
-          {
-            "id": "e2",
-            "source": "n-metrics",
-            "target": "n-wh",
-            "label": "Wrong join"
-          },
-          {
-            "id": "e3",
-            "source": "n-wh",
-            "target": "n-dash",
-            "label": "Flat rate"
-          }
-        ]
+        "symptoms": "Production hate-speech recall dropped 15% over two weeks. Training validation loss in the Retrain Job looks better than ever. Two weeks ago, the Moderator UI team added a 'borderline' classification button.",
+        "interviewerSetup": "The UI added a new label. The Retrain Job's ETL doesn't recognize 'borderline' and silently maps unknown labels to the default negative (benign) class, poisoning the training set."
       },
       "incident": {
         "nodeIds": [
-          "n-metrics",
-          "n-wh"
+          "n-moderator-ui",
+          "n-metrics-db",
+          "n-retrain-job"
         ],
         "edgeIds": [
-          "e2"
+          "e-mod-metrics",
+          "e-retrain-metrics"
         ],
-        "headline": "Incorrect denominator masks rising harm"
+        "headline": "A new UI label is silently failing in the ML ETL pipeline, poisoning the training data."
       },
       "miniPack": {
         "agenda": [
           {
             "id": "incident.fix",
             "stage": "incident",
-            "dimension": "requirements",
+            "dimension": "data",
             "weight": 3,
             "required": true,
-            "goal": "Measure what users actually experience, not just what models flag.",
-            "opener": "Reports say harm is up but dashboards disagree—the metrics join is highlighted. What's wrong?",
+            "goal": "Enforce strict data contracts between product UI and ML pipelines to ensure training data integrity.",
+            "opener": "Production hate-speech recall dropped 15% over two weeks, exactly when the Moderator UI added a new 'borderline' label. Training metrics look fine. I've highlighted the UI, Metrics DB, and Retrain Job. What broke, and how do we prevent it?",
             "evidence": {
-              "strong": "Prevalence from reviewed random samples of viewed content, proactive detection rate, precision and recall per harm, appeal overturn rates, and slices by language and region; warns that flag counts can fall because the model got worse.",
-              "adequate": "Counts removals.",
-              "weak": "No measurement plan."
+              "strong": "Identifies silent schema poisoning where unknown labels default to negative. Fixes the ETL to fail closed (alert/block) on unknown enums, versions the label taxonomy as a shared contract, and implements anomaly detection on label class distributions.",
+              "adequate": "Identifies the unmapped label is corrupting training data. Updates the retrain job to map it correctly and suggests adding an alert for new labels.",
+              "weak": "Assumes the model architecture is bad or needs more epochs, missing the data pipeline corruption entirely."
             },
-            "misconceptions": [
-              {
-                "id": "meas.removals",
-                "pattern": "Uses the number of removals as the success metric.",
-                "challenge": "Removals drop by half this month. Is that good news or a broken model?"
-              }
-            ],
             "probes": [
-              "How do you measure what the models miss?",
-              "Which slice might be under-protected?"
+              "Why did the training validation loss look so good even though production recall dropped?",
+              "How should the Retrain Job handle an unexpected string in the label column?"
             ],
             "hints": [
-              "Sample randomly from what people saw.",
-              "Averages can hide small languages."
+              "Trace what happens when the Retrain Job reads a label string it was never programmed to parse.",
+              "If a pipeline doesn't crash on bad data, what does it usually do?"
             ],
-            "referenceFix": "Define metrics on viewed content per segment, document denominators, add report-to-view ratio alerts, and validate dashboards against sampled audits."
+            "referenceFix": "Implement versioned data contracts for label schemas, configure the ML ETL to fail-closed on unknown enums, and monitor label class distributions for drift.",
+            "misconceptions": [
+              {
+                "id": "label.hotfix",
+                "pattern": "Just update the retrain job to recognize the new 'borderline' label.",
+                "challenge": "That fixes it today, but how do we prevent the next UI change from silently breaking the model pipeline again?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

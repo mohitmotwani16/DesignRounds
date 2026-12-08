@@ -1,137 +1,615 @@
 {
+  "schemaVersion": 2,
   "promptId": "recommendation-engine",
+  "packVersion": "pack-75064a65",
+  "inputsFingerprint": "203b795a54e53191b4207e0936b811e55013fe651c02e9f740b3fd746f7e046b",
+  "design": {
+    "summary": "This architecture serves personalized recommendations by splitting the flow into online serving and offline training. The online path retrieves candidates from a vector database and scores them through a heavy ranking model using features from a low-latency Feature Store. Meanwhile, clickstream events are processed in real-time via Kafka and Flink to update volatile features, while batch jobs periodically train new models from the data lake.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-mobile",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "mobile",
+            "label": "Mobile App"
+          }
+        },
+        {
+          "id": "n-gateway",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "n-ingest",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 430
+          },
+          "data": {
+            "kind": "ingestion",
+            "label": "Clickstream Ingestion"
+          }
+        },
+        {
+          "id": "n-ab-test",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "experiment",
+            "label": "A/B Test Engine"
+          }
+        },
+        {
+          "id": "n-rec-svc",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "recommender",
+            "label": "Rec Orchestrator"
+          }
+        },
+        {
+          "id": "n-retriever",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "retriever",
+            "label": "Retrieval Service"
+          }
+        },
+        {
+          "id": "n-ranker",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "model-serving",
+            "label": "Ranking Service"
+          }
+        },
+        {
+          "id": "n-kafka",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 430
+          },
+          "data": {
+            "kind": "t-kafka",
+            "label": "Event Bus"
+          }
+        },
+        {
+          "id": "n-vector-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "vector-db",
+            "label": "ANN Index"
+          }
+        },
+        {
+          "id": "n-feature-store",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "feature-store",
+            "label": "Feature Store"
+          }
+        },
+        {
+          "id": "n-flink",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 430
+          },
+          "data": {
+            "kind": "t-flink",
+            "label": "Stream Processor"
+          }
+        },
+        {
+          "id": "n-training",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "training",
+            "label": "Model Training"
+          }
+        },
+        {
+          "id": "n-datalake",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 430
+          },
+          "data": {
+            "kind": "data-lake",
+            "label": "Data Lake"
+          }
+        },
+        {
+          "id": "n-registry",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 170
+          },
+          "data": {
+            "kind": "model-registry",
+            "label": "Model Registry"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e-mob-gw",
+          "source": "c-mobile",
+          "target": "n-gateway",
+          "label": "Requests"
+        },
+        {
+          "id": "e-mob-ingest",
+          "source": "c-mobile",
+          "target": "n-ingest",
+          "label": "Events",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-gw-ab",
+          "source": "n-gateway",
+          "target": "n-ab-test",
+          "label": "Get variant"
+        },
+        {
+          "id": "e-gw-rec",
+          "source": "n-gateway",
+          "target": "n-rec-svc",
+          "label": "Get recs"
+        },
+        {
+          "id": "e-rec-ret",
+          "source": "n-rec-svc",
+          "target": "n-retriever",
+          "label": "Fetch candidates"
+        },
+        {
+          "id": "e-rec-rank",
+          "source": "n-rec-svc",
+          "target": "n-ranker",
+          "label": "Score candidates"
+        },
+        {
+          "id": "e-ret-vec",
+          "source": "n-retriever",
+          "target": "n-vector-db",
+          "label": "KNN search"
+        },
+        {
+          "id": "e-rank-fs",
+          "source": "n-ranker",
+          "target": "n-feature-store",
+          "label": "Fetch online features"
+        },
+        {
+          "id": "e-ingest-kaf",
+          "source": "n-ingest",
+          "target": "n-kafka",
+          "label": "Publish",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-kaf-flink",
+          "source": "n-kafka",
+          "target": "n-flink",
+          "label": "Consume",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-flink-fs",
+          "source": "n-flink",
+          "target": "n-feature-store",
+          "label": "Upsert counts",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-kaf-dl",
+          "source": "n-kafka",
+          "target": "n-datalake",
+          "label": "Archive",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-dl-train",
+          "source": "n-datalake",
+          "target": "n-training",
+          "label": "Batch logs",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-fs-train",
+          "source": "n-feature-store",
+          "target": "n-training",
+          "label": "Offline features",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e-train-reg",
+          "source": "n-training",
+          "target": "n-registry",
+          "label": "Push model"
+        },
+        {
+          "id": "e-reg-rank",
+          "source": "n-registry",
+          "target": "n-ranker",
+          "label": "Deploy",
+          "data": {
+            "style": "async"
+          }
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "recommendation-engine/cold-start-empty-feed",
-      "title": "New users see blank home feed",
-      "minutes": 3,
+      "id": "recommendation-engine/missing-history-fallback",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Blank feeds for new users",
+      "minutes": 2,
       "parentAgendaItemId": "deep.coldstart",
       "scenario": {
-        "symptoms": "Day-0 retention dropped after launch in a new country. Users with no click history received empty recommendation responses because the ranker returned 404 when collaborative features were missing.",
-        "interviewerSetup": "Serving path requires user embedding from training; no fallback to popular or content-based lists for cold users."
+        "symptoms": "Day-0 user retention dropped 15% after launching in a new market. Logs show that 100% of newly registered users receive an empty recommendation response, even though the backend returns a 200 OK.",
+        "interviewerSetup": "The retrieval service relies strictly on user-item embeddings. New users have no interaction history, so the vector DB query returns no candidates. The orchestrator returns an empty list."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-user", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "user", "label": "New user" } },
-          { "id": "n-api", "type": "systemNode", "position": { "x": 260, "y": 120 }, "data": { "kind": "service", "label": "Rec API" } },
-          { "id": "n-fstore", "type": "systemNode", "position": { "x": 480, "y": 120 }, "data": { "kind": "cache", "label": "User embeddings" } },
-          { "id": "n-fallback", "type": "systemNode", "position": { "x": 480, "y": 240 }, "data": { "kind": "service", "label": "Popular items (unused)" } }
+      "incident": {
+        "nodeIds": [
+          "n-rec-svc",
+          "n-retriever"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-user", "target": "n-api" },
-          { "id": "e2", "source": "n-api", "target": "n-fstore", "label": "Miss embedding" },
-          { "id": "e3", "source": "n-api", "target": "n-fallback", "label": "Not wired" }
-        ]
+        "edgeIds": [
+          "e-rec-ret"
+        ],
+        "headline": "New users receive empty recommendation feeds"
       },
-      "incident": { "nodeIds": ["n-api", "n-fstore"], "edgeIds": ["e2"], "headline": "Serving fails closed when collaborative features are absent" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "requirements", "weight": 3, "required": true,
-          "goal": "Deliver relevant items for cold-start and sparse users.",
-          "opener": "New users got an empty feed—how should cold start work in this recommender?",
-          "evidence": {
-            "strong": "Layered fallback: geo/popular, content-based from signup prefs, explore/exploit, smooth transition as events arrive.",
-            "adequate": "Random items without personalization.",
-            "weak": "Require historical embedding or return empty."
-          },
-          "misconceptions": [],
-          "probes": ["How quickly should personalization kick in after first clicks?", "What signals exist at signup before any events?"],
-          "hints": ["Cold start is a product requirement, not edge case.", "Popular lists should be locale-aware."],
-          "referenceFix": "Serve locale/popular and content-based defaults on embedding miss, blend scores as interaction count grows, and monitor empty-response rate."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "requirements",
+            "weight": 1,
+            "required": true,
+            "goal": "Implement a fallback pipeline for users lacking interaction history.",
+            "opener": "New users in our expanded market are seeing completely blank home feeds. What broke for them, and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies the cold start problem and adds a fallback mechanism in the Rec Orchestrator to serve globally popular or localized trending content when personalized retrieval returns zero candidates.",
+              "adequate": "Notices the cold start issue and suggests using popular items instead.",
+              "weak": "Suggests training the model faster or creating mock users."
+            },
+            "probes": [
+              "How would you blend this fallback with real recommendations once the user clicks a few items?"
+            ],
+            "hints": [
+              "What happens when the Retriever tries to find a vector embedding for a user who just registered?",
+              "If we have absolutely no personalization data for someone, what is the safest content to show them?"
+            ],
+            "referenceFix": "Implement a cold-start fallback in the Rec Orchestrator: if the Retrieval Service returns no candidates, fetch a pre-cached list of top-trending items to guarantee a populated feed.",
+            "misconceptions": [
+              {
+                "id": "cold_start.retrain",
+                "pattern": "We should train the model more often so it learns about new users.",
+                "challenge": "Training takes hours, but users want a feed the second they sign up. What can we serve them in those first few seconds?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "recommendation-engine/retrieval-latency-timeout",
-      "title": "Two-stage rec misses latency SLO",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.retrieval",
-      "scenario": {
-        "symptoms": "Home feed p99 latency hit 800 ms after expanding candidate retrieval from 200 to 10,000 items. Ranker GPU queue backed up while ANN search stayed fast.",
-        "interviewerSetup": "Architecture retrieves huge candidate sets synchronously before ranking; no early termination or cascade."
-      },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-api", "type": "systemNode", "position": { "x": 40, "y": 120 }, "data": { "kind": "service", "label": "Rec API" } },
-          { "id": "n-ann", "type": "systemNode", "position": { "x": 280, "y": 40 }, "data": { "kind": "service", "label": "ANN retrieval" } },
-          { "id": "n-rank", "type": "systemNode", "position": { "x": 280, "y": 200 }, "data": { "kind": "service", "label": "GPU ranker" } },
-          { "id": "n-user", "type": "systemNode", "position": { "x": 560, "y": 120 }, "data": { "kind": "client", "label": "App" } }
-        ],
-        "edges": [
-          { "id": "e1", "source": "n-user", "target": "n-api" },
-          { "id": "e2", "source": "n-api", "target": "n-ann", "label": "10k candidates" },
-          { "id": "e3", "source": "n-api", "target": "n-rank", "label": "Score all" }
-        ]
-      },
-      "incident": { "nodeIds": ["n-rank"], "edgeIds": ["e3"], "headline": "Oversized candidate set overwhelms ranker on the critical path" },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "scalability", "weight": 3, "required": true,
-          "goal": "Meet feed latency while preserving recommendation quality.",
-          "opener": "Feed got slow after retrieval widened—how do you balance recall and latency?",
-          "evidence": {
-            "strong": "Multi-stage retrieval with tight top-N, lightweight pre-ranker, parallel ANN shards, caching, and dynamic candidate limits under load.",
-            "adequate": "Bigger GPU fleet without reducing candidates.",
-            "weak": "Rank entire catalog per request."
-          },
-          "misconceptions": [{ "id": "rec.more_candidates", "pattern": "Believing more candidates always improves quality without cost.", "challenge": "Who pays GPU time to score 10k items per request?" }],
-          "probes": ["What is the right N before heavy ranker?", "Can you precompute user-specific shortlists?"],
-          "hints": ["Cascade: cheap retrieval then expensive rank.", "Pre-rank with linear model."],
-          "referenceFix": "Retrieve hundreds not thousands via ANN + filters, pre-rank to ~200 with lightweight model, GPU-rank top slice, and degrade candidate count when queue latency rises."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "recommendation-engine/training-serving-skew",
-      "title": "New model ranking worse in production",
+      "id": "recommendation-engine/feature-store-oom",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Feature store memory exhaustion",
       "minutes": 3,
+      "parentAgendaItemId": "deep.realtime",
+      "scenario": {
+        "symptoms": "The in-memory Feature Store cluster suddenly triggered an OOM alert and force-evicted 40% of its keys. Real-time ranking latency spiked to 2 seconds due to rampant cache misses on active users.",
+        "interviewerSetup": "The Flink stream processor is writing real-time user session counters into the Feature Store continuously. Without an expiry setting, stale users who abandoned the app months ago are kept in memory forever."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-feature-store"
+        ],
+        "edgeIds": [],
+        "headline": "Feature store OOM and massive evictions"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Ensure memory stability by managing the lifecycle of ephemeral data.",
+            "opener": "The Feature Store just OOM'd and dumped almost half its keys, tanking our ranking latency. Look at the highlighted components—what failed and how do we stabilize it?",
+            "evidence": {
+              "strong": "Identifies that the data footprint grew unbounded and proposes adding a TTL (Time-To-Live) on real-time features to automatically age out stale user sessions and item counts.",
+              "adequate": "Proposes clearing out old data or adding more memory to the feature store.",
+              "weak": "Suggests turning off real-time updates entirely."
+            },
+            "probes": [
+              "How long should the TTL be? What business rules guide that decision?"
+            ],
+            "hints": [
+              "Think about the lifespan of real-time session features. Does a click from three months ago need to sit in expensive RAM?",
+              "What simple setting on an in-memory datastore automatically deletes old records?"
+            ],
+            "referenceFix": "Configure a Time-To-Live (TTL) on all real-time session features written by Flink so that inactive user data is automatically purged before memory fills up.",
+            "misconceptions": [
+              {
+                "id": "fs.scale_up",
+                "pattern": "We just need to provision more memory for the cluster.",
+                "challenge": "If we keep collecting real-time features forever, even a larger cluster will eventually fill up. How do we keep the data size bounded?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "recommendation-engine/ranking-latency-spikes",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Ranker choked by candidate volume",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.ranking",
+      "scenario": {
+        "symptoms": "The home feed p99 latency blew past the 300ms SLO, hitting nearly a second. CPU utilization on the Ranking Service is pegged at 98%, while the Retrieval Service is returning 5,000 candidates per request in just 40ms.",
+        "interviewerSetup": "The Rec Orchestrator blindly passes all 5,000 candidates from the Retriever to the Ranker. The heavy deep neural network ranker attempts to score them all synchronously, causing massive CPU contention and latency."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-retriever",
+          "n-ranker"
+        ],
+        "edgeIds": [
+          "e-rec-rank"
+        ],
+        "headline": "Ranking service bottlenecked by huge candidate sets"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 2,
+            "required": true,
+            "goal": "Efficiently limit the candidates evaluated by the heavy ranker without destroying relevance.",
+            "opener": "Our home feed p99 latency just blew past the 300ms SLO, hitting nearly a second. The Ranking Service CPU is maxed out. What's causing this bottleneck, and how do we resolve it?",
+            "evidence": {
+              "strong": "Diagnoses that scoring 5,000 items with a heavy model is too expensive. Proposes either capping the retrieval count (e.g., top 500) or inserting a lightweight pre-ranking step to filter candidates down before hitting the heavy GPU ranker, naming the trade-off of slightly reduced recall for strict latency bounds.",
+              "adequate": "Identifies the fan-out issue and suggests limiting the number of candidates passed to the ranker.",
+              "weak": "Suggests caching the entire home feed, which breaks personalization."
+            },
+            "probes": [
+              "If we truncate to 500 candidates, how do we ensure we aren't dropping highly relevant items?"
+            ],
+            "hints": [
+              "Look at the volume of data moving between Retrieval and Ranking. Is scoring 5,000 items synchronously feasible for a 300ms SLO?",
+              "How can we reduce the number of items the heavy Ranker has to process per user?"
+            ],
+            "referenceFix": "Implement a two-stage ranking pipeline: cap retrieval at 1,000 candidates, use a very fast lightweight model to filter it to 200, and only run the heavy Ranking Service model on the top 200 items.",
+            "misconceptions": [
+              {
+                "id": "rank.gpu_only",
+                "pattern": "We should just buy more GPUs for the ranking service.",
+                "challenge": "Scaling out solves throughput but not the latency of a single request. How can we reduce the work done per request?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "recommendation-engine/feature-imputation-drift",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Offline metrics don't match online reality",
+      "minutes": 4,
       "parentAgendaItemId": "deep.training",
       "scenario": {
-        "symptoms": "Offline AUC improved 8% but online CTR dropped after deploy. Training logs used imputed defaults for missing features while serving returned null and a different imputation path.",
-        "interviewerSetup": "Feature pipeline for batch training and online serving diverged after a refactor touched only the batch job."
+        "symptoms": "A new ranking model showed a 10% AUC improvement in offline evaluation. But after deploying it, online click-through rate dropped 6%. Logs show the Ranking service receives many nulls for user features, while the training dataset had imputed default values.",
+        "interviewerSetup": "The batch pipeline (Data Lake -> Training) applies different data transformations and missing-value imputations than the online Feature Store. The model learned offline patterns that don't exist in the live environment (skew)."
       },
-      "diagram": {
-        "viewport": { "x": 0, "y": 0, "zoom": 0.85 },
-        "nodes": [
-          { "id": "n-batch", "type": "systemNode", "position": { "x": 40, "y": 80 }, "data": { "kind": "worker", "label": "Training pipeline" } },
-          { "id": "n-serve", "type": "systemNode", "position": { "x": 40, "y": 200 }, "data": { "kind": "service", "label": "Online features" } },
-          { "id": "n-model", "type": "systemNode", "position": { "x": 320, "y": 140 }, "data": { "kind": "service", "label": "Ranker model" } },
-          { "id": "n-users", "type": "systemNode", "position": { "x": 560, "y": 140 }, "data": { "kind": "user", "label": "Users" } }
+      "incident": {
+        "nodeIds": [
+          "n-feature-store",
+          "n-training"
         ],
-        "edges": [
-          { "id": "e1", "source": "n-batch", "target": "n-model", "label": "Train" },
-          { "id": "e2", "source": "n-serve", "target": "n-model", "label": "Skewed features" },
-          { "id": "e3", "source": "n-model", "target": "n-users", "label": "CTR drop" }
-        ]
+        "edgeIds": [
+          "e-fs-train"
+        ],
+        "headline": "Model performs worse in production due to feature mismatch"
       },
-      "incident": { "nodeIds": ["n-batch", "n-serve"], "edgeIds": ["e1", "e2"], "headline": "Training and serving feature logic diverge causing skew" },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix", "stage": "incident", "dimension": "reliability", "weight": 3, "required": true,
-          "goal": "Keep training and serving features consistent.",
-          "opener": "Offline metrics improved but online CTR fell—what skew issue could cause that?",
-          "evidence": {
-            "strong": "Shared feature definitions, feature store with point-in-time correctness, training-serving validation tests, and shadow scoring.",
-            "adequate": "Manual spot checks before deploy.",
-            "weak": "Separate ad-hoc batch and serving code paths."
-          },
-          "misconceptions": [],
-          "probes": ["How do you test serving features against training snapshots?", "Where should imputation rules live?"],
-          "hints": ["One source of truth for transforms.", "Feature store reduces duplication."],
-          "referenceFix": "Centralize transforms in feature store, run parity tests between batch export and online fetch, and block deploy when distribution drift vs training set exceeds threshold."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Guarantee identical feature processing paths for training and serving.",
+            "opener": "Our newly deployed ranking model looked great offline but is bombing in production. Check the highlighted nodes—why is the model behaving differently online, and how do we fix the pipeline?",
+            "evidence": {
+              "strong": "Identifies training-serving skew. Recommends logging the exact features used by the Ranking Service at inference time, and using those logs for the next training cycle to ensure 100% parity, rather than relying on offline joins.",
+              "adequate": "Notices the data pipelines are out of sync and suggests rewriting the batch job to match the online logic exactly.",
+              "weak": "Blames the A/B testing engine or suggests rolling back without fixing the underlying pipeline."
+            },
+            "probes": [
+              "What are the storage cost implications of logging every feature vector at serving time, and how would you mitigate them?"
+            ],
+            "hints": [
+              "Where did the training job get its data? Where does the ranker get its data? Look at how the paths diverge.",
+              "If we want to guarantee the model trains on exactly what it sees in production, where is the best place to record those features?"
+            ],
+            "referenceFix": "Implement point-in-time feature logging: instead of rebuilding datasets offline, log the exact feature vectors the Ranking Service fetches during serving, and join those directly to click labels for training.",
+            "misconceptions": [
+              {
+                "id": "skew.manual_sync",
+                "pattern": "We just need to make sure developers update the batch job whenever they change the online API.",
+                "challenge": "Human discipline fails eventually. How can we architect the system so discrepancy is impossible?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
+    },
+    {
+      "id": "recommendation-engine/viral-item-hot-partition",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Stream processor crushed by viral item",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.realtime",
+      "scenario": {
+        "symptoms": "A breaking news event drove a 50x spike in clicks for a single content ID. The Flink cluster is experiencing severe backpressure, lagging by 45 minutes on one specific Kafka partition. Concurrently, the Feature Store is choking on 100k reads/sec for that same item's features.",
+        "interviewerSetup": "The real-time pipeline groups clicks by item ID. The viral item hashes to a single Kafka partition and a single Flink task, causing a hot partition bottleneck. The Ranker then hammers the Feature Store reading the updated count for this trending item."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-kafka",
+          "n-flink",
+          "n-feature-store"
+        ],
+        "edgeIds": [
+          "e-kaf-flink",
+          "e-flink-fs"
+        ],
+        "headline": "Real-time pipeline stalled by hot partition"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 3,
+            "required": true,
+            "goal": "Handle high-velocity skew in real-time streams using multi-stage aggregation and read caching.",
+            "opener": "A single piece of breaking news is bringing down our real-time pipeline. One Flink task is lagging heavily and the Feature Store is getting hammered. How do we redesign this to handle viral spikes safely?",
+            "evidence": {
+              "strong": "Diagnoses the hot partition in Kafka/Flink and the read hotspot in the Feature Store. Fixes the stream processing with two-stage (local-global) aggregation or salting the partition key. Fixes the Feature Store reads by introducing a short-lived local cache in the Ranker for highly accessed items.",
+              "adequate": "Identifies the single-key bottleneck and suggests adding a local cache in the ranker.",
+              "weak": "Suggests adding more Kafka partitions or scaling out Flink."
+            },
+            "probes": [
+              "If we salt the keys to spread the write load, how do we aggregate the final count?",
+              "If we add a local cache in the ranker, how much staleness is acceptable for viral events?"
+            ],
+            "hints": [
+              "Why is only one Kafka partition and one Flink task falling behind? What dictates where an event goes?",
+              "How do MapReduce frameworks handle a massive volume of a single key before sending it to a reducer?"
+            ],
+            "referenceFix": "Implement two-stage aggregation in Flink (pre-aggregate locally by adding salt to the key, then globally sum) to fix the hot partition. Add a short TTL local cache in the Ranking Service to shield the Feature Store from read hotspots.",
+            "misconceptions": [
+              {
+                "id": "hot_partition.add_partitions",
+                "pattern": "We should increase the number of Kafka partitions to spread the load.",
+                "challenge": "If we partition by item ID, all events for item X still go to exactly one partition, no matter how many you have. How do you split a single key?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
     }
   ]
 }

@@ -1,134 +1,324 @@
 {
+  "schemaVersion": 2,
   "promptId": "rate-limiter",
   "packVersion": "pack-4e48839c",
   "inputsFingerprint": "8cf342d8e00ec8b111d2592c10aadfd334056e2578c0be6a5e4e2db68cacd4a1",
+  "design": {
+    "summary": "Client requests flow through a load balancer to API Gateways that enforce rate limits. The gateways pull quota configurations from a Document DB, use local memory for fast state, and track distributed counters in a central Redis cluster before forwarding valid traffic to backend microservices.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "n-web",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "client",
+            "label": "Web Client"
+          }
+        },
+        {
+          "id": "n-mobile",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "mobile",
+            "label": "Mobile App"
+          }
+        },
+        {
+          "id": "n-lb",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "load-balancer",
+            "label": "Load Balancer"
+          }
+        },
+        {
+          "id": "n-gw1",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway 1"
+          }
+        },
+        {
+          "id": "n-gw2",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway 2"
+          }
+        },
+        {
+          "id": "n-local1",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "local-cache",
+            "label": "Local Cache"
+          }
+        },
+        {
+          "id": "n-local2",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "local-cache",
+            "label": "Local Cache"
+          }
+        },
+        {
+          "id": "n-redis",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-redis",
+            "label": "Redis Counters"
+          }
+        },
+        {
+          "id": "n-config",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "document-db",
+            "label": "Config DB"
+          }
+        },
+        {
+          "id": "n-backend",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 40
+          },
+          "data": {
+            "kind": "microservice",
+            "label": "Backend Service"
+          }
+        },
+        {
+          "id": "n-queue",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "queue",
+            "label": "Event Queue"
+          }
+        },
+        {
+          "id": "n-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 40
+          },
+          "data": {
+            "kind": "database",
+            "label": "Primary DB"
+          }
+        },
+        {
+          "id": "n-worker",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 170
+          },
+          "data": {
+            "kind": "worker",
+            "label": "Async Worker"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "n-web",
+          "target": "n-lb",
+          "label": "HTTPS"
+        },
+        {
+          "id": "e2",
+          "source": "n-mobile",
+          "target": "n-lb",
+          "label": "HTTPS"
+        },
+        {
+          "id": "e3",
+          "source": "n-lb",
+          "target": "n-gw1",
+          "label": "Route"
+        },
+        {
+          "id": "e4",
+          "source": "n-lb",
+          "target": "n-gw2",
+          "label": "Route"
+        },
+        {
+          "id": "e5",
+          "source": "n-gw1",
+          "target": "n-local1",
+          "label": "Mem Cache"
+        },
+        {
+          "id": "e6",
+          "source": "n-gw2",
+          "target": "n-local2",
+          "label": "Mem Cache"
+        },
+        {
+          "id": "e7",
+          "source": "n-gw1",
+          "target": "n-redis",
+          "label": "Count"
+        },
+        {
+          "id": "e8",
+          "source": "n-gw2",
+          "target": "n-redis",
+          "label": "Count"
+        },
+        {
+          "id": "e9",
+          "source": "n-gw1",
+          "target": "n-config",
+          "label": "Fetch Rules"
+        },
+        {
+          "id": "e10",
+          "source": "n-gw2",
+          "target": "n-config",
+          "label": "Fetch Rules"
+        },
+        {
+          "id": "e11",
+          "source": "n-gw1",
+          "target": "n-backend",
+          "label": "Forward"
+        },
+        {
+          "id": "e12",
+          "source": "n-gw2",
+          "target": "n-backend",
+          "label": "Forward"
+        },
+        {
+          "id": "e13",
+          "source": "n-backend",
+          "target": "n-db",
+          "label": "Query"
+        },
+        {
+          "id": "e14",
+          "source": "n-backend",
+          "target": "n-queue",
+          "label": "Publish",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e15",
+          "source": "n-queue",
+          "target": "n-worker",
+          "label": "Process",
+          "data": {
+            "style": "async"
+          }
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "rate-limiter/redis-outage-fail-closed",
-      "title": "Centralized Redis Outage Causes Total API Blackout",
+      "id": "rate-limiter/redis-out-of-memory-ttl",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Redis Memory Exhaustion",
       "minutes": 3,
-      "parentAgendaItemId": "deep.reliability",
+      "parentAgendaItemId": "deep.algorithm",
       "scenario": {
-        "symptoms": "API Gateway endpoints return 500 Internal Server Errors across all routes. Upstream services report 0 incoming requests while overall API availability drops to zero.",
-        "interviewerSetup": "The primary Redis cluster hosting rate limit counters experienced a network split and stopped responding to queries. Because the API Gateway was configured to fail closed on counter lookup failures, all incoming client traffic is dropped."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "n-client",
-            "type": "systemNode",
-            "position": {
-              "x": 50,
-              "y": 150
-            },
-            "data": {
-              "kind": "client",
-              "label": "API Clients"
-            }
-          },
-          {
-            "id": "n-gateway",
-            "type": "systemNode",
-            "position": {
-              "x": 250,
-              "y": 150
-            },
-            "data": {
-              "kind": "api-gateway",
-              "label": "API Gateway Fleet"
-            }
-          },
-          {
-            "id": "n-redis",
-            "type": "systemNode",
-            "position": {
-              "x": 250,
-              "y": 300
-            },
-            "data": {
-              "kind": "t-redis",
-              "label": "Redis Counter Cluster"
-            }
-          },
-          {
-            "id": "n-backend",
-            "type": "systemNode",
-            "position": {
-              "x": 450,
-              "y": 150
-            },
-            "data": {
-              "kind": "web-server",
-              "label": "Backend Services"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e-client-gw",
-            "source": "n-client",
-            "target": "n-gateway",
-            "label": "HTTP Requests"
-          },
-          {
-            "id": "e-gw-redis",
-            "source": "n-gateway",
-            "target": "n-redis",
-            "label": "Check / Increment"
-          },
-          {
-            "id": "e-gw-backend",
-            "source": "n-gateway",
-            "target": "n-backend",
-            "label": "Forward Traffic"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "Redis memory utilization has grown steadily to 100% capacity over 3 weeks. Redis is now returning OOM errors and actively evicting random keys, causing customers to experience random 500 errors and bypassed API quotas.",
+        "interviewerSetup": "The engineering team is saving rate limit counters into Redis but forgot to attach a Time-to-Live (TTL) matching the limit window. Old counters are never cleaned up, causing a steady memory leak."
       },
       "incident": {
         "nodeIds": [
           "n-redis"
         ],
-        "edgeIds": [
-          "e-gw-redis"
-        ],
-        "headline": "Redis cluster outage causes API Gateway to fail closed, dropping 100% of legitimate customer traffic."
+        "edgeIds": [],
+        "headline": "Redis memory reaches 100% capacity, triggering active evictions."
       },
       "miniPack": {
         "agenda": [
           {
             "id": "incident.fix",
             "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "goal": "Implement fail-open behavior coupled with local gateway fallback counters to ensure high API availability during store outages.",
-            "opener": "Our central Redis counter store is unreachable and the gateway is blocking all incoming traffic. How do you restore traffic immediately and structurally solve this failure mode?",
+            "dimension": "data",
+            "weight": 1,
+            "required": true,
+            "goal": "Identify the missing expiry mechanism and apply it to automatically reclaim memory.",
+            "opener": "Redis memory usage just hit 100% causing random 500 errors and OOM crash reports. Looking at the highlighted counter storage, what broke here and how can we fix it?",
             "evidence": {
-              "strong": "Proposes toggling the gateway to fail-open with short connect timeouts, while implementing an in-memory local fallback counter (e.g. Guava/Caffeine cache) on each gateway instance to prevent backend DB overload.",
-              "adequate": "Suggests changing gateway configuration to fail-open so traffic passes through, but misses adding local fallback rate limiting to protect backend databases.",
-              "weak": "Suggests restarting Redis or adding more nodes without addressing the fail-closed code logic in the gateway."
+              "strong": "Instantly diagnoses that counter keys lack a TTL. Recommends adding an EXPIRE command mirroring the rate limit window (e.g. 60 seconds for a per-minute limit) so that old counters expire automatically.",
+              "adequate": "Notices the memory leak and suggests sweeping old keys periodically or adding an expiry, though might miss that the expiry should match the exact rate window.",
+              "weak": "Suggests vertical scaling (adding more RAM to Redis) or deleting all keys, not addressing the underlying leak."
             },
-            "misconceptions": [
-              {
-                "id": "rel.fail_closed_safe",
-                "pattern": "Believing failing closed is safer because it protects the backend at all costs.",
-                "challenge": "If failing closed turns a localized Redis outage into a total API blackout for 100% of users, is that acceptable for business availability SLAs?"
-              }
-            ],
             "probes": [
-              "How do you protect backend services from being flooded when failing open during an attack?",
-              "What connect and read timeouts should the gateway enforce when querying Redis?"
+              "How long should these counter keys persist in Redis?",
+              "What exact command or parameter prevents Redis keys from living forever?"
             ],
             "hints": [
-              "Consider what is worse: serving slightly un-ratelimited requests or rejecting all valid customers.",
-              "Can the gateway maintain an approximate counter locally in RAM when Redis does not respond in under 5ms?"
+              "We are storing counters for requests happening 'per minute' or 'per hour'. Should a counter from three weeks ago still exist?",
+              "Look into how Redis automatically cleans up stale data without a background script."
             ],
-            "referenceFix": "Configure gateway to fail-open on Redis timeout (>5ms threshold). Fall back to in-memory local token buckets per gateway instance during Redis failure to enforce soft limits and shield backend DBs.",
-            "required": true
+            "referenceFix": "Add a TTL (Time-To-Live) to every counter key upon creation, matching the duration of the rate limit window.",
+            "misconceptions": [
+              {
+                "id": "cache.more_servers",
+                "pattern": "Scale up the Redis cluster with more RAM.",
+                "challenge": "If we double the memory, what happens in another 3 weeks?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -140,99 +330,154 @@
       "source": "generated"
     },
     {
-      "id": "rate-limiter/hotkey-redis-shard-saturation",
-      "title": "Hot API Key Saturates Single Redis Shard",
+      "id": "rate-limiter/fail-closed-redis-outage",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "API Blackout During Redis Blip",
       "minutes": 4,
-      "parentAgendaItemId": "deep.scale_hotspots",
+      "parentAgendaItemId": "deep.reliability",
       "scenario": {
-        "symptoms": "Latency spikes to 1,500ms for high-tier API users. CPU usage on a single Redis cluster shard hits 100%, while adjacent shards remain under 5% utilization.",
-        "interviewerSetup": "A large enterprise client started a massive data ingestion job sending 60,000 requests per second. All requests for this client's API key hash to Shard 3 of the Redis cluster, creating an execution bottleneck."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "n-lb",
-            "type": "systemNode",
-            "position": {
-              "x": 50,
-              "y": 150
-            },
-            "data": {
-              "kind": "load-balancer",
-              "label": "Load Balancer"
-            }
-          },
-          {
-            "id": "n-gw fleet",
-            "type": "systemNode",
-            "position": {
-              "x": 220,
-              "y": 150
-            },
-            "data": {
-              "kind": "api-gateway",
-              "label": "API Gateways"
-            }
-          },
-          {
-            "id": "n-shard-hot",
-            "type": "systemNode",
-            "position": {
-              "x": 420,
-              "y": 80
-            },
-            "data": {
-              "kind": "t-redis",
-              "label": "Redis Shard 3 (Hot Key)"
-            }
-          },
-          {
-            "id": "n-shard-idle",
-            "type": "systemNode",
-            "position": {
-              "x": 420,
-              "y": 220
-            },
-            "data": {
-              "kind": "t-redis",
-              "label": "Redis Shard 1 & 2"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e-lb-gw",
-            "source": "n-lb",
-            "target": "n-gw fleet",
-            "label": "Ingress Requests"
-          },
-          {
-            "id": "e-gw-hot",
-            "source": "n-gw fleet",
-            "target": "n-shard-hot",
-            "label": "60k QPS (Key: enterprise_123)"
-          },
-          {
-            "id": "e-gw-idle",
-            "source": "n-gw fleet",
-            "target": "n-shard-idle",
-            "label": "Normal Traffic"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "A brief network partition to the Redis cluster lasting 3 minutes resulted in the API returning 100% HTTP 500 errors to all clients. Backend microservices remained healthy but received 0 traffic from the gateways.",
+        "interviewerSetup": "The API Gateways enforce rate limits synchronously. When Redis became unreachable, the default unhandled timeout resulted in exceptions that the Gateway bubbled up as 500s. The system is failing closed, prioritizing strict quotas over system availability."
       },
       "incident": {
         "nodeIds": [
-          "n-shard-hot"
+          "n-gw1",
+          "n-gw2",
+          "n-backend"
         ],
         "edgeIds": [
-          "e-gw-hot"
+          "e11",
+          "e12"
         ],
-        "headline": "Single hot API key concentrates traffic onto one Redis shard, creating single-thread CPU bottleneck."
+        "headline": "Total API availability drop during temporary Redis unreachable state."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 2,
+            "required": true,
+            "goal": "Change the failure mode to fail-open, balancing strict counting with high availability.",
+            "opener": "Our API suffered a complete blackout for 3 minutes despite backends being perfectly healthy. Looking at the highlighted gateways and backends, why did the gateways drop all traffic during a brief network blip, and how do we fix it?",
+            "evidence": {
+              "strong": "Understands the gateway is failing closed on Redis timeouts. Proposes a circuit breaker or strict timeout (e.g. 5ms) that catches exceptions and fails OPEN, temporarily allowing traffic to protect availability. Mentions falling back to local memory rate-limiting as a graceful degradation.",
+              "adequate": "Identifies that the gateway is erroring out when it cannot reach Redis and suggests catching the error to let traffic pass through (fail open).",
+              "weak": "Suggests adding retries to the Redis call, which would only increase latency and worsen the outage during network degradation."
+            },
+            "probes": [
+              "If the rate limiter is unavailable, should we prioritize strict quotas or API availability?",
+              "How can we prevent backend overload if we decide to let traffic pass during a Redis outage?"
+            ],
+            "hints": [
+              "If the gateway cannot read a counter, it currently rejects the user. What is the alternative behavior?",
+              "Think about what happens in the gateway code when the connection to Redis times out. How should that exception be handled?"
+            ],
+            "referenceFix": "Implement a 'fail-open' policy on Redis timeouts: catch the exception and allow the request through. Fall back to the gateway's local cache for a relaxed, temporary limit until Redis recovers.",
+            "misconceptions": [
+              {
+                "id": "retry.storm",
+                "pattern": "Add exponential backoff retries when calling Redis.",
+                "challenge": "If Redis is down for 3 minutes, what happens to incoming client requests while the gateway threads are busy retrying?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "rate-limiter/race-condition-quota-bypass",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Bursty Clients Bypassing Quotas",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.storage",
+      "scenario": {
+        "symptoms": "Audit logs show specific API keys allowed 500 requests in a single second on a strict 10 req/s tier. The gateway logs no 429 Too Many Requests responses during these bursts.",
+        "interviewerSetup": "The gateways are subject to a race condition. The application logic performs a GET for the counter, checks if it is under the limit, and then issues a SET or INCR. Because the load balancer spreads burst traffic across multiple gateways, hundreds of requests read the same old counter value before any update completes."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-lb",
+          "n-redis"
+        ],
+        "edgeIds": [
+          "e3",
+          "e4",
+          "e7",
+          "e8"
+        ],
+        "headline": "Concurrent requests bypass quotas due to distributed race conditions."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Identify the read-modify-write race condition and solve it using atomic distributed operations.",
+            "opener": "Audit logs show some clients pushing 500 requests a second past our 10 req/s limit without receiving 429s. Looking at how traffic splits at the load balancer and converges at Redis, what is breaking in our counting logic and how do we resolve it?",
+            "evidence": {
+              "strong": "Correctly names the read-modify-write race condition across multiple gateway instances. Proposes moving the logic entirely into Redis using Lua scripts or utilizing native atomic INCR combined with TTL to ensure strict atomic evaluation.",
+              "adequate": "Recognizes that concurrent requests are checking the limit simultaneously before it updates. Suggests using Redis INCR instead of a GET and SET.",
+              "weak": "Suggests putting a mutex lock in the gateway application code, which fails in a distributed, multi-gateway environment."
+            },
+            "probes": [
+              "Walk me through the exact sequence of network calls between the Gateway and Redis when processing a request.",
+              "How do we perform a check and an increment in Redis such that no other client can interleave operations?"
+            ],
+            "hints": [
+              "If 100 requests arrive at the exact same millisecond across both gateways, what counter value does each gateway thread read from Redis?",
+              "Look for a way to evaluate the limit and increment the counter in a single, indivisible step inside Redis."
+            ],
+            "referenceFix": "Refactor the counter evaluation into an atomic Redis Lua script (or chained atomic INCR commands) so that the read and increment happen as a single isolated transaction.",
+            "misconceptions": [
+              {
+                "id": "concurrency.local_lock",
+                "pattern": "Use thread locks or mutexes in the gateway code.",
+                "challenge": "We have dozens of gateway instances handling traffic for the same API key. Will a lock in Gateway 1 prevent Gateway 2 from reading the old value?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "rate-limiter/config-thundering-herd",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Gateway Scale-Out Crashes Config DB",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.rules_config",
+      "scenario": {
+        "symptoms": "A routine scale-out deployment of API Gateways caused the Config DB CPU to instantly spike to 100%. Gateways timed out loading rule configurations and crashed, causing a cascading failure and 20-minute API outage.",
+        "interviewerSetup": "Gateways query the Config DB synchronously on cache miss or boot to fetch tier limits (e.g., Free vs Premium). Scaling out caused hundreds of new pods to simultaneously query the DB, overwhelming it. It is a classic thundering herd."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-config"
+        ],
+        "edgeIds": [
+          "e9",
+          "e10"
+        ],
+        "headline": "Mass gateway startup creates a thundering herd on the Config DB."
       },
       "miniPack": {
         "agenda": [
@@ -241,153 +486,100 @@
             "stage": "incident",
             "dimension": "scalability",
             "weight": 3,
-            "goal": "Mitigate hot key saturation using local gateway batching or split-key counter sharding.",
-            "opener": "Adding more nodes to our Redis cluster didn't help because all requests for customer 'enterprise_123' hash to the same shard. How do you solve this hot-key bottleneck?",
+            "required": true,
+            "goal": "Identify the synchronous boot dependency and propose an asynchronous config propagation mechanism.",
+            "opener": "Our recent API Gateway pod scale-out caused the Config DB's CPU to instantly hit 100%, crashing the new gateway pods. Looking at the highlighted Config DB, why did this happen and how do we safely deploy config rules?",
             "evidence": {
-              "strong": "Proposes either local memory batching (aggregating counts in gateway instances and syncing to Redis every 50-100ms) or sub-sharding hot keys (e.g., enterprise_123:shard_N) with periodic aggregation.",
-              "adequate": "Suggests local in-memory caching of decision state on the gateway fleet, but lacks clear mechanism on how counter sync occurs across instances.",
-              "weak": "Recommends expanding the Redis cluster size or adding read replicas, ignoring that Redis writes/eval scripts for a single key hit one primary node."
+              "strong": "Identifies the thundering herd problem. Recommends decoupling config fetches from the boot or request path. Proposes an asynchronous worker that pushes config updates to gateway local caches, or having gateways pull config in a background thread that does not block startup or requests.",
+              "adequate": "Diagnoses that all new gateways hit the DB at once. Suggests adding jitter to the startup queries or caching the configuration locally more aggressively.",
+              "weak": "Focuses purely on scaling the Config DB by adding more read replicas or increasing CPU without addressing the architectural blocking behavior."
             },
-            "misconceptions": [
-              {
-                "id": "scale.shard_hotkey",
-                "pattern": "Assuming consistent hashing or cluster expansion resolves single-key bottlenecks.",
-                "challenge": "If consistent hashing maps key 'enterprise_123' to Shard 3, will adding 10 more shards change where key 'enterprise_123' lands?"
-              }
-            ],
             "probes": [
-              "If you aggregate local counts in gateway RAM before sending to Redis, how do you handle strict window limits?",
-              "How would key splitting (e.g. enterprise_123_sub1) change the execution pattern on Redis?"
+              "Why is the API Gateway blocking its startup sequence on a database query?",
+              "How can we ensure that a gateway has the latest rate limiting rules without fetching them on-demand?"
             ],
             "hints": [
-              "Can individual API gateway instances batch counter updates locally for 50 milliseconds before writing to Redis?",
-              "What if a hot key's counter is split across N sub-keys distributed randomly across shards?"
+              "Consider what happens when 50 new pods all start cold and need to know the rules for the first incoming request.",
+              "Instead of gateways asking the database for rules synchronously, what if the database pushed rules to the gateways?"
             ],
-            "referenceFix": "Implement local micro-batching on API Gateways: count requests in local memory for 50ms windows and issue atomic bulk INCRBY calls to Redis, reducing Redis ops by 90%+ for hot keys.",
-            "required": true
+            "referenceFix": "Decouple rule fetching from the request/startup path. Implement an async push mechanism (like an event bus or polling agent) that distributes the Config DB state into the gateways' local memory caches.",
+            "misconceptions": [
+              {
+                "id": "database.scale_up",
+                "pattern": "Provision a much larger database instance or add more read replicas.",
+                "challenge": "If we auto-scale to 1,000 gateway pods during a traffic spike, won't we eventually overwhelm the replicas too? Is there a way to avoid the DB hit entirely on boot?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
       "source": "generated"
     },
     {
-      "id": "rate-limiter/race-condition-over-quota",
-      "title": "Non-Atomic Counter Read-Write Allows Quota Bypass",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.storage",
+      "id": "rate-limiter/hot-key-shard-exhaustion",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Single Shard Saturation by Enterprise Client",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.scale_hotspots",
       "scenario": {
-        "symptoms": "Audit logs show a client with a strict tier limit of 1,000 requests/minute successfully executed over 12,000 requests in a single second without receiving HTTP 429.",
-        "interviewerSetup": "The gateway rate limiter code performs a GET for the user key, checks if key < limit in application code, and then issues INCR. Under extreme concurrency, hundreds of gateway threads read the old counter before any thread writes the increment."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "n-clients",
-            "type": "systemNode",
-            "position": {
-              "x": 50,
-              "y": 150
-            },
-            "data": {
-              "kind": "client",
-              "label": "Concurrent API Callers"
-            }
-          },
-          {
-            "id": "n-gw",
-            "type": "systemNode",
-            "position": {
-              "x": 250,
-              "y": 150
-            },
-            "data": {
-              "kind": "api-gateway",
-              "label": "API Gateway Workers"
-            }
-          },
-          {
-            "id": "n-redis",
-            "type": "systemNode",
-            "position": {
-              "x": 450,
-              "y": 150
-            },
-            "data": {
-              "kind": "t-redis",
-              "label": "Redis Database"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e-concurrent",
-            "source": "n-clients",
-            "target": "n-gw",
-            "label": "10k Parallel Requests"
-          },
-          {
-            "id": "e-get-set",
-            "source": "n-gw",
-            "target": "n-redis",
-            "label": "GET key -> check -> INCR key"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "Redis cluster latency for Shard 4 frequently spikes to 1200ms while CPU hits 100%. Shards 1-3 remain mostly idle. Traffic latency for some enterprise clients is completely degraded.",
+        "interviewerSetup": "A massive enterprise client is pushing 50k req/s using a single API key. Redis hashes keys to shards, so all traffic for this API key goes to Shard 4. This hot partition saturates the single thread of the Redis node, bypassing cluster scalability. Local memory batching is needed to fix it."
       },
       "incident": {
         "nodeIds": [
-          "n-gw"
+          "n-gw1",
+          "n-gw2",
+          "n-local1",
+          "n-local2"
         ],
         "edgeIds": [
-          "e-get-set"
+          "e5",
+          "e6"
         ],
-        "headline": "Race condition in non-atomic GET-and-INCR check allows concurrent requests to bypass rate limits."
+        "headline": "Unbalanced traffic from a top client creates a hot shard in the Redis cluster."
       },
       "miniPack": {
         "agenda": [
           {
             "id": "incident.fix",
             "stage": "incident",
-            "dimension": "data",
+            "dimension": "scalability",
             "weight": 3,
-            "goal": "Eliminate race conditions by executing counter read, increment, and expiration check atomically in Redis.",
-            "opener": "Our logs show thousands of requests bypassing limits during concurrent bursts because gateway instances execute separate GET and INCR operations. How do you fix this data race?",
+            "required": true,
+            "goal": "Identify the hot key hashing problem and design a local micro-batching strategy to relieve the central shard.",
+            "opener": "A massive enterprise client has pinned a single Redis shard at 100% CPU, causing severe latency. Looking at the highlighted gateways and their local memory components, what caused this bottleneck and how can we mitigate it?",
             "evidence": {
-              "strong": "Replaces separate GET and write calls with atomic Redis Lua scripts or Redis EVALSHA commands executing atomic token bucket / window logic server-side.",
-              "adequate": "Recommends using atomic Redis commands like INCRBY, but struggles to explain how window creation/TTL setting is executed atomically alongside increment.",
-              "weak": "Suggests adding application-level locking (like Java synchronized locks) across distributed gateway instances."
+              "strong": "Explains that the enterprise API key hashes to a single partition, creating a hot key. Recommends local micro-batching at the gateways: accumulating request counts in the local caches for 50-100ms, then issuing a single INCRBY to Redis to slash the op rate by 90+%.",
+              "adequate": "Identifies the hot key problem and suggests caching the limit locally, though may not clearly articulate how to maintain accurate distributed counting via batch increments.",
+              "weak": "Suggests adding more shards to the Redis cluster to distribute the load."
             },
-            "misconceptions": [
-              {
-                "id": "store.race",
-                "pattern": "Assuming separate Redis calls are atomic across distributed worker processes.",
-                "challenge": "If 100 worker threads issue GET key at millisecond 0, what value do all 100 threads read before issuing INCR?"
-              }
-            ],
             "probes": [
-              "How does a Lua script guarantee atomicity inside Redis?",
-              "What is the network footprint difference between executing 1 Lua script vs 3 round-trip Redis commands?"
+              "Why isn't the cluster load balancing the requests across all available Redis nodes?",
+              "If we can't change how Redis hashes the key, how can we reduce the raw number of network calls leaving the gateway?"
             ],
             "hints": [
-              "Can we move the counter conditional check into Redis itself so network round-trips don't interleave?",
-              "How can Redis Lua scripts run complex token bucket calculations atomically?"
+              "Every request from this client hits the exact same Redis key. Redis is single-threaded per shard.",
+              "Instead of making 1,000 network calls to Redis for 1,000 incoming requests, could the gateway group them together?"
             ],
-            "referenceFix": "Refactor rate limit evaluation into an atomic Redis Lua script that checks capacity, updates timestamp/tokens, and returns a binary allowed/rejected flag in a single atomic execution.",
-            "required": true
+            "referenceFix": "Implement local micro-batching. The API Gateway absorbs hits in its local memory cache for a brief window (e.g. 100ms) and flushes them to Redis asynchronously using bulk INCRBY commands.",
+            "misconceptions": [
+              {
+                "id": "redis.add_shards",
+                "pattern": "Add more shards to the Redis cluster to spread the load.",
+                "challenge": "Consistent hashing determines node placement based on the key. If all 50k requests use the exact same API key, how many shards will handle those requests, regardless of cluster size?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",

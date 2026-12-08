@@ -1,260 +1,598 @@
 {
+  "schemaVersion": 2,
   "promptId": "web-crawler",
   "packVersion": "pack-6ec77a3c",
   "inputsFingerprint": "bdc77e9e7e47df78da82a62090fadef92021c17350426b7ff4d0f78b35d183e6",
+  "design": {
+    "summary": "This distributed web crawler pipeline uses a cyclical architecture to continuously discover and download web pages. Extracted links are deduplicated using a Bloom filter, scheduled into host-specific politeness queues, and downloaded by a fleet of fetchers before being parsed and stored.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-admin",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "admin",
+            "label": "Admin User"
+          }
+        },
+        {
+          "id": "gateway",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "Seed API Gateway"
+          }
+        },
+        {
+          "id": "url-store",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 300
+          },
+          "data": {
+            "kind": "kv-store",
+            "label": "Seen URL Store"
+          }
+        },
+        {
+          "id": "frontier",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "scheduler",
+            "label": "Frontier Scheduler"
+          }
+        },
+        {
+          "id": "url-bloom",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "bloom-filter",
+            "label": "URL Bloom Filter"
+          }
+        },
+        {
+          "id": "frontier-queues",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "queue",
+            "label": "Politeness Queues"
+          }
+        },
+        {
+          "id": "url-deduper",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "worker",
+            "label": "Deduplication Worker"
+          }
+        },
+        {
+          "id": "fetchers",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "worker",
+            "label": "Fetcher Fleet"
+          }
+        },
+        {
+          "id": "new-url-queue",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "queue",
+            "label": "Discovered URLs"
+          }
+        },
+        {
+          "id": "dns-resolver",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 430
+          },
+          "data": {
+            "kind": "dns",
+            "label": "DNS Cache"
+          }
+        },
+        {
+          "id": "parsers",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "worker",
+            "label": "Parser Fleet"
+          }
+        },
+        {
+          "id": "content-dedupe",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 300
+          },
+          "data": {
+            "kind": "search-index",
+            "label": "Simhash Index"
+          }
+        },
+        {
+          "id": "doc-store",
+          "type": "systemNode",
+          "position": {
+            "x": 1540,
+            "y": 170
+          },
+          "data": {
+            "kind": "storage",
+            "label": "Document Store"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "c-admin",
+          "target": "gateway",
+          "label": "Seed config"
+        },
+        {
+          "id": "e2",
+          "source": "gateway",
+          "target": "new-url-queue",
+          "label": "Seed URLs",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e3",
+          "source": "parsers",
+          "target": "new-url-queue",
+          "label": "Extracted Links",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e4",
+          "source": "new-url-queue",
+          "target": "url-deduper",
+          "label": "Raw URLs",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e5",
+          "source": "url-deduper",
+          "target": "url-bloom",
+          "label": "Check Exists"
+        },
+        {
+          "id": "e6",
+          "source": "url-deduper",
+          "target": "url-store",
+          "label": "Verify & Write"
+        },
+        {
+          "id": "e7",
+          "source": "url-deduper",
+          "target": "frontier",
+          "label": "New URLs",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e8",
+          "source": "frontier",
+          "target": "frontier-queues",
+          "label": "Schedule Tasks",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e9",
+          "source": "frontier-queues",
+          "target": "fetchers",
+          "label": "Claim Tasks",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e10",
+          "source": "fetchers",
+          "target": "dns-resolver",
+          "label": "Resolve IPs"
+        },
+        {
+          "id": "e11",
+          "source": "fetchers",
+          "target": "parsers",
+          "label": "Raw HTML",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e12",
+          "source": "parsers",
+          "target": "content-dedupe",
+          "label": "Simhash Check"
+        },
+        {
+          "id": "e13",
+          "source": "parsers",
+          "target": "doc-store",
+          "label": "Store Pages"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "web-crawler/host_politeness_violation_ban",
-      "title": "Uncoordinated Workers Trigger Publisher IP Ban",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.frontier",
-      "scenario": {
-        "symptoms": "Major news site returns HTTP 403 for all crawler IPs. Rate limit logs show 40 concurrent connections to one host during sitemap burst.",
-        "interviewerSetup": "Global URL queue allows any worker to fetch any host; per-host delay stored in local memory only."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-q", "type": "systemNode", "position": { "x": 80, "y": 150 }, "data": { "kind": "queue", "label": "Global URL Queue" } },
-          { "id": "node-w1", "type": "systemNode", "position": { "x": 280, "y": 80 }, "data": { "kind": "worker", "label": "Worker 1" } },
-          { "id": "node-w2", "type": "systemNode", "position": { "x": 280, "y": 220 }, "data": { "kind": "worker", "label": "Worker 2" } },
-          { "id": "node-host", "type": "systemNode", "position": { "x": 480, "y": 150 }, "data": { "kind": "web-server", "label": "Publisher Site" } }
-        ],
-        "edges": [
-          { "id": "e-q-w1", "source": "node-q", "target": "node-w1", "label": "Same host URLs" },
-          { "id": "e-q-w2", "source": "node-q", "target": "node-w2", "label": "Same host URLs" },
-          { "id": "e-w-host", "source": "node-w1", "target": "node-host", "label": "40 parallel hits" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
-      },
-      "incident": {
-        "nodeIds": ["node-q", "node-w1"],
-        "edgeIds": ["e-q-w1", "e-q-w2"],
-        "headline": "Global frontier without per-host ownership violates politeness and triggers site-wide block"
-      },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_frontier_politeness",
-          "stage": "incident",
-          "dimension": "architecture",
-          "weight": 3,
-          "required": true,
-          "goal": "Design a frontier that guarantees politeness (single worker ownership per host) and handles priorities.",
-          "opener": "We got banned because dozens of workers hammered one site at once. How do you ensure polite crawling at scale?",
-          "evidence": {
-            "strong": "Partition frontier by host hash with one owner, per-host back-queue enforcing delay, respect robots crawl-delay, central politeness state.",
-            "adequate": "Random jitter without ownership.",
-            "weak": "Global queue with hope for randomness."
-          },
-          "misconceptions": [{ "id": "global_queue", "pattern": "A single global Kafka topic or RabbitMQ queue can easily handle the frontier.", "challenge": "If 10 URLs for the same host are pulled by 10 different workers at the exact same time, how do you prevent hitting the host 10 times concurrently?" }],
-          "probes": ["Walk me through the lifecycle of a URL from the frontier to the worker.", "How do we handle a scenario where two different hostnames resolve to the same underlying IP address?"],
-          "hints": ["If any worker can pull any URL at random, enforcing global rate limits is very difficult.", "What if all URLs belonging to a specific host were always routed to the exact same worker?"],
-          "referenceFix": "Partitioned frontier by host hash with politeness back-queues."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "web-crawler/url_dedupe_db_bottleneck",
-      "title": "Database Lookup Per URL Crawl Grinds Throughput to a Halt",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.url_dedupe",
-      "scenario": {
-        "symptoms": "Crawl rate drops from 40k pages/sec to 2k after dedupe moved to Postgres primary. CPU on DB cluster saturates on SELECT by URL hash.",
-        "interviewerSetup": "Every discovered link triggers point lookup in relational DB; no Bloom filter or normalization before check."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-fetch", "type": "systemNode", "position": { "x": 80, "y": 150 }, "data": { "kind": "worker", "label": "Fetchers" } },
-          { "id": "node-dedupe", "type": "systemNode", "position": { "x": 280, "y": 150 }, "data": { "kind": "database", "label": "Postgres URL Table" } },
-          { "id": "node-bloom", "type": "systemNode", "position": { "x": 280, "y": 300 }, "data": { "kind": "cache", "label": "Bloom Filter (missing)" } }
-        ],
-        "edges": [
-          { "id": "e-fetch-dedupe", "source": "node-fetch", "target": "node-dedupe", "label": "SELECT per link" },
-          { "id": "e-bloom-skip", "source": "node-bloom", "target": "node-fetch", "label": "Not used" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
-      },
-      "incident": {
-        "nodeIds": ["node-dedupe", "node-bloom"],
-        "edgeIds": ["e-fetch-dedupe"],
-        "headline": "Synchronous database dedupe becomes bottleneck at billion-URL crawl scale"
-      },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_url_dedupe",
-          "stage": "incident",
-          "dimension": "data",
-          "weight": 3,
-          "required": true,
-          "goal": "Efficiently check if a URL has been crawled before without exhausting memory or database I/O.",
-          "opener": "Dedupe lookups crushed our database and crawl speed fell 20x. How do you check if a URL was already crawled?",
-          "evidence": {
-            "strong": "Bloom filter in memory with KV backing store, canonical URL normalization before hash, batch existence checks, sharded dedupe store.",
-            "adequate": "Redis set of all URLs without Bloom.",
-            "weak": "Postgres lookup every link."
-          },
-          "misconceptions": [{ "id": "db_lookup", "pattern": "Just query the database to see if the URL exists.", "challenge": "At 100,000 URLs discovered per second, can a standard relational database handle that many point reads?" }],
-          "probes": ["How much memory would storing a billion raw URLs take?", "What happens if two functionally identical URLs have different tracking query parameters?"],
-          "hints": ["Is there a data structure that trades a tiny false positive rate for massive memory savings?", "Before we hash a URL to check it, should 'example.com/' and 'example.com' be treated as different pages?"],
-          "referenceFix": "Bloom filter for fast seen-URL checks with URL normalisation."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "web-crawler/near_duplicate_storage_bloat",
-      "title": "Mirror Sites Fill Storage with Near-Duplicate Pages",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.content_dedupe",
-      "scenario": {
-        "symptoms": "Object storage costs jump 3x in a quarter; 60% of bytes are near-identical syndicated articles at different URLs.",
-        "interviewerSetup": "Crawler stores every 200 OK body keyed by URL without Simhash or checksum dedupe across content."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-fetch", "type": "systemNode", "position": { "x": 80, "y": 150 }, "data": { "kind": "worker", "label": "Fetch Pipeline" } },
-          { "id": "node-store", "type": "systemNode", "position": { "x": 280, "y": 150 }, "data": { "kind": "object-storage", "label": "Raw Page Store" } },
-          { "id": "node-dedupe", "type": "systemNode", "position": { "x": 280, "y": 300 }, "data": { "kind": "service", "label": "Content Fingerprint (off)" } }
-        ],
-        "edges": [
-          { "id": "e-fetch-store", "source": "node-fetch", "target": "node-store", "label": "Store all bodies" },
-          { "id": "e-dedupe-skip", "source": "node-dedupe", "target": "node-fetch", "label": "Not computed" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
-      },
-      "incident": {
-        "nodeIds": ["node-store", "node-dedupe"],
-        "edgeIds": ["e-fetch-store"],
-        "headline": "URL-only identity stores duplicate and near-duplicate content repeatedly"
-      },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_content_dedupe",
-          "stage": "incident",
-          "dimension": "data",
-          "weight": 3,
-          "required": true,
-          "goal": "Identify and discard duplicate or near-duplicate content across completely different URLs.",
-          "opener": "Storage costs exploded because we keep the same article from dozens of URLs. How do you dedupe content, not just URLs?",
-          "evidence": {
-            "strong": "Simhash or MinHash for near-dupe, SHA for exact, store canonical copy with aliases, skip indexing duplicates.",
-            "adequate": "Exact MD5 match only.",
-            "weak": "Store every fetch by URL."
-          },
-          "misconceptions": [],
-          "probes": ["How do you detect when a news article is exactly the same, but has a different timestamp or ad banner?", "Where are these content hashes stored and queried during the pipeline?"],
-          "hints": ["Can we generate a fingerprint of the text that stays similar if the text is mostly the same?", "What happens to a standard MD5 hash if a single character in the HTML changes?"],
-          "referenceFix": "Simhash or standard checksums for content deduplication."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "web-crawler/dns_resolver_saturation",
-      "title": "Central DNS Resolver Becomes Crawl Throughput Ceiling",
-      "minutes": 3,
+      "id": "web-crawler/dns-bottleneck",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "DNS Resolution Becomes Crawl Throughput Ceiling",
+      "minutes": 2,
       "parentAgendaItemId": "deep.dns",
       "scenario": {
-        "symptoms": "Fetcher CPU idle at 30% while crawl QPS flatlines. Profiles show 70% of worker time blocked on getaddrinfo to corporate DNS.",
-        "interviewerSetup": "All workers use shared corporate resolver without local cache; high unique domain churn on web crawl."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-workers", "type": "systemNode", "position": { "x": 80, "y": 150 }, "data": { "kind": "worker", "label": "Fetch Workers" } },
-          { "id": "node-dns", "type": "systemNode", "position": { "x": 280, "y": 150 }, "data": { "kind": "dns", "label": "Corporate DNS" } },
-          { "id": "node-cache", "type": "systemNode", "position": { "x": 280, "y": 300 }, "data": { "kind": "cache", "label": "Local DNS Cache (missing)" } }
-        ],
-        "edges": [
-          { "id": "e-workers-dns", "source": "node-workers", "target": "node-dns", "label": "Per fetch lookup" },
-          { "id": "e-cache-skip", "source": "node-cache", "target": "node-workers", "label": "Not deployed" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "Fetcher CPU usage is mostly idle at 30% while overall crawl throughput has flatlined. Application profiles show that fetcher threads are spending 70% of their time blocked on synchronous `getaddrinfo` calls over the network.",
+        "interviewerSetup": "Fetchers are doing standard DNS lookups against a shared corporate resolver for every URL fetched, overwhelming the resolver and wasting worker time waiting for network round-trips."
       },
       "incident": {
-        "nodeIds": ["node-dns", "node-workers"],
-        "edgeIds": ["e-workers-dns"],
-        "headline": "Uncached DNS lookups dominate fetch latency and cap distributed crawler throughput"
+        "nodeIds": [
+          "fetchers",
+          "dns-resolver"
+        ],
+        "edgeIds": [
+          "e10"
+        ],
+        "headline": "Fetchers are stalled waiting for network DNS lookups."
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_dns_caching",
-          "stage": "incident",
-          "dimension": "scalability",
-          "weight": 3,
-          "required": true,
-          "goal": "Prevent DNS resolution from becoming a silent bottleneck for the fetchers.",
-          "opener": "Workers sit idle waiting on DNS while crawl QPS flatlines. How does your crawler handle millions of domain lookups?",
-          "evidence": {
-            "strong": "Local caching resolver on each worker with TTL respect, prefetch hot domains, async DNS library, monitor cache hit rate.",
-            "adequate": "Central Redis DNS cache with network hop.",
-            "weak": "OS resolver every request."
-          },
-          "misconceptions": [],
-          "probes": ["What happens if a domain's IP changes frequently due to round-robin load balancing?", "Where exactly does the DNS cache live in your architecture?"],
-          "hints": ["If every HTTP request requires a round trip to an external DNS server, what happens to our latency?", "Can we cache IP addresses locally on the fetcher machines themselves?"],
-          "referenceFix": "Local DNS caching on fetcher nodes."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Prevent DNS resolution from blocking worker threads by caching records locally.",
+            "opener": "Our fetcher nodes are mostly idle, and we're seeing huge delays strictly on DNS lookups. Looking at how fetchers resolve IPs, what's causing this bottleneck and how can we fix it?",
+            "evidence": {
+              "strong": "Implements local DNS caching (like nscd or CoreDNS) directly on the fetcher nodes to eliminate network round-trips, respecting TTLs to ensure accuracy.",
+              "adequate": "Proposes using a DNS cache or keeping a local `/etc/hosts` override for frequent domains.",
+              "weak": "Suggests scaling up the central DNS servers or adding more fetcher threads without addressing the per-request latency."
+            },
+            "probes": [
+              "How do we handle IP addresses changing if we cache them indefinitely?"
+            ],
+            "hints": [
+              "Look at the network call the fetchers make before connecting to an IP.",
+              "Why go across the network for a DNS lookup when we hit the same domain thousands of times per minute?"
+            ],
+            "referenceFix": "Deploy a local DNS caching daemon on each fetcher instance to serve repeated queries from memory.",
+            "misconceptions": [
+              {
+                "id": "dns.more_servers",
+                "pattern": "Provision a larger cluster of corporate DNS resolvers to handle the load.",
+                "challenge": "Scaling the central DNS might handle the queries, but we still pay the network round-trip latency for every single fetch. How can we eliminate the network hop entirely?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "web-crawler/worker_crash_lost_frontier",
-      "title": "Crashed Worker Leaves URLs Stuck In-Flight Forever",
+      "id": "web-crawler/inflight-url-loss",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Crashed Worker Leaves URLs Stuck In-Flight",
       "minutes": 4,
       "parentAgendaItemId": "deep.fault_tolerance",
       "scenario": {
-        "symptoms": "After spot instance reclaim, 2M URLs never finish crawling. Frontier marks them IN_PROGRESS with no lease expiry.",
-        "interviewerSetup": "Workers ACK URL batches only after full processing; no visibility timeout or heartbeats on claimed work."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-worker", "type": "systemNode", "position": { "x": 80, "y": 150 }, "data": { "kind": "worker", "label": "Fetcher (terminated)" } },
-          { "id": "node-frontier", "type": "systemNode", "position": { "x": 280, "y": 150 }, "data": { "kind": "database", "label": "Frontier Store" } },
-          { "id": "node-queue", "type": "systemNode", "position": { "x": 480, "y": 150 }, "data": { "kind": "queue", "label": "Work Queue" } }
-        ],
-        "edges": [
-          { "id": "e-q-worker", "source": "node-queue", "target": "node-worker", "label": "In flight" },
-          { "id": "e-worker-frontier", "source": "node-worker", "target": "node-frontier", "label": "Stuck IN_PROGRESS" },
-          { "id": "e-frontier-q", "source": "node-frontier", "target": "node-queue", "label": "Never requeued" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "After AWS reclaimed 20 spot instances running our fetchers, 2 million URLs are effectively missing from the crawl. The frontier shows them as 'IN_PROGRESS', but they haven't been updated in 24 hours and no workers are fetching them.",
+        "interviewerSetup": "Workers claim messages from the queue permanently upon read (no visibility timeout). When the spot instances died unexpectedly, the messages were lost from memory but remained marked 'in progress'."
       },
       "incident": {
-        "nodeIds": ["node-frontier", "node-worker"],
-        "edgeIds": ["e-worker-frontier"],
-        "headline": "Missing lease recovery leaves frontier URLs permanently in-flight after worker failure"
+        "nodeIds": [
+          "frontier-queues",
+          "fetchers"
+        ],
+        "edgeIds": [
+          "e9"
+        ],
+        "headline": "Reclaimed spot instances cause URLs to be permanently stuck in 'processing'."
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_crawler_fault_tolerance",
-          "stage": "incident",
-          "dimension": "reliability",
-          "weight": 3,
-          "required": true,
-          "goal": "Ensure the crawler can recover from worker crashes without losing the frontier state or getting stuck.",
-          "opener": "Spot kills left millions of URLs stuck in progress. What happens to in-flight URLs when a worker dies?",
-          "evidence": {
-            "strong": "Visibility timeout on queue claims, heartbeats extend lease, checkpoint frontier to durable store, idempotent fetch processing, automatic requeue.",
-            "adequate": "Manual SQL reset of stuck rows.",
-            "weak": "In-memory frontier only."
-          },
-          "misconceptions": [],
-          "probes": ["How does the frontier definitively know a worker actually finished fetching a URL?", "Where is the massive state of the frontier saved if the whole data center restarts?"],
-          "hints": ["If a worker pulls a URL, what happens if it unplugs from the wall before finishing the fetch?", "Think about how message queues handle unacknowledged messages."],
-          "referenceFix": "Visibility timeouts and persistent frontier checkpointing."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 2,
+            "required": true,
+            "goal": "Ensure fault tolerance for worker crashes using visibility timeouts or message leases.",
+            "opener": "We lost some worker nodes to spot reclaims, and now millions of URLs are stuck in progress indefinitely. Based on the interaction between our queues and fetchers, what failed and how do we recover?",
+            "evidence": {
+              "strong": "Uses visibility timeouts on the queue so unacknowledged messages re-appear after a timeout, ensuring at-least-once processing, and mandates explicit ACKs from workers.",
+              "adequate": "Mentions setting timeouts or heartbeats so the system knows when a task has stalled and can requeue it.",
+              "weak": "Suggests scanning the database periodically to manually reset stalled tasks, or ignores the dropped URLs entirely."
+            },
+            "probes": [
+              "If a page legitimately takes a long time to download, how do we prevent another worker from picking it up before the first one finishes?"
+            ],
+            "hints": [
+              "When a worker claims a task, how does the queue know if the worker actually finished it?",
+              "What happens if we give the worker a temporary 'lease' on the URL instead of marking it permanently in progress?"
+            ],
+            "referenceFix": "Implement visibility timeouts on the queue tasks; workers must explicitly ACK completion, otherwise tasks reappear in the queue automatically.",
+            "misconceptions": [
+              {
+                "id": "db.status",
+                "pattern": "Create a scheduled job that queries the database for URLs stuck in 'IN_PROGRESS' for >1 hour and resets them.",
+                "challenge": "A polling cleanup job works, but scanning a massive database table of billions of URLs to find stalled ones is expensive and slow. Can we handle this natively in the queuing layer?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
+    },
+    {
+      "id": "web-crawler/saturated-bloom-filter",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Database Lookup Per URL Grinds Throughput",
+      "minutes": 3,
+      "parentAgendaItemId": "deep.url_dedupe",
+      "scenario": {
+        "symptoms": "Crawl rate has dropped from 40k pages/sec to 2k. The URL Bloom filter memory utilization is completely flat at its 2GB limit. Meanwhile, the Seen URL KV database read IOPS have saturated, with latency spiking to 200ms per read.",
+        "interviewerSetup": "The Bloom filter has reached capacity, causing its false-positive rate to approach 100%. This means every single new URL check evaluates as 'probably seen', forcing a slow point-lookup against the DB."
+      },
+      "incident": {
+        "nodeIds": [
+          "url-bloom",
+          "url-deduper",
+          "url-store"
+        ],
+        "edgeIds": [
+          "e5",
+          "e6"
+        ],
+        "headline": "Bloom filter false positives are hammering the database."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 2,
+            "required": true,
+            "goal": "Identify Bloom filter saturation and propose resizing or using a Scalable Bloom Filter.",
+            "opener": "Our deduplication throughput just tanked. The Bloom filter memory is flatlined, and the KV store is getting hammered with reads. What exactly is going wrong here, and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that the Bloom filter is saturated, causing ~100% false positives and forcing DB verifications. Fixes the issue by dynamically sizing the filter or using a Scalable Bloom Filter.",
+              "adequate": "Recognizes the Bloom filter is returning too many false positives and suggests increasing its allocated size.",
+              "weak": "Assumes the DB is just slow and suggests adding a cache in front of it, missing why the reads spiked in the first place."
+            },
+            "probes": [
+              "If we double the Bloom filter size, how do we migrate the existing state without stopping the crawler?"
+            ],
+            "hints": [
+              "What happens to a Bloom filter's accuracy when you insert too many elements into it?",
+              "If the Bloom filter always says 'probably seen' (a false positive), what does the deduplication worker have to do to be sure?"
+            ],
+            "referenceFix": "Implement Scalable Bloom Filters that dynamically allocate new filters when the current one exceeds its target error rate.",
+            "misconceptions": [
+              {
+                "id": "db.cache",
+                "pattern": "Put a Redis cache in front of the database to absorb the reads.",
+                "challenge": "A cache works well for repeated reads of the same URL. But during a crawl, we are constantly checking completely *new, unseen* URLs. Would a cache help with a 100% cache miss rate?"
+              },
+              {
+                "id": "bloom.false_negatives",
+                "pattern": "The Bloom filter is dropping URLs because it's full, so we have to ask the DB.",
+                "challenge": "Bloom filters don't have false negatives (saying a URL is unseen when it actually is). They have false positives. If the filter is full, what does it tell us about *every* URL we check?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "web-crawler/mirror-sites-storage",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Mirror Sites Fill Storage with Duplicate Pages",
+      "minutes": 3,
+      "parentAgendaItemId": "deep.content_dedupe",
+      "scenario": {
+        "symptoms": "Our object storage costs jumped 3x this quarter. Sampling the stored pages reveals that 60% of our bytes are near-identical syndicated articles or mirror sites hosted across completely different domains and URLs.",
+        "interviewerSetup": "The system successfully dedupes identical URLs, but misses identical or near-identical content hosted at different URLs because exact hashing breaks on minor HTML changes."
+      },
+      "incident": {
+        "nodeIds": [
+          "parsers",
+          "content-dedupe",
+          "doc-store"
+        ],
+        "edgeIds": [
+          "e12",
+          "e13"
+        ],
+        "headline": "Identical content at different URLs is exploding storage costs."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Implement content-based deduplication using LSH (Locality-Sensitive Hashing) to discard near-duplicates.",
+            "opener": "We're storing massive amounts of redundant data because mirror sites use different URLs. How can we detect and deduplicate this content efficiently before writing it to storage?",
+            "evidence": {
+              "strong": "Proposes using Locality-Sensitive Hashing (LSH) like Simhash or MinHash to generate document fingerprints, comparing Hamming distances in the index to detect and discard near-duplicates.",
+              "adequate": "Suggests stripping boilerplate HTML tags and using exact hashes on the plain text.",
+              "weak": "Suggests using standard compression or computing exact MD5/SHA hashes on the raw HTML."
+            },
+            "probes": [
+              "Computing Simhash is CPU intensive. Where in the architecture should we perform this calculation to avoid blocking?"
+            ],
+            "hints": [
+              "Exact hashing works perfectly for identical files, but web pages often have dynamic timestamps or tracking scripts.",
+              "Is there a hashing algorithm designed to produce very similar hashes for very similar content?"
+            ],
+            "referenceFix": "Compute Simhash fingerprints in the parser layer and check the Simhash index to discard near-duplicates before storing.",
+            "misconceptions": [
+              {
+                "id": "hash.md5",
+                "pattern": "Compute an MD5 or SHA-256 hash of the HTML and check if it already exists.",
+                "challenge": "Exact cryptographic hashes break if a single byte changes, like a timestamp, ad tag, or session ID in the HTML. How can we detect pages that are 95% similar?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "web-crawler/publisher-ip-ban",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Uncoordinated Workers Trigger Publisher IP Ban",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.frontier",
+      "scenario": {
+        "symptoms": "A major news publisher is returning HTTP 403 Forbidden for all our crawler IPs. Their rate-limit logs show we established 50 concurrent connections to their host, ignoring the `robots.txt` politeness delay of 1 second.",
+        "interviewerSetup": "The frontier queues are not partitioned by host. Multiple fetchers are pulling URLs for the same domain concurrently, violating politeness rules because they cannot coordinate sleep times."
+      },
+      "incident": {
+        "nodeIds": [
+          "frontier",
+          "frontier-queues",
+          "fetchers"
+        ],
+        "edgeIds": [
+          "e8",
+          "e9"
+        ],
+        "headline": "Concurrent requests to the same domain result in IP bans."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 3,
+            "required": true,
+            "goal": "Design a politeness-aware scheduling system that partitions URLs by host to specific queues mapped to single workers.",
+            "opener": "We're getting banned for hammering publishers with concurrent requests, even though we intend to respect a 1-second delay. Looking at how our frontier schedules tasks, why is this happening and how can we fix the architecture?",
+            "evidence": {
+              "strong": "Partitions the frontier queues by domain hash, mapping each queue to exactly one worker thread. The worker maintains politeness delays locally between pops, entirely avoiding distributed coordination contention.",
+              "adequate": "Mentions partitioning by host and using delay queues so that a domain is only processed once at a time.",
+              "weak": "Suggests using `sleep()` in the workers after fetching, or using a massive global distributed lock in Redis."
+            },
+            "probes": [
+              "If a single host has millions of URLs and only one queue/worker is assigned to it, how do we prevent that one worker from falling permanently behind?"
+            ],
+            "hints": [
+              "If all workers can pull from the same global queue, what stops 50 workers from pulling URLs for the same host at the exact same time?",
+              "How can we structure our queues so that only one worker is ever responsible for a given domain?"
+            ],
+            "referenceFix": "Implement consistent hashing to map domains to specific back-queues, ensuring only one fetcher thread ever pulls from a specific domain's queue.",
+            "misconceptions": [
+              {
+                "id": "worker.sleep",
+                "pattern": "Just add a `sleep(1)` in the fetcher before downloading the page.",
+                "challenge": "If we have 1000 fetchers, and 50 of them pull URLs for `nytimes.com` simultaneously, sleeping for 1 second locally doesn't prevent them from hitting the host at the exact same time. How do we coordinate them?"
+              },
+              {
+                "id": "db.locks",
+                "pattern": "Use a distributed lock in Redis per host.",
+                "challenge": "Acquiring a distributed lock over the network for every single URL fetch would severely bottleneck our overall throughput. Can we avoid lock contention entirely by routing traffic smarter?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
     }
   ]
 }

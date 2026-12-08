@@ -1,104 +1,268 @@
 {
+  "schemaVersion": 2,
   "promptId": "distributed-message-queue",
   "packVersion": "pack-6dd549bf",
   "inputsFingerprint": "83fe6b424f925a4ef2003d967b51b32761e317c62affb98545e89d53689cdd1e",
+  "design": {
+    "summary": "This design represents a distributed message queue similar to Kafka. Producers send messages to partition leaders, which then replicate the data to follower brokers and persist it to local disk. Consumers fetch messages from the leaders and track their progress by committing offsets, while a consensus store manages cluster metadata and leader elections.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-producer",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "client",
+            "label": "Producer"
+          }
+        },
+        {
+          "id": "c-consumer",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {
+            "kind": "client",
+            "label": "Consumer Group"
+          }
+        },
+        {
+          "id": "b-leader",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "leader",
+            "label": "Partition Leader"
+          }
+        },
+        {
+          "id": "b-follower-1",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "replica",
+            "label": "Follower Replica 1"
+          }
+        },
+        {
+          "id": "b-follower-2",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 300
+          },
+          "data": {
+            "kind": "replica",
+            "label": "Follower Replica 2"
+          }
+        },
+        {
+          "id": "s-metadata",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-etcd",
+            "label": "Consensus Store"
+          }
+        },
+        {
+          "id": "t-offsets",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "topic",
+            "label": "Offset Topic"
+          }
+        },
+        {
+          "id": "t-dlq",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 430
+          },
+          "data": {
+            "kind": "dlq",
+            "label": "Dead Letter Queue"
+          }
+        },
+        {
+          "id": "d-leader",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "block-storage",
+            "label": "Leader Disk"
+          }
+        },
+        {
+          "id": "d-follower-1",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "block-storage",
+            "label": "Follower 1 Disk"
+          }
+        },
+        {
+          "id": "d-follower-2",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "block-storage",
+            "label": "Follower 2 Disk"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "c-producer",
+          "target": "b-leader",
+          "label": "Produce",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e2",
+          "source": "c-consumer",
+          "target": "b-leader",
+          "label": "Fetch"
+        },
+        {
+          "id": "e3",
+          "source": "b-leader",
+          "target": "b-follower-1",
+          "label": "Replicate",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e4",
+          "source": "b-leader",
+          "target": "b-follower-2",
+          "label": "Replicate",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e5",
+          "source": "b-leader",
+          "target": "d-leader",
+          "label": "Write"
+        },
+        {
+          "id": "e6",
+          "source": "b-follower-1",
+          "target": "d-follower-1",
+          "label": "Write"
+        },
+        {
+          "id": "e7",
+          "source": "b-follower-2",
+          "target": "d-follower-2",
+          "label": "Write"
+        },
+        {
+          "id": "e8",
+          "source": "b-leader",
+          "target": "s-metadata",
+          "label": "Heartbeat",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e9",
+          "source": "b-follower-1",
+          "target": "s-metadata",
+          "label": "Heartbeat",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e10",
+          "source": "b-follower-2",
+          "target": "s-metadata",
+          "label": "Heartbeat",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e11",
+          "source": "c-consumer",
+          "target": "t-offsets",
+          "label": "Commit"
+        },
+        {
+          "id": "e12",
+          "source": "c-consumer",
+          "target": "t-dlq",
+          "label": "Send failures",
+          "data": {
+            "style": "async"
+          }
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "distributed-message-queue/key-skew-hot-partition",
-      "title": "Hot customer id saturates one Kafka partition",
+      "id": "distributed-message-queue/hot-partition",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Uneven Load Imbalance",
       "minutes": 3,
       "parentAgendaItemId": "deep.partitioning",
       "scenario": {
-        "symptoms": "Enterprise customer ingestion lagged hours while other partitions empty. Consumer lag dashboard showed partition 7 at 50M messages.",
-        "interviewerSetup": "Producer keys only on tenant id without salting; mega-tenant dominates one partition."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-prod",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Producers"
-            }
-          },
-          {
-            "id": "n-kafka",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "t-kafka",
-              "label": "Topic"
-            }
-          },
-          {
-            "id": "n-p7",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 80
-            },
-            "data": {
-              "kind": "stream",
-              "label": "Hot partition"
-            }
-          },
-          {
-            "id": "n-cons",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 200
-            },
-            "data": {
-              "kind": "service",
-              "label": "Consumer group"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-prod",
-            "target": "n-kafka",
-            "label": "Keyed produce"
-          },
-          {
-            "id": "e2",
-            "source": "n-kafka",
-            "target": "n-p7",
-            "label": "Skewed"
-          },
-          {
-            "id": "e3",
-            "source": "n-p7",
-            "target": "n-cons",
-            "label": "Lag"
-          }
-        ]
+        "symptoms": "The ingestion cluster is alerting on uneven load. The disk I/O and CPU on the partition leader are pegged at 98%, while the two follower brokers sit at 10% CPU. The consumer lag dashboard shows partition 3 has 5 million unprocessed messages, while all other partitions are nearly empty.",
+        "interviewerSetup": "The producer is keying messages by tenant_id. A single mega-tenant is responsible for 80% of the traffic, so their hash always routes to partition 3, overloading that single broker."
       },
       "incident": {
         "nodeIds": [
-          "n-kafka",
-          "n-p7"
+          "c-producer",
+          "b-leader"
         ],
         "edgeIds": [
-          "e1",
-          "e2"
+          "e1"
         ],
-        "headline": "Partition key skew concentrates mega-tenant traffic"
+        "headline": "Hot partition overloads single broker"
       },
       "miniPack": {
         "agenda": [
@@ -106,31 +270,31 @@
             "id": "incident.fix",
             "stage": "incident",
             "dimension": "scalability",
-            "weight": 3,
+            "weight": 1,
             "required": true,
-            "goal": "Split topics into partitions to allow horizontal scaling while preserving local ordering by key.",
-            "opener": "One tenant stalled the whole topic—the partitioning strategy is highlighted. How do you fix throughput fairness?",
+            "goal": "Distribute load evenly across all partitions.",
+            "opener": "We're seeing massive lag and high CPU on just one partition leader, while the others are idle. Take a look at the producer and leader. What's causing this imbalance, and how do we smooth it out?",
             "evidence": {
-              "strong": "Splits topics into partitions distributed across brokers. Explains that producers hash a routing key to pick a partition, guaranteeing order per key but not globally.",
-              "adequate": "Mentions sharding the topic across brokers, but struggles to explain how ordering is maintained.",
-              "weak": "Fails to shard topics, creating a bottleneck on a single machine, or assumes global strict ordering is still possible at 10M qps."
+              "strong": "Identifies a hot partition due to a skewed partition key (like a mega-tenant). Suggests salting the key, separating the mega-tenant into a dedicated topic, or using a random/round-robin partitioner if ordering isn't strictly required.",
+              "adequate": "Identifies the hashing imbalance and suggests changing the partition key to something more uniform.",
+              "weak": "Suggests scaling up the broker vertically or adding more partitions to the topic without addressing the underlying key."
             },
-            "misconceptions": [
-              {
-                "id": "global-order",
-                "pattern": "Trying to maintain strict global ordering across a sharded topic.",
-                "challenge": "If we process writes on 50 different machines simultaneously, how do we establish a strict global sequence?"
-              }
-            ],
             "probes": [
-              "If a user is updating their profile rapidly, how do we ensure those specific updates are processed in order?",
-              "Who decides which partition a message goes to?"
+              "What are the trade-offs of using a random partitioner instead of key-based routing?",
+              "How can we maintain ordering for a specific tenant while still splitting their traffic?"
             ],
             "hints": [
-              "If we split a topic into 100 sub-queues, what happens to ordering?",
-              "What if the producer uses the user ID as a hash key to pick the sub-queue?"
+              "If one broker is taking 80% of the traffic, what does that tell us about the routing decision made by the producer?",
+              "What happens if a massive customer shares the same partition key logic as smaller ones?"
             ],
-            "referenceFix": "Compound keys with salt buckets for large tenants, dedicated topics for whales, adaptive partition count, and monitor per-partition lag SLOs."
+            "referenceFix": "Use a compound partition key or a random partitioner to distribute the mega-tenant's load evenly across all brokers.",
+            "misconceptions": [
+              {
+                "id": "partition.add_more",
+                "pattern": "Add more partitions to the topic to spread the load.",
+                "challenge": "If we add more partitions but keep the exact same hashing function and key, where will the mega-tenant's messages go?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -139,412 +303,60 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "distributed-message-queue/under-replicated-partition-writes",
-      "title": "Under-replicated partition accepted writes during rack failure",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.replication",
-      "scenario": {
-        "symptoms": "After a rack outage, brokers accepted produce acks with min.insync.replicas not met; consumers read truncated log losing 30 seconds of orders.",
-        "interviewerSetup": "Producer acks=1 during incident override; cluster policy allowed unclean leader election."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-prod",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Order service"
-            }
-          },
-          {
-            "id": "n-lead",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 80
-            },
-            "data": {
-              "kind": "t-kafka",
-              "label": "Leader broker"
-            }
-          },
-          {
-            "id": "n-repl",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 200
-            },
-            "data": {
-              "kind": "t-kafka",
-              "label": "Offline replica"
-            }
-          },
-          {
-            "id": "n-cons",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Fulfillment consumer"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-prod",
-            "target": "n-lead",
-            "label": "acks=1"
-          },
-          {
-            "id": "e2",
-            "source": "n-lead",
-            "target": "n-repl",
-            "label": "Under-replicated"
-          },
-          {
-            "id": "e3",
-            "source": "n-lead",
-            "target": "n-cons",
-            "label": "Truncated log"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-lead",
-          "n-repl"
-        ],
-        "edgeIds": [
-          "e1",
-          "e2"
-        ],
-        "headline": "Weak acks and under-replication allowed data loss on failover"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Ensure durability through replication and explicit acknowledgment policies.",
-            "opener": "Orders vanished after failover—the replication and ack path is highlighted. What settings failed?",
-            "evidence": {
-              "strong": "Describes leader-follower replication per partition. Introduces an In-Sync Replica (ISR) set and explains that the leader only acks the producer after a quorum or all ISR members have written the data.",
-              "adequate": "Mentions data must be replicated before returning an ack, but lacks details on leader election or managing slow followers.",
-              "weak": "Assumes async replication is fine, completely missing the data loss requirement, or doesn't replicate at all."
-            },
-            "misconceptions": [
-              {
-                "id": "async-ack",
-                "pattern": "Acking the producer as soon as the data hits the leader's memory.",
-                "challenge": "If we ack the producer immediately, what happens if the leader loses power before replicating?"
-              }
-            ],
-            "probes": [
-              "What happens if one of our 3 replicas is experiencing a severe network slowdown?",
-              "Does the leader wait for that slow replica before acking the producer?"
-            ],
-            "hints": [
-              "We need copies on multiple machines. Who coordinates the write?",
-              "If the producer requires a guarantee, the leader must wait for some followers to confirm the write. What if we maintain a list of 'healthy' followers?"
-            ],
-            "referenceFix": "Enforce acks=all with min.insync.replicas, disable unclean election, alert on under-replicated partitions, and pause producers when ISR too small."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "distributed-message-queue/flapping-leader-rebalances",
-      "title": "Broker leader flapping triggers constant rebalance",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.leaderelection",
-      "scenario": {
-        "symptoms": "Consumer processing stalled 40% of the day as group rebalanced every few minutes when partition leaders oscillated between two brokers.",
-        "interviewerSetup": "Unstable network between racks triggers repeated leader election; consumers use long session timeout but rebalance on metadata change."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-b1",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 80
-            },
-            "data": {
-              "kind": "t-kafka",
-              "label": "Broker 1"
-            }
-          },
-          {
-            "id": "n-b2",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 200
-            },
-            "data": {
-              "kind": "t-kafka",
-              "label": "Broker 2"
-            }
-          },
-          {
-            "id": "n-zk",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "t-etcd",
-              "label": "Controller"
-            }
-          },
-          {
-            "id": "n-cons",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Consumer group"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-b1",
-            "target": "n-zk",
-            "label": "Leader fight"
-          },
-          {
-            "id": "e2",
-            "source": "n-b2",
-            "target": "n-zk",
-            "label": "Leader fight"
-          },
-          {
-            "id": "e3",
-            "source": "n-zk",
-            "target": "n-cons",
-            "label": "Rebalance storm"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-zk",
-          "n-cons"
-        ],
-        "edgeIds": [
-          "e3"
-        ],
-        "headline": "Leader instability cascades to consumer rebalance storms"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Manage cluster state, detect failures, and reassign partition leaders safely.",
-            "opener": "Leaders keep flipping and consumers never catch up—the election path is highlighted. How do you stabilize?",
-            "evidence": {
-              "strong": "Uses a metadata consensus store (like ZooKeeper or etcd) or a designated controller broker to track broker heartbeats and manage leader elections.",
-              "adequate": "Mentions heartbeats and electing a new leader from the followers, but is vague on split-brain prevention.",
-              "weak": "Assumes brokers somehow magically know who the leader is, or uses a centralized database that becomes a single point of failure."
-            },
-            "misconceptions": [
-              {
-                "id": "db-for-metadata",
-                "pattern": "Using a standard SQL database to track leaders.",
-                "challenge": "What happens if that single SQL database goes down? How does the cluster survive?"
-              }
-            ],
-            "probes": [
-              "How do we prevent two brokers from both thinking they are the leader of a partition?",
-              "Where is the 'source of truth' for which broker owns which partition?"
-            ],
-            "hints": [
-              "We need a highly available way to store cluster configuration.",
-              "Have you heard of systems like ZooKeeper, etcd, or Raft consensus?"
-            ],
-            "referenceFix": "Fix network and broker GC, tune election backoff, use cooperative sticky assignor, increase replica lag monitoring, and isolate flaky brokers."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "distributed-message-queue/duplicate-processing-after-reset",
-      "title": "Manual offset reset duplicated week of charges",
+      "id": "distributed-message-queue/offset-auto-commit",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Duplicate Processing on Restart",
       "minutes": 3,
       "parentAgendaItemId": "deep.offsets",
       "scenario": {
-        "symptoms": "Operator reset consumer group offset to earliest during debugging; billing service reprocessed seven days of events duplicating invoices.",
-        "interviewerSetup": "No guardrails on offset admin API; billing consumer not idempotent."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-op",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "admin",
-              "label": "Operator"
-            }
-          },
-          {
-            "id": "n-kafka",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "t-kafka",
-              "label": "Topic"
-            }
-          },
-          {
-            "id": "n-cons",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Billing consumer"
-            }
-          },
-          {
-            "id": "n-db",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 280
-            },
-            "data": {
-              "kind": "database",
-              "label": "Invoices"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-op",
-            "target": "n-kafka",
-            "label": "Reset offsets"
-          },
-          {
-            "id": "e2",
-            "source": "n-kafka",
-            "target": "n-cons",
-            "label": "Replay week"
-          },
-          {
-            "id": "e3",
-            "source": "n-cons",
-            "target": "n-db",
-            "label": "Duplicate rows"
-          }
-        ]
+        "symptoms": "Following a transient crash of the consumer group instances, users reported receiving duplicate email notifications. The logs show that upon restart, the consumer group began reading from an offset 2 minutes prior to the crash.",
+        "interviewerSetup": "Consumers are configured with auto-commit enabled on a background timer. When the process crashed, the last 2 minutes of processed messages hadn't had their offsets committed yet, so the restarted consumer re-fetched them."
       },
       "incident": {
         "nodeIds": [
-          "n-kafka",
-          "n-cons"
+          "c-consumer",
+          "t-offsets"
         ],
         "edgeIds": [
-          "e1",
-          "e2",
-          "e3"
+          "e11"
         ],
-        "headline": "Unsafe offset reset on non-idempotent consumer"
+        "headline": "Consumer restart causes duplicate processing"
       },
       "miniPack": {
         "agenda": [
           {
             "id": "incident.fix",
             "stage": "incident",
-            "dimension": "architecture",
-            "weight": 3,
+            "dimension": "reliability",
+            "weight": 1,
             "required": true,
-            "goal": "Track consumer progress so they can resume safely after a crash.",
-            "opener": "Resetting offsets doubled charges—the consumer offset path is highlighted. How do you prevent and recover?",
+            "goal": "Prevent message duplication on consumer restart by committing offsets safely.",
+            "opener": "Our consumers restarted and immediately processed thousands of duplicate messages. Look at how the consumer interacts with the offset topic. Why did it rewind, and how can we prevent duplicates?",
             "evidence": {
-              "strong": "Explains consumers commit numerical offsets per partition. Stores these offsets in an internal compacted topic or a fast KV store, not on the consumer itself.",
-              "adequate": "Mentions storing a 'cursor' or index in a database so the consumer knows where it was.",
-              "weak": "Suggests deleting messages as soon as they are read, breaking the multi-consumer requirement."
+              "strong": "Identifies that auto-commit saves offsets on a timer before messages are fully processed. Fixes by disabling auto-commit and manually committing offsets only after the downstream database transaction completes.",
+              "adequate": "Identifies that the offsets weren't saved when the crash happened, and suggests saving them explicitly after processing.",
+              "weak": "Blames the broker for resending data or suggests building complex deduplication logic without fixing the commit timing."
             },
-            "misconceptions": [
-              {
-                "id": "broker-push-state",
-                "pattern": "The broker maintains the state of every individual message for every consumer.",
-                "challenge": "If we have 10M messages a second and 50 consumers, updating individual message statuses will be 500M writes/sec. Can we simplify this?"
-              }
-            ],
             "probes": [
-              "Where exactly is the consumer's current position stored?",
-              "If a partition is just an array of messages, what is the cheapest way to track where we are?"
+              "What is the difference between at-least-once and exactly-once delivery?",
+              "If we commit the offset after the DB write, what happens if the offset commit fails?"
             ],
             "hints": [
-              "Instead of tracking every single message, could we just track a single number?",
-              "Where should we store this number so it survives a consumer crash?"
+              "Think about the exact moment the consumer tells the broker 'I am done with this message'.",
+              "If the consumer crashes after processing but before the timer fires to save the offset, what does the cluster assume?"
             ],
-            "referenceFix": "RBAC and confirmation on offset changes, idempotent processing with business keys, dry-run replay in shadow, and compacted dedupe store."
+            "referenceFix": "Disable `enable.auto.commit` and manually commit the offset only after the database transaction commits successfully.",
+            "misconceptions": [
+              {
+                "id": "offset.auto_commit_faster",
+                "pattern": "Decrease the auto-commit interval to 1 second so it saves faster.",
+                "challenge": "Even at 1 second, if a crash happens mid-process, won't you still replay up to 1 second of data? How do you guarantee zero duplicates?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -553,103 +365,158 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "distributed-message-queue/at-least-once-without-idempotency",
-      "title": "Retry storm duplicates shipment events",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.semantics",
+      "id": "distributed-message-queue/under-replicated-data-loss",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Silent Data Loss on Restart",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.replication",
       "scenario": {
-        "symptoms": "Warehouse shipped duplicate packages after consumer retries on transient DB errors. Exactly-once claim but no idempotency keys on write path.",
-        "interviewerSetup": "Consumer auto-commit offsets before downstream DB commit; on crash replays last batch."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-kafka",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "t-kafka",
-              "label": "Ship events"
-            }
-          },
-          {
-            "id": "n-cons",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Consumer"
-            }
-          },
-          {
-            "id": "n-db",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "database",
-              "label": "Shipments DB"
-            }
-          },
-          {
-            "id": "n-wh",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 280
-            },
-            "data": {
-              "kind": "warehouse",
-              "label": "Fulfillment"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-kafka",
-            "target": "n-cons",
-            "label": "Poll batch"
-          },
-          {
-            "id": "e2",
-            "source": "n-cons",
-            "target": "n-db",
-            "label": "Insert twice"
-          },
-          {
-            "id": "e3",
-            "source": "n-db",
-            "target": "n-wh",
-            "label": "Duplicate picks"
-          }
-        ]
+        "symptoms": "During a routine network update, the partition leader lost connectivity and restarted. Once the cluster recovered and a new leader was elected, we noticed a silent data loss: exactly 15 seconds of confirmed order events were permanently missing from the log.",
+        "interviewerSetup": "The producer is using acks=1, meaning it receives a success response as soon as the leader writes to its local disk. Because the leader crashed before the followers fetched those events, the data was lost when a follower became the new leader."
       },
       "incident": {
         "nodeIds": [
-          "n-cons",
-          "n-db"
+          "c-producer",
+          "b-leader",
+          "b-follower-1"
         ],
         "edgeIds": [
-          "e2"
+          "e1",
+          "e3"
         ],
-        "headline": "At-least-once consumption without idempotent writes"
+        "headline": "Acknowledged events lost during leader restart"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 2,
+            "required": true,
+            "goal": "Guarantee durability of acknowledged writes even under node failure.",
+            "opener": "We lost confirmed order events when the leader restarted. Look at the producer and the replication flow. Why did we lose data that the producer thought was safe, and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that `acks=1` caused the producer to consider the write successful once the leader stored it locally, ignoring followers. Fixes by changing to `acks=all` and setting a strict `min.insync.replicas`, ensuring data is copied before acknowledging.",
+              "adequate": "Points out that the replica hadn't fetched the data yet, and suggests forcing the producer to wait for replicas.",
+              "weak": "Suggests using faster disks or moving the replicas closer geographically to speed up copying."
+            },
+            "probes": [
+              "What happens to availability if you set `min.insync.replicas` to 3 but you only have 3 brokers and one goes down?",
+              "How does `acks=all` impact the producer's write latency?"
+            ],
+            "hints": [
+              "When the producer sends a message, what exactly is it waiting for before it moves on?",
+              "If the leader acknowledges the write immediately, what happens if it dies a microsecond later?"
+            ],
+            "referenceFix": "Set the producer to `acks=all` and configure the broker with `min.insync.replicas=2` so data is fully replicated before acknowledgment.",
+            "misconceptions": [
+              {
+                "id": "replica.sync_faster",
+                "pattern": "We should optimize the network between the leader and follower so they sync instantly.",
+                "challenge": "Network delays and GC pauses are inevitable. How can we ensure the producer inherently trusts the data is safe even if the network is slow?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "distributed-message-queue/rebalance-storm",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Consumer Throughput Stalls",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.rebalance",
+      "scenario": {
+        "symptoms": "Consumer throughput drops to zero for 45 seconds every few minutes. The logs show the consumer group is repeatedly initiating a 'rebalance' phase. No consumers are actually crashing, but CPU spikes periodically on the consumer instances.",
+        "interviewerSetup": "Message processing occasionally takes longer than the max.poll.interval or the heartbeat thread is starved, causing the broker to think the consumer died. It evicts the consumer, triggering a stop-the-world rebalance."
+      },
+      "incident": {
+        "nodeIds": [
+          "c-consumer",
+          "b-leader",
+          "s-metadata"
+        ],
+        "edgeIds": [
+          "e2",
+          "e8"
+        ],
+        "headline": "Consumers stalled by constant group rebalancing"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 2,
+            "required": true,
+            "goal": "Stabilize consumer group membership by tuning timeouts or using cooperative rebalancing.",
+            "opener": "Our consumers are freezing up every few minutes because of constant group rebalances, even though none of them are crashing. Look at the consumer, the leader, and the metadata store. What triggers these rebalances, and how do we stabilize the group?",
+            "evidence": {
+              "strong": "Identifies that slow processing delays the heartbeat or poll loop, causing the broker to mark the consumer dead. Fixes by increasing `max.poll.interval.ms`, decoupling heartbeats into a background thread, and using a Cooperative Sticky Assignor to avoid stop-the-world rebalances. Mentions rolling this out by verifying consumer lag metrics.",
+              "adequate": "Recognizes the timeout issue and suggests increasing the session timeout or heartbeat interval.",
+              "weak": "Suggests adding more consumers or restarting the cluster without addressing the timeout mismatch."
+            },
+            "probes": [
+              "What happens to the partitions assigned to a consumer when the broker thinks it died?",
+              "How does a 'stop-the-world' rebalance affect system throughput?"
+            ],
+            "hints": [
+              "If the consumers aren't actually crashing, why would the broker think they are?",
+              "Look at the timing of the fetch-process loop. What happens if processing a batch takes longer than the expected check-in time?"
+            ],
+            "referenceFix": "Increase `max.poll.interval.ms` to give consumers more time to process, and adopt a Cooperative Sticky Assignor to prevent stop-the-world rebalancing.",
+            "misconceptions": [
+              {
+                "id": "consumer.add_more",
+                "pattern": "Just add more consumer instances to process faster.",
+                "challenge": "If each individual message takes a long time to process, how will adding more consumers prevent the broker from timing out the existing ones?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "distributed-message-queue/unclean-leader-election",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Cascading Failure Wipes Data",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.availability_vs_durability",
+      "scenario": {
+        "symptoms": "A severe outage took down both follower brokers. The leader continued accepting writes for 10 minutes before it also experienced a hard hardware failure. When one of the old followers finally booted back up, the cluster came online, but the last 10 minutes of data simply vanished.",
+        "interviewerSetup": "The cluster was configured to allow unclean leader election. When the out-of-date follower restarted, the metadata store promoted it to leader to restore availability, permanently truncating the 10 minutes of data it missed."
+      },
+      "incident": {
+        "nodeIds": [
+          "b-leader",
+          "b-follower-1",
+          "s-metadata"
+        ],
+        "edgeIds": [
+          "e3",
+          "e9"
+        ],
+        "headline": "Out-of-sync replica promoted to leader, losing data"
       },
       "miniPack": {
         "agenda": [
@@ -659,38 +526,38 @@
             "dimension": "tradeoffs",
             "weight": 3,
             "required": true,
-            "goal": "Handle the realities of network retries and duplicate messages.",
-            "opener": "Retries duplicated shipments—the delivery semantics path is highlighted. What guarantee do you actually have?",
+            "goal": "Prevent data loss by enforcing strict leader election policies at the cost of availability.",
+            "opener": "We suffered a cascading failure where the followers died, then the leader died. When a follower came back, we lost 10 minutes of data. Look at the replicas and metadata store. What happened, and how do we choose between availability and data safety?",
             "evidence": {
-              "strong": "Defines at-least-once delivery. Explains that exactly-once is hard and typically requires idempotent consumers or transactional writes across the queue and the consumer's database.",
-              "adequate": "Understands the risk of duplicates and suggests making the consumer logic idempotent.",
-              "weak": "Believes the queue can easily guarantee a message is processed exactly once without any special consumer design."
+              "strong": "Identifies that an out-of-sync replica was elected leader, overwriting the true state. Explains the trade-off: to prevent data loss, `unclean.leader.election.enable` must be false, meaning the partition remains offline (sacrificing availability) until the true leader recovers. Notes that operations should alert on under-replicated partitions to prevent this, and roll out the co",
+              "adequate": "Recognizes the old follower became the leader and wiped the new data. Suggests preventing out-of-sync nodes from becoming leaders.",
+              "weak": "Suggests the follower should just download the missing data from the dead leader, missing the point of the outage."
             },
-            "misconceptions": [
-              {
-                "id": "magic-exactly-once",
-                "pattern": "Assuming TCP or the broker simply prevents duplicate processing.",
-                "challenge": "If the consumer's database commit succeeds but the network drops the offset commit to the broker, the broker thinks it failed. What happens next?"
-              }
-            ],
             "probes": [
-              "What happens if a producer sends a message, but the ack is lost in the network? What does the producer do?",
-              "How can the consumer application defend itself against seeing the same message twice?"
+              "If we disable unclean leader election, what is the impact on downstream consumers during a major outage?",
+              "How do you recover a cluster if the only in-sync replica has a permanently corrupted disk?"
             ],
             "hints": [
-              "Think about network timeouts. The sender has to retry.",
-              "If you receive a 'charge credit card' message twice, how do you avoid double charging?"
+              "When the follower booted up, it was 10 minutes behind. Why did the cluster allow it to take over as the source of truth?",
+              "If we prevent this out-of-sync node from becoming leader, what happens to producers trying to write to that partition?"
             ],
-            "referenceFix": "Transactional outbox or consume-transform-produce with EOS where supported, idempotency keys on shipment id, commit offsets after commit, and dedupe table."
+            "referenceFix": "Set `unclean.leader.election.enable=false`. If no in-sync replicas are available, halt writes to the partition rather than promoting a stale replica and losing data.",
+            "misconceptions": [
+              {
+                "id": "election.magic_merge",
+                "pattern": "The new leader should merge its data with the dead leader when it comes back online.",
+                "challenge": "If the old leader's disk is completely destroyed, where does that data come from? How do we handle clients that already read the lost data?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

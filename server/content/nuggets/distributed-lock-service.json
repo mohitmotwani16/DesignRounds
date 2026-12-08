@@ -1,125 +1,479 @@
 {
+  "schemaVersion": 2,
   "promptId": "distributed-lock-service",
   "packVersion": "pack-78d15701",
   "inputsFingerprint": "213aaa3938720f7460480bc583f85757d391f7a7a9dddc910b35e46ab8362cda",
+  "design": {
+    "summary": "This architecture provides a highly available distributed lock service. Client applications acquire and renew leases via stateless lock service nodes, which in turn use a strongly consistent consensus store (like etcd) to maintain lock states safely. Clients then interact with the protected resource, providing their lock context to safely perform exclusive operations.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-app1",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "client",
+            "label": "App Node 1"
+          }
+        },
+        {
+          "id": "c-app2",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {
+            "kind": "client",
+            "label": "App Node 2"
+          }
+        },
+        {
+          "id": "lb",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "load-balancer",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "protected-db",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 430
+          },
+          "data": {
+            "kind": "database",
+            "label": "Protected Resource"
+          }
+        },
+        {
+          "id": "lock-svc-1",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "service",
+            "label": "Lock Service 1"
+          }
+        },
+        {
+          "id": "lock-svc-2",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "service",
+            "label": "Lock Service 2"
+          }
+        },
+        {
+          "id": "lock-svc-3",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "service",
+            "label": "Lock Service 3"
+          }
+        },
+        {
+          "id": "etcd-leader",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "leader",
+            "label": "Consensus Leader"
+          }
+        },
+        {
+          "id": "etcd-follower-1",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "replica",
+            "label": "Consensus Follower"
+          }
+        },
+        {
+          "id": "etcd-follower-2",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "replica",
+            "label": "Consensus Follower"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e-c1-lb",
+          "source": "c-app1",
+          "target": "lb",
+          "label": "Acquire/Renew"
+        },
+        {
+          "id": "e-c2-lb",
+          "source": "c-app2",
+          "target": "lb",
+          "label": "Acquire/Renew"
+        },
+        {
+          "id": "e-c1-db",
+          "source": "c-app1",
+          "target": "protected-db",
+          "label": "Write data"
+        },
+        {
+          "id": "e-c2-db",
+          "source": "c-app2",
+          "target": "protected-db",
+          "label": "Write data"
+        },
+        {
+          "id": "e-lb-s1",
+          "source": "lb",
+          "target": "lock-svc-1"
+        },
+        {
+          "id": "e-lb-s2",
+          "source": "lb",
+          "target": "lock-svc-2"
+        },
+        {
+          "id": "e-lb-s3",
+          "source": "lb",
+          "target": "lock-svc-3"
+        },
+        {
+          "id": "e-s1-etcd",
+          "source": "lock-svc-1",
+          "target": "etcd-leader",
+          "label": "Propose state"
+        },
+        {
+          "id": "e-s2-etcd",
+          "source": "lock-svc-2",
+          "target": "etcd-leader",
+          "label": "Propose state"
+        },
+        {
+          "id": "e-s3-etcd",
+          "source": "lock-svc-3",
+          "target": "etcd-leader",
+          "label": "Propose state"
+        },
+        {
+          "id": "e-etcd-f1",
+          "source": "etcd-leader",
+          "target": "etcd-follower-1",
+          "label": "Replicate"
+        },
+        {
+          "id": "e-etcd-f2",
+          "source": "etcd-leader",
+          "target": "etcd-follower-2",
+          "label": "Replicate"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "distributed-lock-service/split-vote-during-partition",
-      "title": "Network partition elects two lock masters",
+      "id": "distributed-lock-service/crashed-client-ttl",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Crashed client holds lock",
       "minutes": 3,
-      "parentAgendaItemId": "deep.consensus",
+      "parentAgendaItemId": "deep.crashed_client",
       "scenario": {
-        "symptoms": "Two clients both believed they held the global inventory lock during a zone partition. Oversell of 1,200 units resulted before merge.",
-        "interviewerSetup": "Lock service uses primary-backup with manual failover lacking quorum; fence tokens not checked by storage."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-a",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 80
-            },
-            "data": {
-              "kind": "service",
-              "label": "Lock node A"
-            }
-          },
-          {
-            "id": "n-b",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 200
-            },
-            "data": {
-              "kind": "service",
-              "label": "Lock node B"
-            }
-          },
-          {
-            "id": "n-q",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 140
-            },
-            "data": {
-              "kind": "t-etcd",
-              "label": "Quorum store"
-            }
-          },
-          {
-            "id": "n-app1",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 80
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Client 1"
-            }
-          },
-          {
-            "id": "n-app2",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 200
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Client 2"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-a",
-            "target": "n-q",
-            "label": "Lost quorum"
-          },
-          {
-            "id": "e2",
-            "source": "n-b",
-            "target": "n-q",
-            "label": "Split brain"
-          },
-          {
-            "id": "e3",
-            "source": "n-app1",
-            "target": "n-a",
-            "label": "Granted lock"
-          },
-          {
-            "id": "e4",
-            "source": "n-app2",
-            "target": "n-b",
-            "label": "Granted lock"
-          }
-        ]
+        "symptoms": "A background reporting pipeline stalled completely for 30 minutes. A worker node died while holding the master lock, and no other worker could proceed until exactly 30 minutes had passed.",
+        "interviewerSetup": "The lock relies on a fixed 30-minute lease with no active keepalive. When a client crashes, the lock remains held for the full duration."
       },
       "incident": {
         "nodeIds": [
-          "n-a",
-          "n-b",
-          "n-q"
+          "c-app1",
+          "lock-svc-1"
         ],
         "edgeIds": [
-          "e1",
-          "e2",
-          "e3",
-          "e4"
+          "e-c1-lb"
         ],
-        "headline": "Partition caused two lock grantors without fencing"
+        "headline": "Batch pipeline stalls for 30 minutes due to held lock."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 1,
+            "required": true,
+            "goal": "Introduce a heartbeat mechanism with a short TTL to detect crashed clients quickly.",
+            "opener": "A pipeline stalled for 30 minutes because a worker crashed while holding a lock. Looking at the highlighted app and service, what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies that a static 30-minute TTL causes massive delays on client crashes. Proposes a very short TTL (e.g., 10 seconds) combined with a background heartbeat thread in the client SDK that continuously renews the lease while the worker is healthy.",
+              "adequate": "Suggests lowering the TTL drastically, though may not explicitly detail the background keepalive thread in the client.",
+              "weak": "Suggests completely removing the TTL, not realizing this causes permanent deadlocks if a client crashes."
+            },
+            "probes": [
+              "How short should we make the TTL, and what are the trade-offs of making it too short?"
+            ],
+            "hints": [
+              "Think about how the lock service knows if a client is still alive and actively working.",
+              "If a 30-minute static TTL is too long for a crashed worker, but we need long-running tasks, how can the client continuously prove it is still working?"
+            ],
+            "referenceFix": "Implement a short lease TTL (e.g., 10-15 seconds) paired with a background heartbeat/keepalive thread in the client SDK that renews the lease automatically.",
+            "misconceptions": [
+              {
+                "id": "remove.ttl",
+                "pattern": "Remove the TTL and rely entirely on the client sending an explicit unlock command.",
+                "challenge": "If we remove the TTL, what happens when a client kernel panics and never sends the unlock command?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "distributed-lock-service/thundering-herd-waiters",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Thundering herd on lock release",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.waiters",
+      "scenario": {
+        "symptoms": "During a peak event, 2,000 threads blocked waiting for a single promotion lock. When the holder released it, the lock service CPU spiked to 100%, and 80% of the waiting requests immediately timed out.",
+        "interviewerSetup": "The lock service wakes up all waiters simultaneously (or clients use tight polling loops). This creates a massive thundering herd that overwhelms the lock nodes."
+      },
+      "incident": {
+        "nodeIds": [
+          "c-app1",
+          "c-app2",
+          "lock-svc-1",
+          "lock-svc-2"
+        ],
+        "edgeIds": [
+          "e-c1-lb",
+          "e-c2-lb"
+        ],
+        "headline": "Lock release triggers a massive CPU spike and request timeouts."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 2,
+            "required": true,
+            "goal": "Implement an efficient watch/notify mechanism and sequential handoff to avoid waking all waiters at once.",
+            "opener": "When a hot lock was released, we saw a massive CPU spike on the lock service and 80% of waiting requests timed out. Looking at the highlighted components, why did this happen and how can we prevent it?",
+            "evidence": {
+              "strong": "Identifies a thundering herd caused by polling or broadcast wakeups. Proposes using a sequential handoff mechanism or leveraging the consensus store's native watch capabilities to notify only the next client in line.",
+              "adequate": "Identifies the thundering herd and suggests exponential backoff for polling, but misses the efficiency of a watch/stream mechanism.",
+              "weak": "Suggests just adding more lock service nodes to handle the traffic."
+            },
+            "probes": [
+              "How can we ensure that only one waiting client tries to acquire the lock at a time?"
+            ],
+            "hints": [
+              "Consider what happens to all the waiting clients the exact moment a highly contended lock is finally released.",
+              "If hundreds of clients poll or wake up simultaneously, how could the lock service notify them more efficiently or sequentially?"
+            ],
+            "referenceFix": "Replace tight polling with a watch/notify mechanism and queue waiters to perform a sequential handoff of the lock.",
+            "misconceptions": [
+              {
+                "id": "scale.up",
+                "pattern": "Add more lock service instances or increase the CPU limits.",
+                "challenge": "Scaling up handles more traffic, but doesn't solve the underlying architectural issue of a thundering herd. How can we optimize the notification pattern itself?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "distributed-lock-service/clock-skew-expiry",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Clock skew causes premature expiry",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.clocks",
+      "scenario": {
+        "symptoms": "At midnight, two identical scheduled jobs ran concurrently. Logs indicate Lock Service 2 considered the lease expired 400ms early, while the client holding the lock believed it still had time.",
+        "interviewerSetup": "The lease duration is calculated using wall-clock time (`System.currentTimeMillis()`). An NTP sync caused the clock on a lock node to jump forward, prematurely expiring the lease."
+      },
+      "incident": {
+        "nodeIds": [
+          "lock-svc-1",
+          "lock-svc-2"
+        ],
+        "edgeIds": [],
+        "headline": "Duplicate cron jobs run due to premature lock expiry."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 2,
+            "required": true,
+            "goal": "Stop relying on wall-clock time for lease tracking and use monotonic clocks.",
+            "opener": "Logs show two duplicate cron jobs ran at midnight because Lock Service 2 expired a lease 400ms early. Looking at the highlighted lock services, what caused this discrepancy and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies NTP clock drift and wall-clock jumps as the root cause. Recommends switching to a monotonic clock (`System.nanoTime()`) to measure elapsed lease time, and adding a guard band to the TTL.",
+              "adequate": "Identifies clock skew and suggests synchronizing clocks more aggressively, but misses the concept of a monotonic clock.",
+              "weak": "Suggests increasing the TTL drastically to cover any time differences."
+            },
+            "probes": [
+              "How does a monotonic clock differ from a wall clock?"
+            ],
+            "hints": [
+              "Think about how servers track time and what happens when they synchronize with external time servers at midnight.",
+              "If wall-clock time can jump backward or forward due to NTP drift, what alternative timing mechanism is safer for measuring elapsed durations?"
+            ],
+            "referenceFix": "Use monotonic clocks to measure elapsed time for leases instead of wall-clock time, preventing external NTP adjustments from causing jumps.",
+            "misconceptions": [
+              {
+                "id": "ntp.sync",
+                "pattern": "Sync the clocks more frequently using NTP.",
+                "challenge": "NTP synchronization itself causes the sudden clock adjustments that lead to this problem. Is there a clock that never jumps backwards or forwards?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "distributed-lock-service/split-brain-partition",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Split-brain during network partition",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.consensus",
+      "scenario": {
+        "symptoms": "During a 40-second network partition in availability zone A, two different clients were granted the global inventory lock simultaneously. This caused an oversell of 1,200 units before the zones merged.",
+        "interviewerSetup": "The consensus store is misconfigured or uses an async primary-backup model instead of strict Raft majority quorum. The partitioned minority continued to grant locks."
+      },
+      "incident": {
+        "nodeIds": [
+          "etcd-leader",
+          "etcd-follower-1",
+          "etcd-follower-2"
+        ],
+        "edgeIds": [
+          "e-etcd-f1",
+          "e-etcd-f2"
+        ],
+        "headline": "Network partition leads to simultaneous lock grants and data corruption."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 3,
+            "required": true,
+            "goal": "Enforce strict majority quorum for all read and write operations in the consensus store.",
+            "opener": "During a network partition, the lock service granted the same lock to two different clients, causing an oversell. Looking at the highlighted consensus cluster, what broke and how do we fix it?",
+            "evidence": {
+              "strong": "Identifies a split-brain scenario caused by a lack of strict quorum. Fixes it by enforcing that the consensus leader must reach a majority of nodes for all state changes (like lock grants) and configuring linearizable reads to prevent stale data.",
+              "adequate": "Identifies split brain and mentions requiring a majority of nodes to agree, but doesn't detail the mechanism (like Raft) or linearizable reads.",
+              "weak": "Suggests adding a secondary independent lock service for failover during partitions."
+            },
+            "probes": [
+              "How do we handle lock reads during a partition to ensure we don't return a stale lock state?"
+            ],
+            "hints": [
+              "Consider what happens to a distributed data store when a network partition separates nodes into isolated groups.",
+              "If the primary node is trapped in a minority partition, should it still be able to successfully grant locks? What consistency guarantees are required?"
+            ],
+            "referenceFix": "Configure the consensus layer to strictly enforce a majority quorum (e.g., via Raft) for all operations, halting grants if a quorum cannot be reached.",
+            "misconceptions": [
+              {
+                "id": "failover.node",
+                "pattern": "Manually failover to a backup lock service in the partitioned zone.",
+                "challenge": "If the original primary is still running in the other zone, how do we prevent both from granting locks at the same time?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "distributed-lock-service/gc-pause-fencing",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "GC pause causes double write",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.paused_client",
+      "scenario": {
+        "symptoms": "A payment node experienced a 15-second GC pause. After resuming, it successfully wrote its transaction to the database, but its lock had already expired and another node had also processed the same payment, resulting in a double charge.",
+        "interviewerSetup": "The client holds an advisory lock. When the client pauses, the lock service expires the lease and grants it to another client. The first client resumes and writes to the DB unaware it lost the lock."
+      },
+      "incident": {
+        "nodeIds": [
+          "c-app1",
+          "protected-db"
+        ],
+        "edgeIds": [
+          "e-c1-db"
+        ],
+        "headline": "GC paused client wakes up and corrupts database after lock expiry."
       },
       "miniPack": {
         "agenda": [
@@ -129,592 +483,37 @@
             "dimension": "data",
             "weight": 3,
             "required": true,
-            "goal": "Choose a backing store that provides strict consistency and partition tolerance to prevent split brain.",
-            "opener": "Two writers thought they owned the lock—the consensus path is highlighted. How do you prevent dual masters?",
+            "goal": "Implement monotonic fencing tokens validated by the protected resource.",
+            "opener": "A payment node had a 15-second GC pause, lost its lock, but still wrote to the database after waking up, causing a double charge. Looking at the highlighted client and database, what failed to prevent this and how do we guarantee mutual exclusion?",
             "evidence": {
-              "strong": "Chooses a consensus-backed store (like etcd) using Raft/Paxos, explaining that async replication can lose data during failovers and cause split brain.",
-              "adequate": "Chooses a distributed store but struggles to explain the exact replication mechanics or mentions Redlock without fully understanding its flaws.",
-              "weak": "Uses a standard relational database or single Redis node without addressing availability or consistency risks."
+              "strong": "Recognizes that the lock service alone provides only advisory locks. Proposes monotonic fencing tokens: the lock service issues an incrementing token with every grant, and the database explicitly rejects any write carrying a token older than the highest one it has seen.",
+              "adequate": "Understands that the database must be involved in the check, suggesting a version number, but may lack a rigorous explanation of how the token is incremented and validated.",
+              "weak": "Suggests checking the lock status again via an API call immediately before writing to the database."
             },
-            "misconceptions": [
-              {
-                "id": "async-replication-safe",
-                "pattern": "Believes that an asynchronously replicated key-value store is safe for strict locks.",
-                "challenge": "If the primary node crashes before replicating a lock acquisition to the replica, and the replica becomes the new primary, what happens to that lock?"
-              }
-            ],
             "probes": [
-              "How does your chosen store handle a network partition between its own nodes?",
-              "Why not just use a standard Redis cluster?"
+              "How does the database keep track of these tokens efficiently without hitting the lock service on every write?"
             ],
             "hints": [
-              "Strict correctness means we can't afford to lose a lock record during a primary node failover.",
-              "Have you heard of systems like ZooKeeper or etcd? What protocols do they use under the hood?"
+              "If the lock service correctly expires the lease while the client is paused, can it physically stop the client from writing to the database when the client wakes up?",
+              "Since the lock service alone cannot block the network call to the database, how can the database itself verify that the client still holds a valid lock?"
             ],
-            "referenceFix": "Require majority quorum for grants, monotonic fencing tokens enforced by storage, stop granting when cannot reach quorum, and lease TTL with safe renewal."
+            "referenceFix": "Implement monotonic fencing tokens: the lock service provides an incrementing token, and the protected database rejects any writes with a token older than the latest one it has processed.",
+            "misconceptions": [
+              {
+                "id": "check.again",
+                "pattern": "Have the client check if it still holds the lock right before executing the database write.",
+                "challenge": "What if the GC pause happens exactly between your lock check and the actual database write execution?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "distributed-lock-service/lock-held-after-crash",
-      "title": "Crashed worker holds lock until TTL expires",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.crashed_client",
-      "scenario": {
-        "symptoms": "Batch pipeline stalled 30 minutes because a worker died holding the shard lock. No other worker could proceed until lease expired.",
-        "interviewerSetup": "Lock lease TTL set to 30 minutes for safety; no heartbeat or session-bound lock tied to worker liveness."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-w1",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 120
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Worker (crashed)"
-            }
-          },
-          {
-            "id": "n-lock",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 120
-            },
-            "data": {
-              "kind": "service",
-              "label": "Lock service"
-            }
-          },
-          {
-            "id": "n-w2",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 120
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Waiting worker"
-            }
-          },
-          {
-            "id": "n-store",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 260
-            },
-            "data": {
-              "kind": "database",
-              "label": "Job metadata"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-w1",
-            "target": "n-lock",
-            "label": "Hold lease"
-          },
-          {
-            "id": "e2",
-            "source": "n-lock",
-            "target": "n-w2",
-            "label": "Deny acquire"
-          },
-          {
-            "id": "e3",
-            "source": "n-w1",
-            "target": "n-store",
-            "label": "Stopped heartbeats"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-lock"
-        ],
-        "edgeIds": [
-          "e1",
-          "e2"
-        ],
-        "headline": "Long TTL without liveness heartbeats delays failover"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Prevent deadlocks by ensuring locks held by crashed clients are eventually released.",
-            "opener": "A dead worker blocked the pipeline—the lock lease path is highlighted. How do you shorten recovery?",
-            "evidence": {
-              "strong": "Proposes a lease mechanism with a TTL, paired with a background keepalive/heartbeat thread in the client library to renew it automatically.",
-              "adequate": "Mentions timeouts or TTLs on the lock, but doesn't detail how long-running tasks avoid expiring prematurely.",
-              "weak": "Suggests the server actively pinging the client, or relies solely on detecting TCP connection drops."
-            },
-            "misconceptions": [
-              {
-                "id": "tcp-keepalive-only",
-                "pattern": "Believes that the server can just safely release the lock when the client's TCP connection drops.",
-                "challenge": "What if a network partition drops the connection to the lock server, but the client is still alive and writing to the database?"
-              }
-            ],
-            "probes": [
-              "How do we choose the right timeout value?",
-              "What if the client's task legitimately takes longer than the timeout we chose?"
-            ],
-            "hints": [
-              "Can the lock have an expiration time?",
-              "If the timeout expires before the task completes, how can the client hold onto the lock safely?"
-            ],
-            "referenceFix": "Short TTL with automatic renewal while process alive, session id tied to worker health checks, watchdog to release on heartbeat loss, and fencing on storage writes."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "distributed-lock-service/gc-pause-loses-lock",
-      "title": "Long GC pause causes duplicate work after lock expiry",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.paused_client",
-      "scenario": {
-        "symptoms": "Payment settlement job double-charged accounts after a JVM GC pause exceeded lock TTL. Two workers processed the same batch concurrently.",
-        "interviewerSetup": "Worker pauses during full GC; lock expires and another worker acquires; first worker resumes without checking lock validity."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-w1",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 140
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Worker A"
-            }
-          },
-          {
-            "id": "n-lock",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Lock service"
-            }
-          },
-          {
-            "id": "n-w2",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Worker B"
-            }
-          },
-          {
-            "id": "n-db",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 280
-            },
-            "data": {
-              "kind": "database",
-              "label": "Ledger"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-w1",
-            "target": "n-lock",
-            "label": "Lease expires"
-          },
-          {
-            "id": "e2",
-            "source": "n-w2",
-            "target": "n-lock",
-            "label": "New lease"
-          },
-          {
-            "id": "e3",
-            "source": "n-w1",
-            "target": "n-db",
-            "label": "Duplicate write"
-          },
-          {
-            "id": "e4",
-            "source": "n-w2",
-            "target": "n-db",
-            "label": "Duplicate write"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-w1",
-          "n-lock"
-        ],
-        "edgeIds": [
-          "e1",
-          "e3"
-        ],
-        "headline": "Client resumed after pause without validating lock or fencing storage"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Ensure strict mutual exclusion even if a client process pauses and its lease expires before it accesses the protected resource.",
-            "opener": "GC pause led to double processing—the client lock handling is highlighted. What safeguards are missing?",
-            "evidence": {
-              "strong": "Identifies that the lock service alone cannot prevent the paused client from writing to the resource; introduces monotonic fencing tokens checked by the resource.",
-              "adequate": "Recognizes the GC pause issue and suggests very long leases or client-side checks, but misses that the target resource itself must enforce the check.",
-              "weak": "Believes the lock service can forcibly kill the client or that checking the local clock will perfectly prevent the invalid write."
-            },
-            "misconceptions": [
-              {
-                "id": "client-local-check",
-                "pattern": "Believes a client can just check if its lease is still valid locally right before writing to the resource.",
-                "challenge": "What if the GC pause happens exactly between the client checking its lease and sending the write request over the network?"
-              }
-            ],
-            "probes": [
-              "How does the protected resource know which client is currently the legitimate lock holder?",
-              "Can we return any additional data from the acquire call to help the resource validate incoming requests?"
-            ],
-            "hints": [
-              "If the lock service thinks client B has the lock, but client A wakes up and thinks it still has it, who is in a position to reject client A's write?",
-              "Consider having the lock service return an incrementing number every time a lock is granted."
-            ],
-            "referenceFix": "Fencing tokens on every write, stop work if lock lost, use generation counters, shorter TTL with jitter, and idempotent ledger operations."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "distributed-lock-service/waiter-queue-explodes",
-      "title": "Lock waiters pile up and timeout together",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.waiters",
-      "scenario": {
-        "symptoms": "Black Friday checkout saw 50k threads blocked on the same promo lock; when holder released, thundering herd crashed payment service.",
-        "interviewerSetup": "Fair queue wakes all waiters at once; no limit on waiters or gradual handoff."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-hold",
-            "type": "systemNode",
-            "position": {
-              "x": 60,
-              "y": 140
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Lock holder"
-            }
-          },
-          {
-            "id": "n-lock",
-            "type": "systemNode",
-            "position": {
-              "x": 280,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Lock service"
-            }
-          },
-          {
-            "id": "n-wait",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 140
-            },
-            "data": {
-              "kind": "users",
-              "label": "Waiting clients"
-            }
-          },
-          {
-            "id": "n-pay",
-            "type": "systemNode",
-            "position": {
-              "x": 480,
-              "y": 280
-            },
-            "data": {
-              "kind": "microservice",
-              "label": "Payments"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-hold",
-            "target": "n-lock",
-            "label": "Release"
-          },
-          {
-            "id": "e2",
-            "source": "n-wait",
-            "target": "n-lock",
-            "label": "Queue depth 50k"
-          },
-          {
-            "id": "e3",
-            "source": "n-wait",
-            "target": "n-pay",
-            "label": "Thundering herd"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-lock",
-          "n-wait"
-        ],
-        "edgeIds": [
-          "e2",
-          "e3"
-        ],
-        "headline": "Broadcast wakeup of all waiters caused herd on downstream"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "scalability",
-            "weight": 3,
-            "required": true,
-            "goal": "Design an efficient mechanism for notifying clients when a locked resource becomes available.",
-            "opener": "Everyone waited on one lock then stampeded—the waiter queue is highlighted. How do you design fair but safe waiting?",
-            "evidence": {
-              "strong": "Suggests a watch/notify mechanism using long polling or streams to avoid busy-waiting, often leveraging the consensus store's native watch capabilities.",
-              "adequate": "Suggests polling with exponential backoff, reducing load but increasing acquisition latency.",
-              "weak": "Suggests a tight infinite while-loop polling mechanism that would overwhelm the server."
-            },
-            "misconceptions": [
-              {
-                "id": "tight-polling",
-                "pattern": "Proposes a continuous while loop checking the lock status.",
-                "challenge": "If we have 1,000 clients waiting for a single lock, what happens to our server's CPU and network capacity?"
-              }
-            ],
-            "probes": [
-              "What are the trade-offs of polling versus server-push in this scenario?",
-              "How do you handle the thundering herd problem when the lock is finally released?"
-            ],
-            "hints": [
-              "Is there a way for the server to hold the request open until the lock is free?",
-              "Look into how systems like etcd or ZooKeeper handle client event notifications."
-            ],
-            "referenceFix": "Hand off lock to one waiter at a time, cap queue length with fail-fast, use try-lock with backoff, shard locks by promo id, and rate-limit acquirers."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "distributed-lock-service/clock-skew-premature-expiry",
-      "title": "Clock skew causes premature lock expiry",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.clocks",
-      "scenario": {
-        "symptoms": "Rare duplicate cron runs at midnight when NTP drift caused lock service to think lease expired 400 ms early on two nodes.",
-        "interviewerSetup": "Lock expiry computed from wall clock without bounded skew tolerance; cron uses same lock name globally."
-      },
-      "diagram": {
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 0.85
-        },
-        "nodes": [
-          {
-            "id": "n-c1",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 80
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Cron A"
-            }
-          },
-          {
-            "id": "n-c2",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 200
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Cron B"
-            }
-          },
-          {
-            "id": "n-lock",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 140
-            },
-            "data": {
-              "kind": "service",
-              "label": "Lock service"
-            }
-          },
-          {
-            "id": "n-ntp",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 280
-            },
-            "data": {
-              "kind": "service",
-              "label": "NTP drift"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "n-c1",
-            "target": "n-lock",
-            "label": "Acquire"
-          },
-          {
-            "id": "e2",
-            "source": "n-c2",
-            "target": "n-lock",
-            "label": "Also acquire"
-          },
-          {
-            "id": "e3",
-            "source": "n-lock",
-            "target": "n-ntp",
-            "label": "Skewed expiry"
-          }
-        ]
-      },
-      "incident": {
-        "nodeIds": [
-          "n-lock"
-        ],
-        "edgeIds": [
-          "e3"
-        ],
-        "headline": "Wall-clock lease expiry unsafe under skew"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Understand the dangers of relying on physical wall-clocks for distributed coordination.",
-            "opener": "Two crons ran because locks expired early—the clock skew path is highlighted. How do you make leases safe?",
-            "evidence": {
-              "strong": "Explains that physical clocks can jump backward or forward, leading to premature lease expiry. Suggests using monotonic clocks or relying purely on consensus sequence numbers.",
-              "adequate": "Acknowledges the problem and suggests keeping clocks tightly synced, but doesn't fully grasp the distinction between wall time and monotonic time.",
-              "weak": "Assumes NTP keeps clocks perfectly synchronized at all times across all machines."
-            },
-            "misconceptions": [
-              {
-                "id": "ntp-perfect",
-                "pattern": "Believes NTP guarantees clocks are always perfectly synchronized across servers without jumps.",
-                "challenge": "NTP can sometimes step the clock forward or backward suddenly to correct drift. How does a sudden time jump affect our lock?"
-              }
-            ],
-            "probes": [
-              "If the server's clock jumps forward unexpectedly, what does the server believe about the client's lease?"
-            ],
-            "hints": [
-              "Think about the difference between measuring 'time of day' and using a 'stopwatch'.",
-              "If a lease expiry is tied to a specific wall-clock timestamp, a clock jump might instantly expire it."
-            ],
-            "referenceFix": "Use monotonic clocks for lease duration, require bounded skew monitoring, add guard band to TTL, and fencing tokens on side effects."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

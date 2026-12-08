@@ -1,701 +1,542 @@
 {
+  "schemaVersion": 2,
   "promptId": "leader-election",
   "packVersion": "pack-ab79821d",
   "inputsFingerprint": "d77a99c3332da6fc568483d7b7d095d27da02ae4c20c4be0b5efea1bc65cab33",
+  "design": {
+    "summary": "This architecture coordinates distributed tasks using an active leader and two standby followers. The API Gateway routes client requests to the Schedulers, which use a Consensus Store (etcd) to elect a single active leader. The leader persists job states to the State DB and dispatches work asynchronously to a Task Queue for downstream execution.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c1",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "client",
+            "label": "Client"
+          }
+        },
+        {
+          "id": "gw",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "API Gateway"
+          }
+        },
+        {
+          "id": "s1",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "worker",
+            "label": "Scheduler A"
+          }
+        },
+        {
+          "id": "s2",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "worker",
+            "label": "Scheduler B"
+          }
+        },
+        {
+          "id": "s3",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "worker",
+            "label": "Scheduler C"
+          }
+        },
+        {
+          "id": "etcd",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-etcd",
+            "label": "Consensus Store"
+          }
+        },
+        {
+          "id": "db",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-postgres",
+            "label": "State DB"
+          }
+        },
+        {
+          "id": "q",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-kafka",
+            "label": "Task Queue"
+          }
+        },
+        {
+          "id": "w1",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 170
+          },
+          "data": {
+            "kind": "worker",
+            "label": "Task Worker"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "c1",
+          "target": "gw",
+          "label": "Job Requests"
+        },
+        {
+          "id": "e2",
+          "source": "gw",
+          "target": "s1",
+          "label": "Route"
+        },
+        {
+          "id": "e3",
+          "source": "gw",
+          "target": "s2",
+          "label": "Route"
+        },
+        {
+          "id": "e4",
+          "source": "gw",
+          "target": "s3",
+          "label": "Route"
+        },
+        {
+          "id": "e5",
+          "source": "s1",
+          "target": "etcd",
+          "label": "Lease"
+        },
+        {
+          "id": "e6",
+          "source": "s2",
+          "target": "etcd",
+          "label": "Lease"
+        },
+        {
+          "id": "e7",
+          "source": "s3",
+          "target": "etcd",
+          "label": "Lease"
+        },
+        {
+          "id": "e8",
+          "source": "s1",
+          "target": "db",
+          "label": "State"
+        },
+        {
+          "id": "e9",
+          "source": "s2",
+          "target": "db",
+          "label": "State"
+        },
+        {
+          "id": "e10",
+          "source": "s3",
+          "target": "db",
+          "label": "State"
+        },
+        {
+          "id": "e11",
+          "source": "s1",
+          "target": "q",
+          "label": "Dispatch",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e12",
+          "source": "s2",
+          "target": "q",
+          "label": "Dispatch",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e13",
+          "source": "s3",
+          "target": "q",
+          "label": "Dispatch",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e14",
+          "source": "q",
+          "target": "w1",
+          "label": "Pull Tasks",
+          "data": {
+            "style": "async"
+          }
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "leader-election/deep-election",
-      "title": "Flapping Leader Churns Every 30 Seconds",
+      "id": "leader-election/follower-routing-errors",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "API Rejects 66% of Requests",
       "minutes": 3,
-      "parentAgendaItemId": "deep.election",
+      "parentAgendaItemId": "deep.discovery",
       "scenario": {
-        "symptoms": "Downstream job scheduler sees constant leader changes; duplicate cron triggers fire intermittently.",
-        "interviewerSetup": "Election timeouts are tighter than GC pauses; followers trigger elections on every long pause."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-a",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 120
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Node A"
-            }
-          },
-          {
-            "id": "node-b",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 260
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Node B"
-            }
-          },
-          {
-            "id": "node-c",
-            "type": "systemNode",
-            "position": {
-              "x": 320,
-              "y": 190
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Node C"
-            }
-          },
-          {
-            "id": "node-zk",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 190
-            },
-            "data": {
-              "kind": "kv-store",
-              "label": "Coordination Store"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-a",
-            "target": "node-zk",
-            "label": "Campaign"
-          },
-          {
-            "id": "e2",
-            "source": "node-b",
-            "target": "node-zk",
-            "label": "Campaign"
-          },
-          {
-            "id": "e3",
-            "source": "node-c",
-            "target": "node-zk",
-            "label": "Watch leader"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "Clients report that 2 out of every 3 API requests to submit jobs or check status return a '400 Bad Request: Not Leader' error. Retrying usually works after one or two attempts.",
+        "interviewerSetup": "The API Gateway round-robins traffic to all three Scheduler nodes equally. However, only the node that currently holds the etcd lease can process these requests, and followers are simply returning an error."
       },
       "incident": {
         "nodeIds": [
-          "node-a",
-          "node-b",
-          "node-zk"
-        ],
-        "edgeIds": [
-          "e1",
-          "e2"
-        ],
-        "headline": "Over-sensitive election timeouts cause spurious leader churn"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_election",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Detail how nodes decide an election is needed and how one node wins it.",
-            "opener": "How does the cluster detect that the current leader has failed, and how is a new one chosen?",
-            "evidence": {
-              "strong": "Describes heartbeats, randomised election timeouts to prevent collisions, and gathering a majority of votes or acquiring a lease.",
-              "adequate": "Mentions timeouts and voting, but misses timeout randomisation, risking election ties.",
-              "weak": "Proposes a simple ping mechanism without a formal voting phase or lease expiration."
-            },
-            "misconceptions": [
-              {
-                "id": "ip_sort",
-                "pattern": "Nodes just pinging each other and assuming the lowest IP address among the alive ones is the leader.",
-                "challenge": "What if two nodes experience different network delays and have different views of who is currently alive?"
-              }
-            ],
-            "probes": [
-              "What happens if two followers notice the leader is dead at the exact same time?",
-              "How does a node constantly prove to the others that it is still alive?"
-            ],
-            "hints": [
-              "If nodes use the exact same timeout duration, they might tie in the election.",
-              "Think about using a randomised delay before a follower starts a new election."
-            ],
-            "referenceFix": "The design includes heartbeats and randomised timeouts to reliably elect a new leader."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "leader-election/deep-split_brain",
-      "title": "Network Partition Elects Two Leaders",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.split_brain",
-      "scenario": {
-        "symptoms": "Two scheduler leaders run simultaneously assigning conflicting shard ownership during WAN blip.",
-        "interviewerSetup": "Quorum requires majority but both halves believe they have majority without fencing tokens."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-p1",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 120
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Partition A"
-            }
-          },
-          {
-            "id": "node-p2",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 260
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Partition B"
-            }
-          },
-          {
-            "id": "node-zk",
-            "type": "systemNode",
-            "position": {
-              "x": 320,
-              "y": 190
-            },
-            "data": {
-              "kind": "kv-store",
-              "label": "Coordination"
-            }
-          },
-          {
-            "id": "node-workers",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 190
-            },
-            "data": {
-              "kind": "microservice",
-              "label": "Workers"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-p1",
-            "target": "node-zk",
-            "label": "Self-elect"
-          },
-          {
-            "id": "e2",
-            "source": "node-p2",
-            "target": "node-zk",
-            "label": "Self-elect"
-          },
-          {
-            "id": "e3",
-            "source": "node-p1",
-            "target": "node-workers",
-            "label": "Assign"
-          },
-          {
-            "id": "e4",
-            "source": "node-p2",
-            "target": "node-workers",
-            "label": "Assign"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-p1",
-          "node-p2"
+          "gw",
+          "s2",
+          "s3"
         ],
         "edgeIds": [
           "e3",
           "e4"
         ],
-        "headline": "Partitioned cluster elects dual leaders without quorum fencing"
+        "headline": "Followers reject client traffic instead of routing it to the leader."
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_split_brain",
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 1,
+            "required": true,
+            "goal": "Ensure all client requests reliably reach the active leader regardless of which node the gateway initially hits.",
+            "opener": "Take a look at the API Gateway and the Scheduler replicas. Clients are seeing a 66% error rate with 'Not Leader' messages. What broke and how would you fix it?",
+            "evidence": {
+              "strong": "Identifies that the gateway is routing blindly. Proposes having followers return HTTP 307 redirects to the current leader, or transparently proxying the request to the leader internally.",
+              "adequate": "Suggests the API Gateway should only route to the leader, but lacks a clear mechanism for how the gateway immediately discovers leadership changes.",
+              "weak": "Suggests making all nodes active simultaneously to handle the traffic without errors."
+            },
+            "probes": [
+              "How exactly does a follower know which node is the current leader?",
+              "What happens to in-flight client requests right at the exact moment a leadership transition occurs?"
+            ],
+            "hints": [
+              "Only one scheduler holds the active lease at any given time.",
+              "How should a follower respond when it receives an API request it isn't authorized to process?"
+            ],
+            "referenceFix": "Implement proxying or HTTP 307 redirects at the follower level, so they automatically forward any incoming API requests to the currently active leader.",
+            "misconceptions": [
+              {
+                "id": "all.active",
+                "pattern": "Make all nodes active to handle the traffic.",
+                "challenge": "If all nodes are actively mutating state, how do we prevent them from assigning the same task to two different workers simultaneously?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "leader-election/flapping-leader-gc",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Constant Leadership Flapping",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.tuning",
+      "scenario": {
+        "symptoms": "Every few hours, cluster metrics show the active leader changing 5 to 6 times within a single minute. During this flap, job dispatch freezes entirely, though the scheduler nodes show normal CPU and memory usage.",
+        "interviewerSetup": "The lease TTL in etcd is configured too aggressively (e.g., 500ms). Normal JVM garbage collection pauses or minor network jitter cause the leader to miss its heartbeat, dropping the lease unnecessarily."
+      },
+      "incident": {
+        "nodeIds": [
+          "s1",
+          "s2",
+          "etcd"
+        ],
+        "edgeIds": [
+          "e5",
+          "e6"
+        ],
+        "headline": "Aggressive lease timeouts cause false failovers during minor process pauses."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 2,
+            "required": true,
+            "goal": "Stabilize cluster leadership by tuning timeouts to survive transient local pauses while maintaining acceptable failover times.",
+            "opener": "Look at the Schedulers and the Consensus Store. Every few hours, the cluster rapidly cycles through leaders, halting work, though CPU is fine. What's causing this flapping and how do we resolve it?",
+            "evidence": {
+              "strong": "Identifies garbage collection pauses or network jitter as the culprit. Proposes increasing the lease TTL and heartbeat interval to accommodate p99 pauses, explicitly noting the trade-off that real node crashes will take slightly longer to detect.",
+              "adequate": "Notices the timeouts are likely too short and suggests increasing them, but misses the explicit trade-off with failover latency.",
+              "weak": "Suggests adding more memory to the schedulers or scaling up the etcd cluster to process heartbeats faster."
+            },
+            "probes": [
+              "If we increase the timeout to 5 seconds to stop the flapping, what is the impact on the system when a node actually loses power?"
+            ],
+            "hints": [
+              "What local runtime events might cause a Java or Go process to pause entirely for a few hundred milliseconds?",
+              "If the lease timeout is very short, what happens to leadership during these local process pauses?"
+            ],
+            "referenceFix": "Increase the etcd lease TTL and heartbeat interval to be significantly longer than the p99 garbage collection pause, balancing stability against failover speed.",
+            "misconceptions": [
+              {
+                "id": "scale.etcd",
+                "pattern": "Scale up etcd to handle heartbeats faster.",
+                "challenge": "Etcd's CPU is completely fine. The issue is the scheduler failing to send the heartbeat packet in time. Why might the scheduler pause?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "leader-election/zombie-leader-corruption",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Zombie Leader Corrupts DB",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.fencing",
+      "scenario": {
+        "symptoms": "After a brief 30-second network glitch, the State DB contains corrupted job assignments. Logs indicate two different scheduler nodes wrote overlapping status updates to the same jobs simultaneously.",
+        "interviewerSetup": "Scheduler A was partitioned from etcd and lost its lease, so Scheduler B took over. However, Scheduler A could still talk to the State DB and didn't realize it had been deposed, resulting in split-brain writes."
+      },
+      "incident": {
+        "nodeIds": [
+          "s1",
+          "s2",
+          "db"
+        ],
+        "edgeIds": [
+          "e8",
+          "e9"
+        ],
+        "headline": "A deposed leader continues writing stale updates to the database."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 2,
+            "required": true,
+            "goal": "Prevent deposed leaders from modifying shared downstream state after a new leader has been elected.",
+            "opener": "Check out the Schedulers and the State DB. After a brief network hiccup, the DB shows conflicting updates from two different schedulers simultaneously. What failed here and how do we enforce consistency?",
+            "evidence": {
+              "strong": "Explains split-brain scenarios where a deposed leader is unaware of its status. Proposes using the consensus store's monotonically increasing term/epoch as a fencing token, and having the DB reject writes bearing older epochs.",
+              "adequate": "Suggests checking the leader status against etcd right before every DB write, but misses that the status can change between the check and the write.",
+              "weak": "Suggests using a faster network or adding a distributed lock directly on the database tables."
+            },
+            "probes": [
+              "Can you explain exactly how the State DB validates this fencing token?",
+              "Where does the epoch number come from, and how is it guaranteed to increment?"
+            ],
+            "hints": [
+              "Scheduler A was temporarily isolated from the Consensus Store but could still reach the DB. How did it behave?",
+              "How can the database definitively know that an incoming write is coming from a deposed leader?"
+            ],
+            "referenceFix": "Implement fencing tokens by appending the current etcd lease epoch to every database write. Configure the database to reject any writes bearing an epoch older than the highest one it has seen.",
+            "misconceptions": [
+              {
+                "id": "check.then.write",
+                "pattern": "Check etcd right before writing to the DB to ensure it's still leader.",
+                "challenge": "What happens if the node checks etcd, then experiences a 5-second process pause exactly before executing the DB write?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "leader-election/wall-clock-skew",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "Premature Lease Expiration",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.clocks",
+      "scenario": {
+        "symptoms": "The active scheduler frequently steps down voluntarily, logging 'Lease expired locally'. However, etcd metrics show the lease was perfectly healthy and actively renewed. The network is completely stable.",
+        "interviewerSetup": "The scheduler tracks its lease expiration locally using System.currentTimeMillis(). When the server's NTP daemon corrects the clock by moving it forward a few seconds, the scheduler mistakenly calculates that its lease has expired."
+      },
+      "incident": {
+        "nodeIds": [
+          "s1"
+        ],
+        "edgeIds": [
+          "e5"
+        ],
+        "headline": "NTP clock drift causes nodes to miscalculate their lease expiration times."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
             "stage": "incident",
             "dimension": "reliability",
             "weight": 3,
             "required": true,
-            "goal": "Ensure the system cannot elect two leaders during a network partition.",
-            "opener": "Imagine a network partition splits our cluster into two halves. How do we ensure both halves don't simultaneously elect a leader?",
+            "goal": "Ensure local time measurements for lease tracking are immune to external clock synchronizations.",
+            "opener": "Look at Scheduler A. It keeps voluntarily dropping its leadership, complaining of a locally expired lease, even though the Consensus Store is perfectly happy. What's going wrong internally and how can we prevent it?",
             "evidence": {
-              "strong": "Explains majority quorum; ensures the minority side cannot gather enough votes and forces its leader to step down.",
-              "adequate": "Mentions needing more than half the nodes to win an election, but is unclear on what the old leader on the minority side does.",
-              "weak": "Suggests relying on a secondary ping or an external arbitrator without understanding quorum principles."
+              "strong": "Identifies wall-clock drift and NTP synchronizations as the root cause. Recommends using monotonic clocks for measuring local elapsed time intervals, or relying purely on the consensus store's logical terms.",
+              "adequate": "Realizes the server clock is drifting or wrong, but vaguely suggests 'syncing the clocks better' rather than changing the time-tracking code to use a different clock type.",
+              "weak": "Assumes it is a network packet drop, a thread starvation issue, or an etcd performance bottleneck."
             },
-            "misconceptions": [
-              {
-                "id": "even_nodes",
-                "pattern": "Designing a cluster with an even number of nodes without a tie-breaker mechanism.",
-                "challenge": "If we have 4 nodes and they are partitioned into two isolated pairs, which side wins the election?"
-              }
-            ],
             "probes": [
-              "If the network splits exactly in half, how do we break the tie?",
-              "Why is it generally recommended to have an odd number of nodes in a consensus cluster?"
+              "What is the difference between a wall clock and a monotonic clock?",
+              "Why is it generally dangerous to use wall clocks for distributed coordination and timeouts?"
             ],
             "hints": [
-              "A candidate node needs to know it has the support of the majority of the total cluster.",
-              "If there are 5 nodes in total, how many votes are required to win an election?"
+              "The scheduler code uses a standard wall-clock timestamp to check elapsed time. What background OS service can change that value?",
+              "What happens to the calculated elapsed time if a daemon synchronizes the server clock forward by two seconds?"
             ],
-            "referenceFix": "The candidate correctly identified that a majority quorum prevents split-brain scenarios."
+            "referenceFix": "Replace all local lease tracking logic to use a monotonic clock instead of a wall clock, making elapsed time calculations immune to NTP drift.",
+            "misconceptions": [
+              {
+                "id": "disable.ntp",
+                "pattern": "Disable NTP so the clock stops changing abruptly.",
+                "challenge": "If you disable NTP, the clock will eventually drift significantly anyway. Is there a different time API we can use in the code that handles this?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "leader-election/deep-fencing",
-      "title": "Zombie Leader Corrupts Shared State After Failover",
-      "minutes": 4,
+      "id": "leader-election/task-duplication-failover",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Duplicate Tasks on Failover",
+      "minutes": 5,
       "parentAgendaItemId": "deep.fencing",
       "scenario": {
-        "symptoms": "After failover, old leader resumes writing job checkpoints corrupting orchestration metadata.",
-        "interviewerSetup": "New leader elected but downstream storage accepts writes from old epoch without fencing tokens."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-old",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 120
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Deposed Leader"
-            }
-          },
-          {
-            "id": "node-new",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 260
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "New Leader"
-            }
-          },
-          {
-            "id": "node-store",
-            "type": "systemNode",
-            "position": {
-              "x": 320,
-              "y": 190
-            },
-            "data": {
-              "kind": "database",
-              "label": "Shared Metadata"
-            }
-          },
-          {
-            "id": "node-zk",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 190
-            },
-            "data": {
-              "kind": "kv-store",
-              "label": "Epoch Registry"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-old",
-            "target": "node-store",
-            "label": "Stale write"
-          },
-          {
-            "id": "e2",
-            "source": "node-new",
-            "target": "node-store",
-            "label": "Valid write"
-          },
-          {
-            "id": "e3",
-            "source": "node-new",
-            "target": "node-zk",
-            "label": "Bump epoch"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "When a hard crash forces a leadership change, several jobs are executed twice by the Task Workers. Database fencing is active, but the duplicate dispatches still reach the queue.",
+        "interviewerSetup": "The leader saves state to Postgres, then enqueues the job to Kafka. If it crashes between these two steps, or if the new leader recovers and re-enqueues it, tasks are duplicated. Fencing only protects the DB, not the Queue."
       },
       "incident": {
         "nodeIds": [
-          "node-old",
-          "node-store"
+          "s1",
+          "db",
+          "q"
         ],
         "edgeIds": [
-          "e1"
+          "e8",
+          "e11"
         ],
-        "headline": "Missing fencing allows deposed leader to corrupt shared state"
+        "headline": "Partial failures between DB commits and queue dispatches cause duplicate tasks."
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_fencing",
-            "stage": "incident",
-            "dimension": "data",
-            "weight": 3,
-            "required": true,
-            "goal": "Prevent a deposed leader from successfully modifying downstream state after a new leader is elected.",
-            "opener": "What happens if a deposed leader, who was just delayed by a network pause, wakes up and tries to write to our downstream database?",
-            "evidence": {
-              "strong": "Attaches monotonically increasing term or epoch numbers to the leader; the database rejects writes with older epochs.",
-              "adequate": "Mentions epochs or versioning but relies on the leader checking its own status rather than enforcing fencing at the resource.",
-              "weak": "Assumes the new leader will politely tell the old leader to stop, or ignores downstream state corruption."
-            },
-            "misconceptions": [
-              {
-                "id": "polite_step_down",
-                "pattern": "Believing a deposed leader will always voluntarily stop what it is doing before the new leader takes action.",
-                "challenge": "What if the old leader issues a write just before it loses its lease, but the network delays the packet until after a new leader is elected?"
-              }
-            ],
-            "probes": [
-              "What if the old leader's network was just delayed, and its old write arrives at the database right now?",
-              "How does the downstream database objectively know which leader is the legitimate one?"
-            ],
-            "hints": [
-              "The new leader needs a way to announce that its authority is newer than the old leader's.",
-              "Think about attaching a version or term number to every write sent to the database."
-            ],
-            "referenceFix": "The candidate used epoch numbers as fencing tokens at the database level to reject stale writes."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "leader-election/deep-tuning",
-      "title": "Aggressive Timeouts Cause Election Storm on Latency Blip",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.tuning",
-      "scenario": {
-        "symptoms": "Brief 200ms network jitter triggers cluster-wide re-elections and 5-minute orchestration freeze.",
-        "interviewerSetup": "Heartbeat interval and election timeout tuned for 1s failover, far below p99 network latency."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-followers",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Followers"
-            }
-          },
-          {
-            "id": "node-leader",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Leader"
-            }
-          },
-          {
-            "id": "node-zk",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "kv-store",
-              "label": "Coordination"
-            }
-          },
-          {
-            "id": "node-mon",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "monitoring-dashboard",
-              "label": "Latency Metrics"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-leader",
-            "target": "node-followers",
-            "label": "Heartbeats"
-          },
-          {
-            "id": "e2",
-            "source": "node-followers",
-            "target": "node-zk",
-            "label": "Trigger election"
-          },
-          {
-            "id": "e3",
-            "source": "node-mon",
-            "target": "node-followers",
-            "label": "Ignored jitter"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-followers",
-          "node-leader"
-        ],
-        "edgeIds": [
-          "e1"
-        ],
-        "headline": "Over-tuned election timers amplify transient latency into outages"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_tuning",
+            "id": "incident.fix",
             "stage": "incident",
             "dimension": "tradeoffs",
             "weight": 3,
             "required": true,
-            "goal": "Balance the trade-off between fast failover and spurious elections caused by transient issues.",
-            "opener": "How would you tune the timeouts to achieve fast failover without triggering unnecessary elections?",
+            "goal": "Guarantee atomicity between saving the job state in the database and dispatching the job to the queue.",
+            "opener": "Focus on the Schedulers, State DB, and Task Queue. During a failover, downstream workers are executing the exact same tasks twice, despite our DB fencing tokens. What's causing this duplication and how do we ensure exactly-once dispatch?",
             "evidence": {
-              "strong": "Identifies the trade-off between heartbeat frequency, election timeout, and the risk of false positives from GC pauses or network jitter.",
-              "adequate": "Knows that shorter timeouts mean faster failover but mentions high load as the only downside.",
-              "weak": "Suggests aggressive 1-millisecond timeouts without considering network latency or CPU overhead."
+              "strong": "Identifies the partial failure window between the DB commit and the Queue dispatch. Proposes the transactional outbox pattern to atomically save the state and the intent to dispatch within Postgres, moving the Kafka publish to a background relayer.",
+              "adequate": "Identifies the dual-write risk and suggests making the downstream Task Workers idempotent, but does not solve the lack of atomicity at the source.",
+              "weak": "Suggests using a distributed 2-phase commit directly between Postgres and Kafka."
             },
-            "misconceptions": [
-              {
-                "id": "zero_latency",
-                "pattern": "Making timeouts as tight as network latency allows.",
-                "challenge": "What happens to our cluster stability if the leader experiences a 50-millisecond garbage collection pause?"
-              }
-            ],
             "probes": [
-              "What is the cost of setting the heartbeat timeout to 10 milliseconds?",
-              "How do garbage collection pauses on the node affect your timeout choice?"
+              "If we use an outbox table in Postgres, how exactly does the new leader safely resume processing it?",
+              "What are the latency trade-offs of the outbox pattern compared to dual writing?"
             ],
             "hints": [
-              "A very short timeout means fast failover but a high risk of false alarms.",
-              "Consider the typical duration of a GC pause or a transient network blip."
+              "Fencing tokens only protect the database. What protects the Kafka queue from receiving the same job twice?",
+              "If the old leader crashes after the DB commit but before the Kafka dispatch, how does the new leader recover and avoid duplicates?"
             ],
-            "referenceFix": "We discussed balancing failover speed against the risk of spurious elections."
+            "referenceFix": "Adopt the Transactional Outbox pattern: the leader writes tasks to an outbox table in the same Postgres transaction as the state update. A separate relayer process safely pushes outbox entries to Kafka.",
+            "misconceptions": [
+              {
+                "id": "kafka.txn",
+                "pattern": "Use Kafka transactions to rollback the publish if the database fails.",
+                "challenge": "Kafka transactions only span Kafka topics. How do you atomically tie a Kafka transaction to a Postgres commit without two-phase commit?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "leader-election/deep-discovery",
-      "title": "Clients Keep Sending Work to Former Leader",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.discovery",
-      "scenario": {
-        "symptoms": "After leader change, 30% of client requests still hit old node returning HTTP 409 for two minutes.",
-        "interviewerSetup": "Clients cache leader address indefinitely without watching leadership change notifications."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-client",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "client",
-              "label": "Clients"
-            }
-          },
-          {
-            "id": "node-old",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 80
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Former Leader"
-            }
-          },
-          {
-            "id": "node-new",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 220
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "New Leader"
-            }
-          },
-          {
-            "id": "node-zk",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "kv-store",
-              "label": "Leader Registry"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-client",
-            "target": "node-old",
-            "label": "Cached leader"
-          },
-          {
-            "id": "e2",
-            "source": "node-new",
-            "target": "node-zk",
-            "label": "Register"
-          },
-          {
-            "id": "e3",
-            "source": "node-client",
-            "target": "node-zk",
-            "label": "No watch"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-client",
-          "node-old"
-        ],
-        "edgeIds": [
-          "e1"
-        ],
-        "headline": "Stale client leader cache routes traffic to deposed node"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_discovery",
-            "stage": "incident",
-            "dimension": "architecture",
-            "weight": 3,
-            "required": true,
-            "goal": "Explain how clients or followers route their requests to the active leader.",
-            "opener": "Once a new leader is elected, how do the other nodes and clients find out who to talk to?",
-            "evidence": {
-              "strong": "Explains whether followers watch a consensus key or the leader broadcasts its victory, and gracefully handles client redirects.",
-              "adequate": "Mentions reading the new leader's address from a store on every request.",
-              "weak": "Assumes a hardcoded configuration or a standard load balancer that magically knows who won."
-            },
-            "misconceptions": [
-              {
-                "id": "client_polling",
-                "pattern": "Clients polling every single node continuously to find out who the leader is.",
-                "challenge": "How does that discovery approach scale as we add hundreds of clients and more nodes?"
-              }
-            ],
-            "probes": [
-              "If a client contacts a follower by mistake, how does it find the leader?",
-              "Does the leader announce itself, or do the others poll for it?"
-            ],
-            "hints": [
-              "Followers could watch the consensus store for changes to the leader key.",
-              "A reverse proxy or API gateway could keep track of the current leader and route traffic."
-            ],
-            "referenceFix": "Clients and followers discover the leader by watching the consensus store or handling redirect responses."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

@@ -1,271 +1,338 @@
 {
+  "schemaVersion": 2,
   "promptId": "lakehouse-platform",
   "packVersion": "pack-de5ab69c",
   "inputsFingerprint": "64647fae95867c255a35cfe9a49d2afd73117359bada4a6279d727628bc16f30",
+  "design": {
+    "summary": "This lakehouse architecture ingests streaming events into a Bronze layer, uses Spark ETL to clean and aggregate data into Silver and Gold layers on object storage, and manages metadata with a centralized Data Catalog. Compute is separated: a Trino cluster serves BI dashboards directly from Gold, while a Spark cluster serves ML training and logs experiments to MLFlow.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "n-events",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 40
+          },
+          "data": {
+            "kind": "stream",
+            "label": "Events Stream"
+          }
+        },
+        {
+          "id": "n-dashboards",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {
+            "kind": "dashboard",
+            "label": "BI Dashboards"
+          }
+        },
+        {
+          "id": "n-ds",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 560
+          },
+          "data": {
+            "kind": "user",
+            "label": "Data Scientists"
+          }
+        },
+        {
+          "id": "n-ingest",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-flink",
+            "label": "Flink Ingestion"
+          }
+        },
+        {
+          "id": "n-bi-cluster",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 300
+          },
+          "data": {
+            "kind": "t-trino",
+            "label": "Trino BI Cluster"
+          }
+        },
+        {
+          "id": "n-ml-cluster",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 560
+          },
+          "data": {
+            "kind": "t-spark",
+            "label": "Spark ML Cluster"
+          }
+        },
+        {
+          "id": "n-airflow",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "t-airflow",
+            "label": "Airflow"
+          }
+        },
+        {
+          "id": "n-etl-cluster",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "t-spark",
+            "label": "Spark ETL"
+          }
+        },
+        {
+          "id": "n-catalog",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "data-catalog",
+            "label": "Data Catalog"
+          }
+        },
+        {
+          "id": "n-mlflow",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 560
+          },
+          "data": {
+            "kind": "t-mlflow",
+            "label": "MLFlow"
+          }
+        },
+        {
+          "id": "n-bronze",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "data-lake",
+            "label": "Bronze Raw"
+          }
+        },
+        {
+          "id": "n-silver",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "data-lake",
+            "label": "Silver Conformed"
+          }
+        },
+        {
+          "id": "n-gold",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "data-lake",
+            "label": "Gold Aggregated"
+          }
+        },
+        {
+          "id": "n-iam",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 430
+          },
+          "data": {
+            "kind": "iam",
+            "label": "Governance & IAM"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "n-events",
+          "target": "n-ingest",
+          "label": "events",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e2",
+          "source": "n-ingest",
+          "target": "n-bronze",
+          "label": "appends"
+        },
+        {
+          "id": "e3",
+          "source": "n-ingest",
+          "target": "n-catalog",
+          "label": "commits"
+        },
+        {
+          "id": "e4",
+          "source": "n-airflow",
+          "target": "n-etl-cluster",
+          "label": "triggers"
+        },
+        {
+          "id": "e5",
+          "source": "n-etl-cluster",
+          "target": "n-bronze",
+          "label": "reads"
+        },
+        {
+          "id": "e6",
+          "source": "n-etl-cluster",
+          "target": "n-silver",
+          "label": "writes"
+        },
+        {
+          "id": "e7",
+          "source": "n-etl-cluster",
+          "target": "n-gold",
+          "label": "writes"
+        },
+        {
+          "id": "e8",
+          "source": "n-etl-cluster",
+          "target": "n-catalog",
+          "label": "commits"
+        },
+        {
+          "id": "e9",
+          "source": "n-dashboards",
+          "target": "n-bi-cluster",
+          "label": "queries"
+        },
+        {
+          "id": "e10",
+          "source": "n-bi-cluster",
+          "target": "n-catalog",
+          "label": "metadata"
+        },
+        {
+          "id": "e11",
+          "source": "n-bi-cluster",
+          "target": "n-gold",
+          "label": "reads"
+        },
+        {
+          "id": "e12",
+          "source": "n-ds",
+          "target": "n-ml-cluster",
+          "label": "trains"
+        },
+        {
+          "id": "e13",
+          "source": "n-ml-cluster",
+          "target": "n-catalog",
+          "label": "metadata"
+        },
+        {
+          "id": "e14",
+          "source": "n-ml-cluster",
+          "target": "n-silver",
+          "label": "reads"
+        },
+        {
+          "id": "e15",
+          "source": "n-ml-cluster",
+          "target": "n-mlflow",
+          "label": "logs"
+        },
+        {
+          "id": "e16",
+          "source": "n-catalog",
+          "target": "n-iam",
+          "label": "policies"
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "lakehouse-platform/deep-smallfiles",
-      "title": "Millions of Tiny Files Crush Metadata and Queries",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.smallfiles",
-      "scenario": {
-        "symptoms": "Lake queries that used to take minutes now take hours; metastore CPU pegged after streaming ingest lands micro-files.",
-        "interviewerSetup": "Streaming writers commit every few seconds creating thousands of 1MB Parquet files per table."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-stream",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "stream-processor",
-              "label": "Stream Writer"
-            }
-          },
-          {
-            "id": "node-lake",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "data-lake",
-              "label": "Delta Lake"
-            }
-          },
-          {
-            "id": "node-meta",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "registry",
-              "label": "Metastore"
-            }
-          },
-          {
-            "id": "node-compact",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "batch-job",
-              "label": "Compaction Job"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-stream",
-            "target": "node-lake",
-            "label": "Micro commits"
-          },
-          {
-            "id": "e2",
-            "source": "node-lake",
-            "target": "node-meta",
-            "label": "File listings"
-          },
-          {
-            "id": "e3",
-            "source": "node-compact",
-            "target": "node-lake",
-            "label": "Not scheduled"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-lake",
-          "node-meta"
-        ],
-        "edgeIds": [
-          "e1"
-        ],
-        "headline": "Small file problem explodes metadata and scan costs"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_smallfiles",
-            "stage": "incident",
-            "dimension": "scalability",
-            "weight": 3,
-            "required": true,
-            "goal": "Prevent and repair the small-file problem from streaming and frequent commits.",
-            "opener": "A streaming job commits to a table every minute. What happens to query speed after a month, and what do you do about it?",
-            "evidence": {
-              "strong": "Explains that frequent commits create many small files and much metadata, slowing planning and scans; sets a sensible commit interval and target file size, runs scheduled compaction and metadata cleanup, and monitors file counts per partition.",
-              "adequate": "Mentions compaction but not why small files hurt or when to run it.",
-              "weak": "Doesn't foresee any slowdown."
-            },
-            "misconceptions": [
-              {
-                "id": "small.more_compute",
-                "pattern": "Thinks more compute fixes small-file slowdowns.",
-                "challenge": "Planning a query must open metadata for a huge number of tiny files. Does a bigger cluster make that faster?"
-              }
-            ],
-            "probes": [
-              "What file size would you aim for, and why?",
-              "How do compaction and active writers avoid conflicting?"
-            ],
-            "hints": [
-              "Count the files a month of one-minute commits creates.",
-              "Rewriting many small files into fewer large ones is routine maintenance."
-            ],
-            "referenceFix": "Frequent commits create small files; tune commit size and run scheduled compaction and metadata cleanup."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "lakehouse-platform/deep-layout",
-      "title": "Unpartitioned Table Full Scans Every BI Query",
-      "minutes": 4,
+      "id": "lakehouse-platform/unpartitioned-full-scans",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "ETL Job Times Out on Full Scans",
+      "minutes": 2,
       "parentAgendaItemId": "deep.layout",
       "scenario": {
-        "symptoms": "Finance dashboards time out scanning 500TB events table for single-day filters.",
-        "interviewerSetup": "Events table lacks partition columns and Z-order; queries filter on date but scan all files."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-bi",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "BI Tool"
-            }
-          },
-          {
-            "id": "node-engine",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "warehouse",
-              "label": "Query Engine"
-            }
-          },
-          {
-            "id": "node-lake",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "data-lake",
-              "label": "Events Table"
-            }
-          },
-          {
-            "id": "node-layout",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "batch-job",
-              "label": "Layout Optimizer"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-bi",
-            "target": "node-engine",
-            "label": "Daily report"
-          },
-          {
-            "id": "e2",
-            "source": "node-engine",
-            "target": "node-lake",
-            "label": "Full scan"
-          },
-          {
-            "id": "e3",
-            "source": "node-layout",
-            "target": "node-lake",
-            "label": "No clustering"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "The daily Airflow job that aggregates Silver data into Gold times out after 4 hours. The Spark UI shows it scanning 500TB of Silver data just to process yesterday's records.",
+        "interviewerSetup": "The Silver table lacks partitioning. Queries with a date filter cannot prune files and are forced to scan the entire historical dataset."
       },
       "incident": {
         "nodeIds": [
-          "node-engine",
-          "node-lake"
+          "n-silver"
         ],
-        "edgeIds": [
-          "e2"
-        ],
-        "headline": "Missing partition layout forces petabyte scans for date filters"
+        "edgeIds": [],
+        "headline": "ETL queries scan the entire Silver table due to missing layout optimizations"
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_layout",
+            "id": "incident.fix",
             "stage": "incident",
-            "dimension": "data",
-            "weight": 3,
+            "dimension": "scalability",
+            "weight": 1,
             "required": true,
-            "goal": "Choose partitioning and clustering that match query patterns without exploding file counts.",
-            "opener": "How would you partition and lay out a large events table so common queries stay fast?",
+            "goal": "Add partitioning to enable file pruning.",
+            "opener": "The daily ETL job aggregating Silver to Gold is timing out, and Spark is pegged scanning 500TB just to process yesterday's records. What broke and how do we fix it?",
             "evidence": {
-              "strong": "Partitions coarsely (usually by day) using hidden partitioning where available, clusters or sorts within partitions on frequent filters, avoids high-cardinality partition columns, and checks pruning with query plans.",
-              "adequate": "Partitions by date but doesn't consider clustering or the cost of over-partitioning.",
-              "weak": "Partitions by user id or another high-cardinality column."
+              "strong": "Explains that the table lacks partition pruning. Fixes the issue by recreating the table with coarse partitioning (e.g., by day) so the query engine can skip irrelevant files at scan time.",
+              "adequate": "Identifies the full table scan and suggests partitioning the data by date.",
+              "weak": "Suggests adding a traditional B-Tree database index or endlessly scaling up the Spark cluster compute."
             },
-            "misconceptions": [
-              {
-                "id": "layout.by_user",
-                "pattern": "Believes partitioning by user id speeds up per-user queries.",
-                "challenge": "With tens of millions of users, how many partitions and files does one day create?"
-              }
-            ],
             "probes": [
-              "What would you do for queries that filter by customer rather than date?"
+              "What happens if we partition by a high-cardinality column like customer_id instead of date?"
             ],
             "hints": [
-              "Partitions should be few and large.",
-              "Sorting within files helps skip data too."
+              "If a query only needs data from yesterday, how does the engine know which files in object storage to download?",
+              "Look at how the Silver data is physically organized on disk. How can we group rows so the engine can skip irrelevant files?"
             ],
-            "referenceFix": "Coarse date partitions plus clustering or sorting on common filters; never partition on high-cardinality columns."
+            "referenceFix": "Partition the Silver table by date so the query engine can prune files at scan time.",
+            "misconceptions": [
+              {
+                "id": "lake.b_tree_index",
+                "pattern": "Add a database index to the date column.",
+                "challenge": "Object storage does not support traditional B-tree indexes. How do table formats like Iceberg or Delta skip data files without them?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -274,134 +341,60 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "lakehouse-platform/deep-timetravel",
-      "title": "Training Reproducibility Fails on Old Snapshot",
+      "id": "lakehouse-platform/small-files-compaction",
+      "level": 2,
+      "difficulty": "medium",
+      "title": "Millions of Tiny Files Crush Queries",
       "minutes": 3,
-      "parentAgendaItemId": "deep.timetravel",
+      "parentAgendaItemId": "deep.smallfiles",
       "scenario": {
-        "symptoms": "ML team cannot reproduce March model; time travel query returns empty after aggressive vacuum deleted history.",
-        "interviewerSetup": "Retention policy vacuums snapshots older than 7 days while compliance requires 90-day reproducibility."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-ml",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "ML Pipeline"
-            }
-          },
-          {
-            "id": "node-lake",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "data-lake",
-              "label": "Feature Table"
-            }
-          },
-          {
-            "id": "node-vacuum",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "batch-job",
-              "label": "Vacuum Job"
-            }
-          },
-          {
-            "id": "node-snap",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 300
-            },
-            "data": {
-              "kind": "t-s3",
-              "label": "Snapshot Storage"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-ml",
-            "target": "node-lake",
-            "label": "AS OF March"
-          },
-          {
-            "id": "e2",
-            "source": "node-vacuum",
-            "target": "node-lake",
-            "label": "Delete history"
-          },
-          {
-            "id": "e3",
-            "source": "node-lake",
-            "target": "node-snap",
-            "label": "Pruned files"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "Queries on the Bronze events table that took 10 seconds last month now take 5 minutes. S3 occasionally returns 503 Slow Down errors during query planning.",
+        "interviewerSetup": "Streaming ingestion commits every few seconds, creating thousands of tiny Parquet files. This bloats the table manifest, slowing down planning, and causes too many S3 GET requests."
       },
       "incident": {
         "nodeIds": [
-          "node-vacuum",
-          "node-lake"
+          "n-ingest",
+          "n-bronze"
         ],
         "edgeIds": [
           "e2"
         ],
-        "headline": "Aggressive vacuum breaks time travel reproducibility guarantees"
+        "headline": "Streaming commits create millions of tiny files that degrade read performance"
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_timetravel",
+            "id": "incident.fix",
             "stage": "incident",
             "dimension": "data",
-            "weight": 3,
+            "weight": 2,
             "required": true,
-            "goal": "Make training data reproducible on a past date while controlling snapshot retention.",
-            "opener": "A data scientist needs exactly the training data that was used on a particular date months ago. How do they get it?",
+            "goal": "Tune commit intervals and schedule regular compaction.",
+            "opener": "Bronze queries are suddenly taking 5 minutes instead of 10 seconds, and S3 is returning 503s. What is happening and how do we fix it?",
             "evidence": {
-              "strong": "Records the table snapshot ids (or tags them) used for each training run in the model registry, reads with time travel, and sets snapshot retention so needed snapshots are tagged and kept while others expire; notes that deletion obligations may require rebuilding rather than keeping old snapshots.",
-              "adequate": "Mentions time travel but not retention or recording which snapshot was used.",
-              "weak": "Copies the training data into a separate folder each time, or says it can't be done."
+              "strong": "Diagnoses the small-file problem caused by frequent streaming commits. Increases the commit interval to write larger files, and schedules a regular compaction (bin-packing) job and metadata cleanup to keep manifest sizes small.",
+              "adequate": "Identifies the small files issue and suggests running a compaction process.",
+              "weak": "Blames S3 outages, suggests buying more catalog servers, or completely disabling streaming ingestion."
             },
-            "misconceptions": [
-              {
-                "id": "tt.forever",
-                "pattern": "Thinks keeping every snapshot forever is the safe default.",
-                "challenge": "Storage keeps every old file version forever, and a user asked to be deleted. What does that mean?"
-              }
-            ],
             "probes": [
-              "How long would you keep snapshots, and who decides?"
+              "If we increase the streaming commit interval, what is the trade-off?",
+              "What happens to the old tiny files after a compaction job rewrites them into larger files?"
             ],
             "hints": [
-              "The table format already versions every commit.",
-              "Record which version a model was trained on."
+              "Think about how frequently Flink is committing data to the Bronze table and what that means for the file size in S3.",
+              "How much overhead does reading a 1MB file have compared to a 100MB file? How can we combine them?"
             ],
-            "referenceFix": "Record or tag snapshot ids per training run and read with time travel; expire untagged snapshots under a retention policy."
+            "referenceFix": "Tune the Flink commit interval to write larger files, and run scheduled compaction and snapshot expiry jobs on the Bronze table.",
+            "misconceptions": [
+              {
+                "id": "lake.scale_s3",
+                "pattern": "Scale up S3 to handle more GET requests.",
+                "challenge": "S3 is throttling us because of the request rate, but why is a single query making thousands of separate GET requests?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -410,134 +403,60 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "lakehouse-platform/deep-governance",
-      "title": "Analysts Query Raw PII Despite Column Masking Policy",
+      "id": "lakehouse-platform/bypassed-governance-pii",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Data Scientists Access Raw PII",
       "minutes": 3,
       "parentAgendaItemId": "deep.governance",
       "scenario": {
-        "symptoms": "Audit finds analysts selecting raw email column via ad-hoc SQL bypassing approved views.",
-        "interviewerSetup": "Governance tags exist in catalog but engines enforce no row/column ACLs at scan time."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-analyst",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "client",
-              "label": "Analysts"
-            }
-          },
-          {
-            "id": "node-engine",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "warehouse",
-              "label": "SQL Engine"
-            }
-          },
-          {
-            "id": "node-lake",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "data-lake",
-              "label": "Raw Tables"
-            }
-          },
-          {
-            "id": "node-gov",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "registry",
-              "label": "Policy Catalog"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-analyst",
-            "target": "node-engine",
-            "label": "Ad-hoc SQL"
-          },
-          {
-            "id": "e2",
-            "source": "node-engine",
-            "target": "node-lake",
-            "label": "Unrestricted scan"
-          },
-          {
-            "id": "e3",
-            "source": "node-gov",
-            "target": "node-engine",
-            "label": "Not enforced"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "A security audit shows users successfully running ad-hoc Spark and Trino queries to select the raw email column, even though the BI dashboard tool enforces view-level masking.",
+        "interviewerSetup": "The table format/catalog is not enforcing column-level masking at scan time. Users with direct ad-hoc access to the compute engines bypass the BI tool's application-level restrictions."
       },
       "incident": {
         "nodeIds": [
-          "node-engine",
-          "node-gov"
+          "n-catalog",
+          "n-iam"
         ],
         "edgeIds": [
-          "e2"
+          "e16"
         ],
-        "headline": "Catalog-only governance fails to block sensitive column access"
+        "headline": "Ad-hoc queries bypass BI tool restrictions to access unmasked PII"
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_governance",
+            "id": "incident.fix",
             "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
+            "dimension": "requirements",
+            "weight": 2,
             "required": true,
-            "goal": "Control access to sensitive data centrally across engines.",
-            "opener": "How do you stop analysts from seeing raw email addresses while some data scientists see hashed ones?",
+            "goal": "Enforce column masking and row filtering centrally in the data catalog.",
+            "opener": "Security flagged that users are querying unmasked emails directly via Spark and Trino. Our BI tool has view restrictions, but ad-hoc queries bypass them. How is this happening and how do we lock it down?",
             "evidence": {
-              "strong": "Tags sensitive columns in the catalog and applies policies there: column masks (hash or redact) and row filters by role, enforced for every engine through the catalog, with audit logs and lineage to find derived copies.",
-              "adequate": "Restricts whole tables or keeps separate copies with columns removed.",
-              "weak": "Uses bucket policies per team, or no access control."
+              "strong": "Identifies that application-level or view-level ACLs do not protect direct access to the query engine. Implements tag-based column masks and row filters directly in the centralized Data Catalog, ensuring consistent enforcement across Trino, Spark, and all future engines.",
+              "adequate": "Suggests applying masking rules physically in the Silver layer or locking down ad-hoc access entirely.",
+              "weak": "Suggests writing a custom proxy in front of the compute engines or trying to enforce policies inside the BI tool."
             },
-            "misconceptions": [
-              {
-                "id": "gov.bucket",
-                "pattern": "Believes object-storage bucket policies are enough access control.",
-                "challenge": "An analyst needs most columns of a table but not the email column. Can a bucket policy express that?"
-              }
-            ],
             "probes": [
-              "How do you know where else an email column was copied to?"
+              "If we configure masking in Trino, what happens when a user runs a Spark job to read the same table?",
+              "How do we manage policies efficiently if we have thousands of tables containing PII?"
             ],
             "hints": [
-              "Control access at the table and column level, not the file level.",
-              "Tags let one policy cover many tables."
+              "Where is the ad-hoc query running, and why does it not know about the BI tool's masking rules?",
+              "How can we enforce a single security policy that automatically applies whether the user queries via Trino or Spark?"
             ],
-            "referenceFix": "Tag-based column masks and row filters in the catalog, enforced for all engines, with audit and lineage."
+            "referenceFix": "Apply column masking and row-level filtering policies in the centralized Data Catalog so they are enforced consistently across all compute engines.",
+            "misconceptions": [
+              {
+                "id": "lake.physical_masking",
+                "pattern": "Physically hash or redact the emails when writing the Silver data.",
+                "challenge": "If we physically mask the data on disk, how will authorized Data Scientists train models that actually require the raw email features?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -546,143 +465,133 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "lakehouse-platform/deep-compute",
-      "title": "Massive ML Backfill Starves Interactive BI Queries",
+      "id": "lakehouse-platform/reproducibility-time-travel",
+      "level": 4,
+      "difficulty": "hard",
+      "title": "ML Reproducibility Fails",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.timetravel",
+      "scenario": {
+        "symptoms": "The ML team needs to reproduce a model trained 45 days ago for a compliance audit. The MLFlow run logs the timestamp, but when Spark queries the Silver table with 'VERSION AS OF', it throws a 'Snapshot not found' error.",
+        "interviewerSetup": "A regular table vacuum job permanently deletes snapshots older than 30 days to save costs and meet deletion compliance. The snapshot the ML team needs no longer exists on storage."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-ml-cluster",
+          "n-mlflow"
+        ],
+        "edgeIds": [
+          "e15"
+        ],
+        "headline": "Time travel query fails because the historical snapshot was vacuumed"
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "data",
+            "weight": 3,
+            "required": true,
+            "goal": "Tag training snapshots to prevent vacuuming, and handle the trade-off with legal deletion mandates.",
+            "opener": "The ML team is trying to reproduce a 45-day-old model, but their time travel query fails with 'Snapshot not found'. What deleted the data, and how do we guarantee reproducibility moving forward?",
+            "evidence": {
+              "strong": "Recognizes that the routine vacuum/retention job deleted snapshots older than 30 days. Fixes this by tagging the specific snapshots used for training, recording the snapshot ID in MLFlow, and configuring retention to spare tagged snapshots. Notes the trade-off with GDPR deletion obligations, which might legally force physical deletion and require alternative reproducibility str",
+              "adequate": "Identifies the vacuum process as the culprit and suggests extending the global retention period to 90 days.",
+              "weak": "Blames a buggy Spark job or suggests making a full manual copy of the entire Silver lake for every training run."
+            },
+            "probes": [
+              "If a user exercises their Right to be Forgotten, can we legally keep these tagged snapshots indefinitely?",
+              "Why is it better to record the snapshot ID in MLFlow rather than just a timestamp?"
+            ],
+            "hints": [
+              "Table formats keep history, but object storage isn't free. What background process cleans up old data files?",
+              "How can we tell the cleanup process that a specific historical state is important and shouldn't be deleted?"
+            ],
+            "referenceFix": "Record the table snapshot ID in MLFlow for each training run, tag the snapshot in the catalog to prevent the vacuum job from expiring it, and align the retention strategy with compliance deletion mandates.",
+            "misconceptions": [
+              {
+                "id": "lake.infinite_retention",
+                "pattern": "Disable vacuuming and keep all history forever.",
+                "challenge": "If we stream updates every few seconds and never vacuum, what happens to our S3 storage costs and query planning performance?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "lakehouse-platform/lake-concurrency-limits",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Dashboard Meltdown on Monday Morning",
       "minutes": 4,
       "parentAgendaItemId": "deep.compute",
       "scenario": {
-        "symptoms": "Executive dashboards fail during nightly feature backfill; shared cluster queues BI behind 10k Spark tasks.",
-        "interviewerSetup": "Single shared compute pool serves both interactive SQL and long batch without workload isolation."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-bi",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 120
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "BI Dashboards"
-            }
-          },
-          {
-            "id": "node-ml",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 260
-            },
-            "data": {
-              "kind": "batch-job",
-              "label": "ML Backfill"
-            }
-          },
-          {
-            "id": "node-cluster",
-            "type": "systemNode",
-            "position": {
-              "x": 320,
-              "y": 190
-            },
-            "data": {
-              "kind": "warehouse",
-              "label": "Shared Compute"
-            }
-          },
-          {
-            "id": "node-lake",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 190
-            },
-            "data": {
-              "kind": "data-lake",
-              "label": "Lake Storage"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-bi",
-            "target": "node-cluster",
-            "label": "Interactive"
-          },
-          {
-            "id": "e2",
-            "source": "node-ml",
-            "target": "node-cluster",
-            "label": "Monopolize"
-          },
-          {
-            "id": "e3",
-            "source": "node-cluster",
-            "target": "node-lake",
-            "label": "Scan data"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "At 9:00 AM on Monday, 500 concurrent sessions open the Executive Dashboard. Trino query queues hit max capacity, and latency jumps from 2s to 45s.",
+        "interviewerSetup": "Data lake query engines pull data from S3 over the network and are optimized for large scans and throughput, not hundreds of concurrent sub-second queries. High concurrency saturates the compute and S3 APIs."
       },
       "incident": {
         "nodeIds": [
-          "node-cluster",
-          "node-ml"
+          "n-dashboards",
+          "n-bi-cluster",
+          "n-gold"
         ],
         "edgeIds": [
-          "e2"
+          "e9",
+          "e11"
         ],
-        "headline": "Unisolated compute lets batch backfills starve BI workloads"
+        "headline": "High concurrent dashboard usage saturates the BI cluster and object storage"
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_compute",
+            "id": "incident.fix",
             "stage": "incident",
-            "dimension": "scalability",
+            "dimension": "architecture",
             "weight": 3,
             "required": true,
-            "goal": "Serve BI and ML workloads without one starving the other.",
-            "opener": "Should dashboards query the lake directly or a warehouse copy, and how do you keep a big backfill from slowing every report?",
+            "goal": "Introduce a fast serving layer (cache or OLAP database) to handle high concurrency.",
+            "opener": "Monday morning, 500 execs logged into the dashboard. Trino queues are full and latency spiked to 45s. Why is the lakehouse struggling, and how do we serve this workload?",
             "evidence": {
-              "strong": "Separates compute per workload (ETL, BI SQL engine, ML Spark) over the same storage, autoscaled; serves BI from gold tables with a SQL engine and caching, or copies gold into a warehouse when concurrency and latency demand it; explains the trade-off.",
-              "adequate": "Separates compute but doesn't say how BI gets interactive latency.",
-              "weak": "Runs everything on one shared cluster."
+              "strong": "Diagnoses that data lake engines querying S3 over the network are optimized for throughput, not high-concurrency point queries. Solves the bottleneck by syncing the aggregated Gold data to a fast OLAP database/data warehouse (e.g., ClickHouse) or adding a semantic caching layer (e.g., Redis) to absorb the dashboard concurrency. Explains the trade-off of pipeline complexity and ",
+              "adequate": "Identifies the concurrency limit of Trino/S3 and suggests migrating the dashboard workload to a traditional data warehouse.",
+              "weak": "Suggests re-partitioning the data again or just endlessly adding more Trino worker nodes."
             },
-            "misconceptions": [
-              {
-                "id": "compute.one_cluster",
-                "pattern": "Thinks one big shared cluster is simplest and fine.",
-                "challenge": "A two-year backfill starts at nine in the morning. What happens to the CEO's dashboard?"
-              }
-            ],
             "probes": [
-              "When would a warehouse copy of gold tables be worth it?"
+              "If we add an OLAP database as a serving layer, how does that affect our goal of having a 'single source of truth'?",
+              "How do we handle cache invalidation or data syncing if the underlying Gold table is updated intraday?"
             ],
             "hints": [
-              "Storage and compute can scale separately here.",
-              "Different workloads deserve different engines and capacity."
+              "Think about where the data actually lives. Every time an executive loads the dashboard, Trino has to make network calls to S3.",
+              "Object storage is great for throughput but terrible for latency. How do web applications normally handle high-concurrency read-heavy traffic?"
             ],
-            "referenceFix": "Separate compute per workload on shared storage; BI from gold via a SQL engine and caching, or a warehouse copy when needed."
+            "referenceFix": "Implement a serving layer by adding a semantic cache or syncing the required Gold tables into a high-concurrency OLAP data warehouse.",
+            "misconceptions": [
+              {
+                "id": "lake.infinite_trino",
+                "pattern": "Autoscale the Trino cluster to 1000 nodes to handle the traffic.",
+                "challenge": "Even with infinite compute, what happens to S3 when 500 concurrent queries all try to list and fetch files over the network at the exact same time?"
+              }
+            ]
           }
         ],
         "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
+          "incident": 0.8,
+          "wrap_up": 0.2
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }

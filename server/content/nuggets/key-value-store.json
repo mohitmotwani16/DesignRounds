@@ -1,404 +1,330 @@
 {
+  "schemaVersion": 2,
   "promptId": "key-value-store",
   "packVersion": "pack-f1037e49",
   "inputsFingerprint": "4ccfa9b4f3a7bb53def0b2c20a071b83cb4dfdd5ea50164c947c3db063d4dc9d",
+  "design": {
+    "summary": "This architecture represents a decentralized, distributed key-value store. Clients connect via a smart router to a Coordinator node, which manages local writes and replicates data to Replica nodes. Background processes handle membership gossip, Merkle-tree based anti-entropy synchronization, and hinted handoff for transient failures.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "client",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 170
+          },
+          "data": {
+            "kind": "client",
+            "label": "Client"
+          }
+        },
+        {
+          "id": "router",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 170
+          },
+          "data": {
+            "kind": "router",
+            "label": "Smart Router"
+          }
+        },
+        {
+          "id": "node-coord",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 40
+          },
+          "data": {
+            "kind": "microservice",
+            "label": "Coordinator Node"
+          }
+        },
+        {
+          "id": "node-r1",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 170
+          },
+          "data": {
+            "kind": "microservice",
+            "label": "Replica Node 1"
+          }
+        },
+        {
+          "id": "node-r2",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "microservice",
+            "label": "Replica Node 2"
+          }
+        },
+        {
+          "id": "storage-coord",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "local-cache",
+            "label": "LSM Engine"
+          }
+        },
+        {
+          "id": "storage-r1",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "local-cache",
+            "label": "LSM Engine"
+          }
+        },
+        {
+          "id": "storage-r2",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "local-cache",
+            "label": "LSM Engine"
+          }
+        },
+        {
+          "id": "gossip",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "service-discovery",
+            "label": "Gossip Membership"
+          }
+        },
+        {
+          "id": "merkle",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "batch-job",
+            "label": "Anti-Entropy Sync"
+          }
+        },
+        {
+          "id": "handoff",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "queue",
+            "label": "Hinted Handoff"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "client",
+          "target": "router",
+          "label": "reads/writes"
+        },
+        {
+          "id": "e2",
+          "source": "router",
+          "target": "node-coord",
+          "label": "route"
+        },
+        {
+          "id": "e3",
+          "source": "node-coord",
+          "target": "storage-coord",
+          "label": "write"
+        },
+        {
+          "id": "e4",
+          "source": "node-coord",
+          "target": "node-r1",
+          "label": "replicate"
+        },
+        {
+          "id": "e5",
+          "source": "node-coord",
+          "target": "node-r2",
+          "label": "replicate"
+        },
+        {
+          "id": "e6",
+          "source": "node-r1",
+          "target": "storage-r1",
+          "label": "write"
+        },
+        {
+          "id": "e7",
+          "source": "node-r2",
+          "target": "storage-r2",
+          "label": "write"
+        },
+        {
+          "id": "e8",
+          "source": "node-coord",
+          "target": "gossip",
+          "label": "ping",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e9",
+          "source": "node-r1",
+          "target": "gossip",
+          "label": "ping",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e10",
+          "source": "node-r2",
+          "target": "gossip",
+          "label": "ping",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e11",
+          "source": "node-coord",
+          "target": "merkle",
+          "label": "compare",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e12",
+          "source": "node-r1",
+          "target": "merkle",
+          "label": "compare",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e13",
+          "source": "node-r2",
+          "target": "merkle",
+          "label": "compare",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e14",
+          "source": "node-coord",
+          "target": "handoff",
+          "label": "enqueue",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e15",
+          "source": "handoff",
+          "target": "node-r1",
+          "label": "deliver",
+          "data": {
+            "style": "async"
+          }
+        },
+        {
+          "id": "e16",
+          "source": "handoff",
+          "target": "node-r2",
+          "label": "deliver",
+          "data": {
+            "style": "async"
+          }
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "key-value-store/deep-partitioning",
-      "title": "Cluster Rebalance Drops 15% of Keys During Scale-Out",
-      "minutes": 4,
-      "parentAgendaItemId": "deep.partitioning",
-      "scenario": {
-        "symptoms": "Adding nodes during peak causes GET misses and 404 spikes; clients hit wrong owners after ring change.",
-        "interviewerSetup": "Consistent hash ring rebalances without virtual nodes; only minimal key migration protocol implemented."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-client",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "client",
-              "label": "Clients"
-            }
-          },
-          {
-            "id": "node-router",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Client Library"
-            }
-          },
-          {
-            "id": "node-a",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 80
-            },
-            "data": {
-              "kind": "kv-store",
-              "label": "Node A"
-            }
-          },
-          {
-            "id": "node-b",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 220
-            },
-            "data": {
-              "kind": "kv-store",
-              "label": "Node B"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-client",
-            "target": "node-router",
-            "label": "GET key"
-          },
-          {
-            "id": "e2",
-            "source": "node-router",
-            "target": "node-a",
-            "label": "Stale route"
-          },
-          {
-            "id": "e3",
-            "source": "node-router",
-            "target": "node-b",
-            "label": "New owner"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-router",
-          "node-a"
-        ],
-        "edgeIds": [
-          "e2"
-        ],
-        "headline": "Improper consistent hashing migration routes reads to wrong nodes"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_partitioning",
-            "stage": "incident",
-            "dimension": "data",
-            "weight": 3,
-            "required": true,
-            "goal": "Explain consistent hashing with virtual nodes to distribute data and enable scaling.",
-            "opener": "How do you decide which node stores the data for a given key?",
-            "evidence": {
-              "strong": "Explains consistent hashing and virtual nodes, showing how adding a node only affects neighbours.",
-              "adequate": "Mentions consistent hashing but struggles to explain how data rebalances when a node is added.",
-              "weak": "Suggests modulo hashing, requiring a full cluster reshuffle on scaling."
-            },
-            "misconceptions": [
-              {
-                "id": "modulo",
-                "pattern": "Using key hash modulo N to find the node.",
-                "challenge": "What happens to existing data when we add a new node to the cluster?"
-              }
-            ],
-            "probes": [
-              "How do we prevent hot spots if one node happens to get a much larger range of the hash space?"
-            ],
-            "hints": [
-              "What if each physical machine appeared on the ring in multiple different places?"
-            ],
-            "referenceFix": "The candidate used consistent hashing with virtual nodes for partitioning."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "key-value-store/deep-replication",
-      "title": "Single Replica Loss Causes Durability Incident",
-      "minutes": 4,
+      "id": "key-value-store/w1-data-loss",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Node Crash Causes Data Loss",
+      "minutes": 2,
       "parentAgendaItemId": "deep.replication",
       "scenario": {
-        "symptoms": "Disk failure on one node permanently loses writes that were acknowledged with W=1.",
-        "interviewerSetup": "Replication factor is 3 but coordinator acknowledges after first local write without quorum."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-coord",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Coordinator"
-            }
-          },
-          {
-            "id": "node-r1",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 80
-            },
-            "data": {
-              "kind": "kv-store",
-              "label": "Replica 1"
-            }
-          },
-          {
-            "id": "node-r2",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 220
-            },
-            "data": {
-              "kind": "kv-store",
-              "label": "Replica 2"
-            }
-          },
-          {
-            "id": "node-r3",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "kv-store",
-              "label": "Replica 3"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-coord",
-            "target": "node-r1",
-            "label": "W=1 ACK"
-          },
-          {
-            "id": "e2",
-            "source": "node-coord",
-            "target": "node-r2",
-            "label": "Async"
-          },
-          {
-            "id": "e3",
-            "source": "node-coord",
-            "target": "node-r3",
-            "label": "Async"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "A node restarts after a crash. We discover that hundreds of writes that clients received a \"200 OK\" for are permanently missing from the database.",
+        "interviewerSetup": "The system is configured with a write quorum of W=1. The coordinator writes locally and immediately acks the client before replicating. If the coordinator crashes before flushing or replicating, data is lost."
       },
       "incident": {
         "nodeIds": [
           "node-coord",
-          "node-r1"
+          "storage-coord"
         ],
         "edgeIds": [
-          "e1"
-        ],
-        "headline": "Sub-quorum writes acknowledged before durable replication"
-      },
-      "miniPack": {
-        "agenda": [
-          {
-            "id": "incident.fix_replication",
-            "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
-            "required": true,
-            "goal": "Describe replication factor, preference lists, and reading/writing to a quorum.",
-            "opener": "How does the system ensure data survives if the node holding it goes down?",
-            "evidence": {
-              "strong": "Defines replication factor N, explains tunable R and W quorums, and calculates R+W>N for strong consistency.",
-              "adequate": "Suggests replicating data to multiple nodes but does not articulate how reads and writes coordinate across them.",
-              "weak": "Has the coordinator ack the write before replicating, risking data loss on failure."
-            },
-            "misconceptions": [
-              {
-                "id": "sync-all",
-                "pattern": "Writing synchronously to all replicas before acknowledging.",
-                "challenge": "If one replica has a failed disk and cannot write, does the entire put request fail?"
-              }
-            ],
-            "probes": [
-              "How many nodes need to acknowledge a write before we return success to the client?",
-              "What if we want to prioritize latency over consistency?"
-            ],
-            "hints": [
-              "Have you heard of the terms read quorum and write quorum?"
-            ],
-            "referenceFix": "The candidate defined a replication scheme using R and W quorums."
-          }
-        ],
-        "pacing": {
-          "incident": 0.85,
-          "wrap_up": 0.15
-        }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "key-value-store/deep-conflict",
-      "title": "Concurrent Puts Last-Writer-Wins Loses Updates",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.conflict",
-      "scenario": {
-        "symptoms": "Cart counters intermittently revert; two clients increment same key and one update vanishes.",
-        "interviewerSetup": "Conflict resolution uses blind last-write-wins without vector clocks or merge functions."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-c1",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 120
-            },
-            "data": {
-              "kind": "client",
-              "label": "Client A"
-            }
-          },
-          {
-            "id": "node-c2",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 260
-            },
-            "data": {
-              "kind": "client",
-              "label": "Client B"
-            }
-          },
-          {
-            "id": "node-coord",
-            "type": "systemNode",
-            "position": {
-              "x": 320,
-              "y": 190
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Coordinator"
-            }
-          },
-          {
-            "id": "node-r1",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 190
-            },
-            "data": {
-              "kind": "kv-store",
-              "label": "Replica Set"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-c1",
-            "target": "node-coord",
-            "label": "PUT v=3"
-          },
-          {
-            "id": "e2",
-            "source": "node-c2",
-            "target": "node-coord",
-            "label": "PUT v=4"
-          },
-          {
-            "id": "e3",
-            "source": "node-coord",
-            "target": "node-r1",
-            "label": "LWW overwrite"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
-      },
-      "incident": {
-        "nodeIds": [
-          "node-coord",
-          "node-r1"
-        ],
-        "edgeIds": [
+          "e2",
           "e3"
         ],
-        "headline": "Last-write-wins conflict policy drops concurrent counter updates"
+        "headline": "Acknowledged writes are lost after a node crash."
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_conflict",
+            "id": "incident.fix",
             "stage": "incident",
-            "dimension": "data",
-            "weight": 3,
+            "dimension": "reliability",
+            "weight": 1,
             "required": true,
-            "goal": "Handle concurrent writes using vector clocks or timestamps and explain how conflicts are resolved.",
-            "opener": "What happens if two clients write to the same key at exactly the same time?",
+            "goal": "Ensure writes are durable by requiring a majority quorum before acknowledging.",
+            "opener": "Clients are complaining that their successful writes vanished after a node restart. Looking at the coordinator and its storage, what broke and how do we fix it?",
             "evidence": {
-              "strong": "Proposes vector clocks to detect concurrent updates and passes both versions to the client to resolve.",
-              "adequate": "Chooses last-writer-wins with timestamps, explicitly acknowledging that some data will be lost.",
-              "weak": "Assumes a centralized lock or database will prevent conflicts, missing the distributed nature of the system."
+              "strong": "Identifies W=1 as the cause and changes to W > N/2 (e.g., W=2 for N=3) so the coordinator waits for replica acks.",
+              "adequate": "Changes W to a higher number to ensure replication.",
+              "weak": "Suggests doing synchronous replication to all nodes or adding more disk space."
             },
-            "misconceptions": [
-              {
-                "id": "wall-clock",
-                "pattern": "Assuming physical timestamps across nodes are perfectly synchronized.",
-                "challenge": "What if the clock on node A is running 50 milliseconds faster than node B?"
-              }
-            ],
             "probes": [
-              "If we accept both writes to remain available, how do we merge them later?"
+              "What happens to write latency when we increase W?"
             ],
             "hints": [
-              "Instead of relying on timestamps, can we track the history of updates using version numbers per node?"
+              "If the client gets a 200 OK immediately after the coordinator gets the request, who actually has the data?",
+              "What happens if the coordinator dies before talking to the replicas?"
             ],
-            "referenceFix": "The candidate addressed conflict resolution using vector clocks."
+            "referenceFix": "Set the write quorum to W > N/2. The coordinator must wait for successful acknowledgements from a quorum of replicas before returning 200 OK to the client.",
+            "misconceptions": [
+              {
+                "id": "replication.sync_all",
+                "pattern": "Wait for all replicas to acknowledge the write (W=N).",
+                "challenge": "If we wait for all replicas, what happens to availability if just one replica is down for maintenance?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -407,133 +333,60 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "key-value-store/deep-repair",
-      "title": "Anti-Entropy Never Runs; Replica Divergence Grows",
+      "id": "key-value-store/scale-out-hotspot",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Cluster Scale-Out Causes Hotspot",
       "minutes": 3,
-      "parentAgendaItemId": "deep.repair",
+      "parentAgendaItemId": "deep.partitioning",
       "scenario": {
-        "symptoms": "Weekly consistency audit finds 0.3% key mismatch across replicas; manual rebuild required.",
-        "interviewerSetup": "Read repair is off and background Merkle-tree anti-entropy jobs are disabled to save CPU."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-r1",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "kv-store",
-              "label": "Replica 1"
-            }
-          },
-          {
-            "id": "node-r2",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "kv-store",
-              "label": "Replica 2"
-            }
-          },
-          {
-            "id": "node-r3",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 150
-            },
-            "data": {
-              "kind": "kv-store",
-              "label": "Replica 3"
-            }
-          },
-          {
-            "id": "node-repair",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 300
-            },
-            "data": {
-              "kind": "batch-job",
-              "label": "Repair Scheduler"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-r1",
-            "target": "node-r2",
-            "label": "Divergent"
-          },
-          {
-            "id": "e2",
-            "source": "node-repair",
-            "target": "node-r1",
-            "label": "Disabled"
-          },
-          {
-            "id": "e3",
-            "source": "node-repair",
-            "target": "node-r3",
-            "label": "Disabled"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "We added a 4th node to our 3-node cluster. Immediately, cache misses spiked and the new node's CPU hit 100%, while the other three nodes dropped in utilization.",
+        "interviewerSetup": "The cluster uses standard consistent hashing (one token per node). Adding a node splits one large partition in half, transferring massive amounts of keys instantly and creating an uneven distribution."
       },
       "incident": {
         "nodeIds": [
-          "node-repair",
+          "router",
+          "node-coord",
           "node-r1"
         ],
         "edgeIds": [
           "e2"
         ],
-        "headline": "Disabled repair paths allow silent long-term replica divergence"
+        "headline": "Adding a node severely unbalances cluster load."
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_repair",
+            "id": "incident.fix",
             "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
+            "dimension": "scalability",
+            "weight": 1,
             "required": true,
-            "goal": "Explain how nodes catch up after a failure using hinted handoff and anti-entropy.",
-            "opener": "If a node is down for a few hours and then comes back up, how does it get the writes it missed?",
+            "goal": "Distribute data evenly during scale-out using virtual nodes.",
+            "opener": "Adding a new node to the cluster caused it to immediately become a massive hotspot while others went idle. Looking at the router and the nodes, what broke and how do we fix the rebalancing?",
             "evidence": {
-              "strong": "Combines hinted handoff for quick transient failure recovery with Merkle trees for background anti-entropy sync.",
-              "adequate": "Suggests a background process to compare data but does not optimize how the comparison is done.",
-              "weak": "Assumes the node just stays empty or relies entirely on read-repair."
+              "strong": "Explains that standard consistent hashing assigns too large of a continuous range to the new node, and introduces virtual nodes to interleave partitions evenly.",
+              "adequate": "Suggests using virtual nodes to balance the hash ring.",
+              "weak": "Suggests manually moving keys or doing a round-robin load balancing."
             },
-            "misconceptions": [
-              {
-                "id": "full-scan",
-                "pattern": "Scanning and comparing all keys between two nodes to find differences.",
-                "challenge": "If the nodes hold a terabyte of data each, how much network bandwidth will comparing all keys take?"
-              }
-            ],
             "probes": [
-              "How can we quickly check if two nodes have exactly the same data without sending the data itself?"
+              "How does the number of virtual nodes affect the metadata size in the router?"
             ],
             "hints": [
-              "Is there a data structure that hashes ranges of data into a tree to easily spot differences?"
+              "In standard consistent hashing, when a new node joins, whose keys does it take over?",
+              "Instead of each physical node having one spot on the ring, could it have many?"
             ],
-            "referenceFix": "The candidate proposed Merkle trees and hinted handoff for replica repair."
+            "referenceFix": "Implement virtual nodes (vnodes). Each physical node is assigned multiple randomly distributed tokens on the hash ring, ensuring an even distribution of keys and gradual rebalancing when nodes are added.",
+            "misconceptions": [
+              {
+                "id": "hashing.modulo",
+                "pattern": "Change to modulo hashing (hash(key) % N).",
+                "challenge": "If we use modulo N, what percentage of our keys will need to move when N changes from 3 to 4?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -542,133 +395,61 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "key-value-store/deep-membership",
-      "title": "Gossip Failure Leaves Phantom Nodes in Ring",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.membership",
+      "id": "key-value-store/concurrent-writes-lost",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Concurrent Updates Lose Cart Items",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.conflict",
       "scenario": {
-        "symptoms": "New nodes never receive traffic; routing table still lists decommissioned hosts as alive.",
-        "interviewerSetup": "Membership gossip stops after network partition; no centralized seed or failure detector cleanup."
-      },
-      "diagram": {
-        "nodes": [
-          {
-            "id": "node-seed",
-            "type": "systemNode",
-            "position": {
-              "x": 80,
-              "y": 150
-            },
-            "data": {
-              "kind": "service-discovery",
-              "label": "Seed Nodes"
-            }
-          },
-          {
-            "id": "node-gossip",
-            "type": "systemNode",
-            "position": {
-              "x": 300,
-              "y": 150
-            },
-            "data": {
-              "kind": "app-server",
-              "label": "Gossip Protocol"
-            }
-          },
-          {
-            "id": "node-new",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 80
-            },
-            "data": {
-              "kind": "kv-store",
-              "label": "New Node"
-            }
-          },
-          {
-            "id": "node-dead",
-            "type": "systemNode",
-            "position": {
-              "x": 520,
-              "y": 220
-            },
-            "data": {
-              "kind": "kv-store",
-              "label": "Dead Node"
-            }
-          }
-        ],
-        "edges": [
-          {
-            "id": "e1",
-            "source": "node-seed",
-            "target": "node-gossip",
-            "label": "Bootstrap"
-          },
-          {
-            "id": "e2",
-            "source": "node-gossip",
-            "target": "node-dead",
-            "label": "Still alive"
-          },
-          {
-            "id": "e3",
-            "source": "node-gossip",
-            "target": "node-new",
-            "label": "Unknown"
-          }
-        ],
-        "viewport": {
-          "x": 0,
-          "y": 0,
-          "zoom": 1
-        }
+        "symptoms": "Users report items vanishing from their shopping carts. When two users in a shared account add items simultaneously, one of the updates is often silently dropped.",
+        "interviewerSetup": "The system uses Last-Write-Wins (LWW) with wall-clock timestamps. Concurrent updates to the same key blindly overwrite each other depending on slight clock drift."
       },
       "incident": {
         "nodeIds": [
-          "node-gossip",
-          "node-dead"
+          "node-coord",
+          "node-r1",
+          "node-r2"
         ],
         "edgeIds": [
-          "e2"
+          "e4",
+          "e5"
         ],
-        "headline": "Stale membership gossip routes requests to dead nodes"
+        "headline": "Simultaneous cart updates overwrite each other due to LWW."
       },
       "miniPack": {
         "agenda": [
           {
-            "id": "incident.fix_membership",
+            "id": "incident.fix",
             "stage": "incident",
-            "dimension": "reliability",
-            "weight": 3,
+            "dimension": "data",
+            "weight": 2,
             "required": true,
-            "goal": "Explain how nodes discover each other and detect failures using a gossip protocol.",
-            "opener": "How does the cluster know which nodes are currently healthy and participating?",
+            "goal": "Detect concurrent updates using vector clocks and let the client resolve conflicts.",
+            "opener": "Users are reporting that concurrent updates to their shopping carts are silently dropping items. Looking at the coordinator and the replicas, what broke and how do we fix it?",
             "evidence": {
-              "strong": "Explains a decentralized gossip protocol where nodes exchange state and detect failures via missing heartbeats.",
-              "adequate": "Mentions heartbeats but relies on a central coordinator to manage cluster state.",
-              "weak": "Assumes static configuration where all nodes always know each other."
+              "strong": "Identifies wall-clock LWW as the flaw, proposes vector clocks to detect concurrent divergence, and returns siblings to the client for reconciliation.",
+              "adequate": "Suggests using vector clocks or returning multiple versions to the client.",
+              "weak": "Suggests using a distributed lock or NTP time syncing."
             },
-            "misconceptions": [
-              {
-                "id": "central-registry",
-                "pattern": "Using a single registry database for all node health checks.",
-                "challenge": "If that single registry goes down, how do nodes know who is alive?"
-              }
-            ],
             "probes": [
-              "How can nodes share this information without a central server?"
+              "What is the trade-off in payload size and client complexity when using vector clocks?"
             ],
             "hints": [
-              "How does a rumor spread in a crowd without a central announcement?"
+              "How do replicas know if two writes happened concurrently or sequentially?",
+              "If the database can't know which cart update is correct, who should make that decision?"
             ],
-            "referenceFix": "The candidate explained cluster membership using a gossip protocol."
+            "referenceFix": "Replace wall-clock Last-Write-Wins with Vector Clocks. When the system detects concurrent causal divergence, it stores both versions (siblings) and returns them to the client on the next read for application-level resolution.",
+            "misconceptions": [
+              {
+                "id": "conflict.ntp",
+                "pattern": "Sync all server clocks perfectly using NTP and keep Last-Write-Wins.",
+                "challenge": "Even if clocks were perfectly synced, what happens if two requests literally arrive at the exact same millisecond? Who wins?"
+              }
+            ]
           }
         ],
         "pacing": {
@@ -677,7 +458,133 @@
         }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
+    },
+    {
+      "id": "key-value-store/anti-entropy-cpu-spike",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Anti-Entropy Sync Saturates Network",
+      "minutes": 4,
+      "parentAgendaItemId": "deep.repair",
+      "scenario": {
+        "symptoms": "Replicas drift by 0.5% a week. When our weekly anti-entropy job runs, the 10Gbps network saturates, and read latencies jump 400%.",
+        "interviewerSetup": "The anti-entropy sync is implemented naively, streaming all keys or full logs across the network to compare them. It lacks a hierarchical hash structure."
+      },
+      "incident": {
+        "nodeIds": [
+          "merkle",
+          "node-r1",
+          "node-r2"
+        ],
+        "edgeIds": [
+          "e12",
+          "e13"
+        ],
+        "headline": "Comparing replica state transfers massive amounts of data."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Optimize replica synchronization using Merkle trees to minimize data transfer.",
+            "opener": "Replicas drift over time, and our weekly anti-entropy sync is saturating the 10Gbps network and destroying read latency. Looking at the sync process and the replicas, what broke and how do we optimize it?",
+            "evidence": {
+              "strong": "Proposes Merkle trees so nodes only exchange root hashes, drilling down only into branches that mismatch to fetch the exact differing keys. Notes the CPU trade-off.",
+              "adequate": "Suggests hashing the data or using Merkle trees to find differences quickly.",
+              "weak": "Suggests stopping the job entirely or just copying the whole database over on weekends."
+            },
+            "probes": [
+              "What is the cost of maintaining the Merkle tree during normal write operations?"
+            ],
+            "hints": [
+              "Is there a way to mathematically prove two large datasets are identical without sending the data itself?",
+              "If a hash of the entire dataset doesn't match, how can we subdivide it to find the exact differing keys?"
+            ],
+            "referenceFix": "Implement Merkle Trees (hierarchical hash trees) for anti-entropy. Nodes compare root hashes first; if they differ, they traverse down the tree to isolate and transfer only the specific blocks that are out of sync, saving massive network bandwidth.",
+            "misconceptions": [
+              {
+                "id": "repair.full_copy",
+                "pattern": "Just zip the database files and send them over rsync.",
+                "challenge": "If only 5 keys out of 1 billion are out of sync, how much data are we transferring with rsync over a running database?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "key-value-store/split-brain-partition",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Network Partition Causes Split Brain",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.splitbrain",
+      "scenario": {
+        "symptoms": "A network switch failed, splitting the cluster in half. Writes succeeded on both sides for the same keys. When the network healed, data was corrupted and strict consistency was violated.",
+        "interviewerSetup": "Sloppy quorums and hinted handoff are allowing writes to minority partitions to succeed locally, violating strict quorum (R+W > N) and creating split-brain divergence."
+      },
+      "incident": {
+        "nodeIds": [
+          "router",
+          "node-coord",
+          "handoff"
+        ],
+        "edgeIds": [
+          "e2",
+          "e14"
+        ],
+        "headline": "Sloppy quorums allow writes on both sides of a partition."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "tradeoffs",
+            "weight": 3,
+            "required": true,
+            "goal": "Enforce strict quorums and reject writes in minority partitions to guarantee consistency.",
+            "opener": "A recent network partition caused a massive split-brain scenario where strict consistency was violated across the datacenters. Looking at the coordinator and the hinted handoff queue, what failed and how do we enforce strict consistency?",
+            "evidence": {
+              "strong": "Identifies that sloppy quorums/hinted handoff allowed minority writes. Fixes it by enforcing strict R+W > N quorums using only the preference list, rejecting writes if a true quorum is unreachable, and explains the CAP trade-off (loss of availability).",
+              "adequate": "Disables hinted handoff and requires a strict majority to acknowledge writes.",
+              "weak": "Suggests making the network more reliable or routing all traffic to one node."
+            },
+            "probes": [
+              "By enforcing strict quorums, what specific metric will degrade during a network partition?"
+            ],
+            "hints": [
+              "If we have 3 nodes, and a partition isolates 1 node from the other 2, should that single node accept writes?",
+              "What feature temporarily accepts writes on behalf of unreachable nodes, and should it be on if we want strict consistency?"
+            ],
+            "referenceFix": "To guarantee strong consistency, disable sloppy quorums and hinted handoff. Enforce a strict quorum (R+W > N) among the key's true preference list. The minority partition must reject writes, trading availability for consistency during a network failure.",
+            "misconceptions": [
+              {
+                "id": "partition.handoff",
+                "pattern": "Just use Hinted Handoff to save the writes and replay them later.",
+                "challenge": "If we use hinted handoff on both sides of the partition, what happens when the partition heals and both sides replay conflicting updates to the same key?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
+      },
+      "status": "published",
+      "source": "generated"
     }
   ]
 }

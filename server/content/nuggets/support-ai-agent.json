@@ -1,267 +1,583 @@
 {
+  "schemaVersion": 2,
   "promptId": "support-ai-agent",
   "packVersion": "pack-d090fd8d",
   "inputsFingerprint": "b699f0b17e3807724cbc902e2826cd55690c9f9e091b93fb4f6a0e480a5b79a7",
+  "design": {
+    "summary": "This architecture routes customer chats through an API Gateway to an AI Agent Orchestrator. The Orchestrator queries an LLM and uses a Policy Layer to invoke tools like fetching orders or issuing refunds. If the AI cannot resolve the issue, a Handoff service escalates the session context to a human agent desktop.",
+    "diagram": {
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 0.8
+      },
+      "nodes": [
+        {
+          "id": "c-app",
+          "type": "systemNode",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {
+            "kind": "client",
+            "label": "Customer App"
+          }
+        },
+        {
+          "id": "n-gateway",
+          "type": "systemNode",
+          "position": {
+            "x": 290,
+            "y": 300
+          },
+          "data": {
+            "kind": "api-gateway",
+            "label": "Chat Gateway"
+          }
+        },
+        {
+          "id": "n-agent",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 300
+          },
+          "data": {
+            "kind": "ai-agent",
+            "label": "Agent Orchestrator"
+          }
+        },
+        {
+          "id": "n-session",
+          "type": "systemNode",
+          "position": {
+            "x": 540,
+            "y": 430
+          },
+          "data": {
+            "kind": "kv-store",
+            "label": "Session Cache"
+          }
+        },
+        {
+          "id": "n-handoff",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 40
+          },
+          "data": {
+            "kind": "service",
+            "label": "Handoff Service"
+          }
+        },
+        {
+          "id": "n-guard",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 170
+          },
+          "data": {
+            "kind": "guardrails",
+            "label": "Guardrails"
+          }
+        },
+        {
+          "id": "n-policy",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 300
+          },
+          "data": {
+            "kind": "auth-service",
+            "label": "Policy Layer"
+          }
+        },
+        {
+          "id": "n-llm",
+          "type": "systemNode",
+          "position": {
+            "x": 790,
+            "y": 430
+          },
+          "data": {
+            "kind": "llm",
+            "label": "LLM Provider"
+          }
+        },
+        {
+          "id": "c-staff",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 40
+          },
+          "data": {
+            "kind": "desktop",
+            "label": "Agent Desktop"
+          }
+        },
+        {
+          "id": "n-orders",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 170
+          },
+          "data": {
+            "kind": "microservice",
+            "label": "Order API"
+          }
+        },
+        {
+          "id": "n-refunds",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 300
+          },
+          "data": {
+            "kind": "payment-service",
+            "label": "Refund API"
+          }
+        },
+        {
+          "id": "n-kb",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 430
+          },
+          "data": {
+            "kind": "vector-db",
+            "label": "Knowledge Base"
+          }
+        },
+        {
+          "id": "n-audit",
+          "type": "systemNode",
+          "position": {
+            "x": 1040,
+            "y": 560
+          },
+          "data": {
+            "kind": "audit-log",
+            "label": "Audit Log"
+          }
+        },
+        {
+          "id": "n-refund-db",
+          "type": "systemNode",
+          "position": {
+            "x": 1290,
+            "y": 300
+          },
+          "data": {
+            "kind": "database",
+            "label": "Refund DB"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "c-app",
+          "target": "n-gateway",
+          "label": "Messages"
+        },
+        {
+          "id": "e2",
+          "source": "n-gateway",
+          "target": "n-agent",
+          "label": "Sync chat"
+        },
+        {
+          "id": "e3",
+          "source": "n-agent",
+          "target": "n-session",
+          "label": "History"
+        },
+        {
+          "id": "e4",
+          "source": "n-agent",
+          "target": "n-guard",
+          "label": "Validation"
+        },
+        {
+          "id": "e5",
+          "source": "n-agent",
+          "target": "n-llm",
+          "label": "Prompts"
+        },
+        {
+          "id": "e6",
+          "source": "n-agent",
+          "target": "n-policy",
+          "label": "Tool Calls"
+        },
+        {
+          "id": "e7",
+          "source": "n-policy",
+          "target": "n-orders",
+          "label": "Order Data"
+        },
+        {
+          "id": "e8",
+          "source": "n-policy",
+          "target": "n-refunds",
+          "label": "Refund Command"
+        },
+        {
+          "id": "e9",
+          "source": "n-policy",
+          "target": "n-kb",
+          "label": "Search Query"
+        },
+        {
+          "id": "e10",
+          "source": "n-agent",
+          "target": "n-handoff",
+          "label": "Escalation"
+        },
+        {
+          "id": "e11",
+          "source": "n-handoff",
+          "target": "c-staff",
+          "label": "Transfer"
+        },
+        {
+          "id": "e12",
+          "source": "n-refunds",
+          "target": "n-refund-db",
+          "label": "Commit"
+        },
+        {
+          "id": "e13",
+          "source": "n-policy",
+          "target": "n-audit",
+          "label": "Audit Event",
+          "data": {
+            "style": "async"
+          }
+        }
+      ]
+    }
+  },
   "nuggets": [
     {
-      "id": "support-ai-agent/refund_without_authz",
-      "title": "Agent Issues Refund After Customer Social-Engineering Prompt",
+      "id": "support-ai-agent/token-limit-exceeded",
+      "level": 1,
+      "difficulty": "easy",
+      "title": "Long Threads Blow Token Budget and Latency",
+      "minutes": 2,
+      "parentAgendaItemId": "deep.cost",
+      "scenario": {
+        "symptoms": "Agent latency degrades to 25s for threads with over 50 messages. The LLM API returns 400 errors indicating the context length was exceeded for 5% of active sessions.",
+        "interviewerSetup": "The agent retrieves the entire chat history from the session store and sends it verbatim to the LLM. It hits context limits and wastes money and time."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-agent",
+          "n-session",
+          "n-llm"
+        ],
+        "edgeIds": [
+          "e3",
+          "e5"
+        ],
+        "headline": "Long chat sessions crash due to exceeded context limits."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "scalability",
+            "weight": 1,
+            "required": true,
+            "goal": "Keep context size bounded and latency predictable.",
+            "opener": "We are seeing P99 latency hit 25 seconds for long chats, and 5% of active sessions are getting 400 errors from the LLM. The agent, session cache, and LLM are highlighted. What broke and how do we fix it?",
+            "evidence": {
+              "strong": "Implement a rolling window for history, summarize older turns asynchronously, and strictly limit the number of past messages injected into the prompt.",
+              "adequate": "Keep only the last N messages in the prompt.",
+              "weak": "Increase the token limit or switch to a model with a larger context window."
+            },
+            "probes": [
+              "How do we keep the user's original issue in context if we drop the first message?"
+            ],
+            "hints": [
+              "What happens to the payload size on turn 50 compared to turn 2?",
+              "How can we compress older messages without losing the core intent?"
+            ],
+            "referenceFix": "Implement a rolling window that keeps the last 5-10 turns verbatim, and uses a background task to maintain a running summary of older turns. Inject the summary plus recent turns into the prompt.",
+            "misconceptions": [
+              {
+                "id": "larger_model",
+                "pattern": "Use a model with a 1M token context",
+                "challenge": "That solves the 400 error, but what happens to our latency and cost per turn if we keep sending the full history?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "support-ai-agent/empty-handoff-context",
+      "level": 2,
+      "difficulty": "easy",
+      "title": "Human Agent Receives Empty Context",
+      "minutes": 2,
+      "parentAgendaItemId": "deep.handoff",
+      "scenario": {
+        "symptoms": "CSAT for escalated tickets drops 30%. Human agents report that the CRM ticket only says 'Escalated by AI' with no chat transcript, summary, or user intent.",
+        "interviewerSetup": "The handoff service receives the conversation ID but does not pass the structured summary or transcript to the agent desktop."
+      },
+      "incident": {
+        "nodeIds": [
+          "n-handoff",
+          "c-staff"
+        ],
+        "edgeIds": [
+          "e11"
+        ],
+        "headline": "Escalated tickets lack chat history and context."
+      },
+      "miniPack": {
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "requirements",
+            "weight": 1,
+            "required": true,
+            "goal": "Pass full context to the human agent immediately upon escalation.",
+            "opener": "Human agents are complaining that escalated tickets just say 'Escalated by AI' with no transcript or summary. I have highlighted the handoff service and the staff desktop. What is failing here and how do we resolve this?",
+            "evidence": {
+              "strong": "The AI agent must generate a concise summary of the issue, actions taken, and verified user info, and pass this along with the full transcript to the handoff service to render on the desktop.",
+              "adequate": "Pass the chat history to the handoff service so the human can read it.",
+              "weak": "Tell the human agent to look up the conversation ID in the database."
+            },
+            "probes": [
+              "What specific fields should the AI agent extract for the human?"
+            ],
+            "hints": [
+              "If you were the human agent, what would you want to see the second you accept the chat?",
+              "How can the AI save the human from reading 40 messages?"
+            ],
+            "referenceFix": "Update the handoff tool schema to require a generated summary, the user's verified intent, and the steps already attempted. Pass this structured data and the transcript to the CRM.",
+            "misconceptions": [
+              {
+                "id": "db_lookup",
+                "pattern": "The human agent UI should query the session DB directly",
+                "challenge": "Does the human agent have time to read a 50-message raw JSON transcript while the customer waits?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
+      },
+      "status": "published",
+      "source": "generated"
+    },
+    {
+      "id": "support-ai-agent/unauthorized-cross-account-access",
+      "level": 3,
+      "difficulty": "medium",
+      "title": "Prompt Injection Leads to Unauthorized Data Access",
       "minutes": 4,
       "parentAgendaItemId": "deep.authz",
       "scenario": {
-        "symptoms": "Finance reports $120k in unauthorized refunds in 48 hours traced to the support chatbot. Logs show the model called RefundOrder with full amount after user claimed to be the CEO.",
-        "interviewerSetup": "Tool endpoints trust any session authenticated as a logged-in user without step-up auth or policy checks on monetary actions."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-user", "type": "systemNode", "position": { "x": 60, "y": 150 }, "data": { "kind": "user", "label": "Customer Chat" } },
-          { "id": "node-agent", "type": "systemNode", "position": { "x": 260, "y": 150 }, "data": { "kind": "llm", "label": "Support Agent" } },
-          { "id": "node-tools", "type": "systemNode", "position": { "x": 460, "y": 150 }, "data": { "kind": "api-gateway", "label": "Refund Tool API" } },
-          { "id": "node-policy", "type": "systemNode", "position": { "x": 260, "y": 300 }, "data": { "kind": "policy", "label": "AuthZ (missing)" } }
-        ],
-        "edges": [
-          { "id": "e-user-agent", "source": "node-user", "target": "node-agent", "label": "Jailbreak prompt" },
-          { "id": "e-agent-tools", "source": "node-agent", "target": "node-tools", "label": "RefundOrder()" },
-          { "id": "e-agent-policy", "source": "node-agent", "target": "node-policy", "label": "Not consulted" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "Audit logs show authenticated users successfully fetching order details for accounts that do not belong to them, bypassing input guardrails via social engineering prompts.",
+        "interviewerSetup": "The policy layer relies on the customer ID provided by the LLM as an argument to the order tool, rather than enforcing it from the authenticated session context."
       },
       "incident": {
-        "nodeIds": ["node-tools", "node-agent"],
-        "edgeIds": ["e-agent-tools"],
-        "headline": "Support agent tools execute financial actions without authorization policy or human approval"
+        "nodeIds": [
+          "n-guard",
+          "n-policy",
+          "n-orders"
+        ],
+        "edgeIds": [
+          "e4",
+          "e7"
+        ],
+        "headline": "Users trick the bot into revealing other people's order details."
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_tool_authz",
-          "stage": "incident",
-          "dimension": "reliability",
-          "weight": 3,
-          "required": true,
-          "goal": "Enforce least-privilege tool access with policy engine, step-up auth, and human approval for high-impact actions.",
-          "opener": "Our bot refunded orders because a customer convinced it they were the CEO. How do you authorize what the agent can do with tools?",
-          "evidence": {
-            "strong": "Policy layer per tool with amount limits, identity verification for account changes, human-in-loop above threshold, separate read vs write scopes, audit every tool call.",
-            "adequate": "Same permissions as human support login without extra checks.",
-            "weak": "Model decides freely when to call refund API."
-          },
-          "misconceptions": [{ "id": "authz.login", "pattern": "Equates user login with permission for all support actions.", "challenge": "Should a logged-in user be able to refund any order via chat without limits?" }],
-          "probes": ["Which actions require human approval?", "How are tool arguments validated server-side?"],
-          "hints": ["Policy outside the model decides allow/deny.", "High-impact tools need step-up."],
-          "referenceFix": "OPA/policy on tool gateway, approval workflow for refunds over limit, server-side validation not model-only."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 2,
+            "required": true,
+            "goal": "Enforce authorization at the policy layer using trusted session data instead of LLM parameters.",
+            "opener": "Audit logs show users are successfully fetching order details for other customers, despite our guardrails. The guardrails, policy layer, and order API are highlighted. What is the root cause and how do we secure this?",
+            "evidence": {
+              "strong": "The system is blindly trusting the customer ID parameter generated by the LLM. The Policy Layer must strip the LLM's customer ID and securely inject the authenticated user's ID from the session context, strictly limiting order fetches to the logged-in user.",
+              "adequate": "The agent is trusting the prompt. We should check that the order belongs to the logged-in user in the policy layer.",
+              "weak": "Add an input guardrail to detect prompt injection."
+            },
+            "probes": [
+              "If the LLM does not provide the customer ID, how does the Policy layer know who is logged in?"
+            ],
+            "hints": [
+              "Look at where the policy layer gets the arguments for the order API tool call.",
+              "Should a deterministic security check rely on a probabilistic text generator?"
+            ],
+            "referenceFix": "Remove the customer ID from the tool's LLM schema entirely. The Policy Layer must intercept the tool call, append the verified customer ID from the secure session token, and enforce access before querying the Order API.",
+            "misconceptions": [
+              {
+                "id": "better_guardrails",
+                "pattern": "Use a stronger LLM guardrail to block social engineering",
+                "challenge": "Guardrails are probabilistic and can be bypassed. How do we make unauthorized access cryptographically impossible?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "support-ai-agent/eval_regression_shipped",
-      "title": "Prompt Change Passes Vibes Check but Fails Safety Eval",
+      "id": "support-ai-agent/duplicate-refunds",
+      "level": 4,
+      "difficulty": "medium",
+      "title": "Retry Storm Causes Duplicate Refunds",
       "minutes": 3,
-      "parentAgendaItemId": "deep.eval",
-      "scenario": {
-        "symptoms": "After a Friday prompt tweak, CSAT rises slightly but regulated-topic hallucinations jump 3x. Compliance flags incorrect legal advice in 40 conversations.",
-        "interviewerSetup": "Team shipped prompt v47 based on manual spot checks; offline eval suite was skipped because latency looked fine in staging."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-prompt", "type": "systemNode", "position": { "x": 80, "y": 150 }, "data": { "kind": "config", "label": "Prompt v47" } },
-          { "id": "node-agent", "type": "systemNode", "position": { "x": 280, "y": 150 }, "data": { "kind": "llm", "label": "Support Agent" } },
-          { "id": "node-eval", "type": "systemNode", "position": { "x": 280, "y": 300 }, "data": { "kind": "evaluation", "label": "Offline Eval Suite (skipped)" } },
-          { "id": "node-prod", "type": "systemNode", "position": { "x": 480, "y": 150 }, "data": { "kind": "client", "label": "Production Chats" } }
-        ],
-        "edges": [
-          { "id": "e-prompt-agent", "source": "node-prompt", "target": "node-agent", "label": "Deploy" },
-          { "id": "e-agent-prod", "source": "node-agent", "target": "node-prod", "label": "Live traffic" },
-          { "id": "e-eval-skip", "source": "node-eval", "target": "node-prompt", "label": "Not gating release" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
-      },
-      "incident": {
-        "nodeIds": ["node-eval", "node-prompt"],
-        "edgeIds": ["e-eval-skip"],
-        "headline": "Missing offline eval gate allows prompt regressions on regulated topics into production"
-      },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_agent_eval",
-          "stage": "incident",
-          "dimension": "tradeoffs",
-          "weight": 3,
-          "required": true,
-          "goal": "Gate prompt and model changes on offline task suites, safety sets, and shadow traffic before full rollout.",
-          "opener": "CSAT improved but legal hallucinations spiked after a prompt deploy. How do you evaluate agent changes before production?",
-          "evidence": {
-            "strong": "Golden conversation sets, tool-call accuracy metrics, safety classifiers on holdout, shadow mode A/B, regression thresholds block release.",
-            "adequate": "Manual review of 20 chats.",
-            "weak": "Ship when latency looks fine."
-          },
-          "misconceptions": [{ "id": "eval.csat", "pattern": "Uses CSAT alone as quality signal.", "challenge": "Can CSAT rise while incorrect legal advice increases?" }],
-          "probes": ["Which metrics catch tool misuse?", "What is shadow traffic for agents?"],
-          "hints": ["Regulated topics need dedicated test sets.", "Automate eval in CI."],
-          "referenceFix": "Offline eval gating in deploy pipeline, canary on 5% with safety monitors."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "support-ai-agent/handoff_context_loss",
-      "title": "Human Agent Receives Empty Context After Escalation",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.handoff",
-      "scenario": {
-        "symptoms": "Customers repeat their issue three times after bot escalation. Average handle time for escalations rises 40%. CRM ticket shows only 'Transferred from bot'.",
-        "interviewerSetup": "Handoff passes conversationId but not structured summary, tool results, or verified customer facts gathered by the agent."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-bot", "type": "systemNode", "position": { "x": 80, "y": 150 }, "data": { "kind": "llm", "label": "Support Bot" } },
-          { "id": "node-handoff", "type": "systemNode", "position": { "x": 280, "y": 150 }, "data": { "kind": "service", "label": "Handoff API" } },
-          { "id": "node-crm", "type": "systemNode", "position": { "x": 480, "y": 150 }, "data": { "kind": "crm", "label": "Agent Desktop" } },
-          { "id": "node-history", "type": "systemNode", "position": { "x": 280, "y": 300 }, "data": { "kind": "database", "label": "Full Chat Log (not linked)" } }
-        ],
-        "edges": [
-          { "id": "e-bot-hand", "source": "node-bot", "target": "node-handoff", "label": "Escalate" },
-          { "id": "e-hand-crm", "source": "node-handoff", "target": "node-crm", "label": "Ticket stub only" },
-          { "id": "e-history-bot", "source": "node-history", "target": "node-bot", "label": "Stored but not passed" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
-      },
-      "incident": {
-        "nodeIds": ["node-handoff", "node-crm"],
-        "edgeIds": ["e-hand-crm"],
-        "headline": "Escalation handoff omits structured context, forcing customers to restate issues to humans"
-      },
-      "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_handoff",
-          "stage": "incident",
-          "dimension": "requirements",
-          "weight": 3,
-          "required": true,
-          "goal": "Pass verified facts, tool outcomes, sentiment, and transcript link to human agents on escalation.",
-          "opener": "Customers hate repeating themselves after the bot gives up. What should the human agent see when they take over?",
-          "evidence": {
-            "strong": "Structured handoff payload with issue summary, attempted resolutions, order IDs verified via tools, deep link to transcript, customer consent flags.",
-            "adequate": "Paste last 3 bot messages into ticket.",
-            "weak": "Only transfer phone queue position."
-          },
-          "misconceptions": [{ "id": "hand.raw", "pattern": "Dumps entire raw token log into CRM.", "challenge": "Can a human find the order number in 200 messages of tool JSON?" }],
-          "probes": ["Which fields must be verified before handoff?", "How is PII handled in the summary?"],
-          "hints": ["Structured summary beats raw chat.", "Include what the bot already tried."],
-          "referenceFix": "Handoff schema with verified entities, summary generation, CRM widget rendering transcript."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
-      },
-      "status": "published",
-      "source": "cursor"
-    },
-    {
-      "id": "support-ai-agent/duplicate_tool_side_effects",
-      "title": "Retry Storm Creates Duplicate Ticket Updates",
-      "minutes": 4,
       "parentAgendaItemId": "deep.idempotency",
       "scenario": {
-        "symptoms": "Customers receive three shipping-label emails for one request. Tool logs show UpdateTicket invoked multiple times with identical arguments after LLM retries.",
-        "interviewerSetup": "Tool API has no idempotency keys; agent framework retries on timeout even when backend succeeded."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-agent", "type": "systemNode", "position": { "x": 80, "y": 150 }, "data": { "kind": "llm", "label": "Agent Runtime" } },
-          { "id": "node-tools", "type": "systemNode", "position": { "x": 280, "y": 150 }, "data": { "kind": "api-gateway", "label": "Ticket Tool API" } },
-          { "id": "node-ticket", "type": "systemNode", "position": { "x": 480, "y": 150 }, "data": { "kind": "database", "label": "Ticket Store" } },
-          { "id": "node-retry", "type": "systemNode", "position": { "x": 280, "y": 300 }, "data": { "kind": "service", "label": "Auto Retry on Timeout" } }
-        ],
-        "edges": [
-          { "id": "e-agent-tools", "source": "node-agent", "target": "node-tools", "label": "UpdateTicket" },
-          { "id": "e-retry-agent", "source": "node-retry", "target": "node-agent", "label": "Retry x3" },
-          { "id": "e-tools-ticket", "source": "node-tools", "target": "node-ticket", "label": "Duplicate writes" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "Finance reports 15 customers received triple refunds for the same order. Tool logs show multiple DB inserts logged just milliseconds apart for the same session.",
+        "interviewerSetup": "The agent LLM timed out mid-turn, so the orchestrator retried the prompt. The LLM decided to call the refund tool again. The refund tool and DB lack an idempotency key bound to the intended action."
       },
       "incident": {
-        "nodeIds": ["node-retry", "node-tools"],
-        "edgeIds": ["e-retry-agent", "e-tools-ticket"],
-        "headline": "Non-idempotent tool calls combined with agent retries duplicate customer-facing side effects"
+        "nodeIds": [
+          "n-refunds",
+          "n-refund-db"
+        ],
+        "edgeIds": [
+          "e12"
+        ],
+        "headline": "Customers receive multiple refunds for the same order."
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_tool_idempotency",
-          "stage": "incident",
-          "dimension": "data",
-          "weight": 3,
-          "required": true,
-          "goal": "Make tool mutations idempotent with client keys and dedupe store; distinguish retry-safe reads from writes.",
-          "opener": "Users got three label emails because the agent retried a slow tool call. How do you prevent duplicate side effects?",
-          "evidence": {
-            "strong": "Idempotency-Key per tool invocation stored server-side 24h, at-most-once semantics, agent passes stable key per planned action, read tools retry freely.",
-            "adequate": "Check ticket state before update without formal keys.",
-            "weak": "Unlimited retries on all tools."
-          },
-          "misconceptions": [{ "id": "idem.read", "pattern": "Treats read and write tool retries the same.", "challenge": "Is it safe to retry GetOrder twice?" }],
-          "probes": ["Where is the idempotency key generated?", "What happens on duplicate key with different body?"],
-          "hints": ["Keys should be deterministic per user intent.", "Store response for replay."],
-          "referenceFix": "Idempotency keys on mutating tools, agent runtime stops retry after success uncertainty without key."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "reliability",
+            "weight": 2,
+            "required": true,
+            "goal": "Make mutating tool calls safe to retry.",
+            "opener": "Finance is seeing customers get double or triple refunds for the same order, with multiple DB inserts logged just milliseconds apart. I have highlighted the refund API and the refund database. What is causing this and how do we fix it safely?",
+            "evidence": {
+              "strong": "The agent framework retried on a timeout. We need to pass a deterministic idempotency key to the refund service. The refund service must deduplicate requests by enforcing a unique constraint on this key in the database.",
+              "adequate": "Add an idempotency key to the refund API so it does not process the same refund twice.",
+              "weak": "Tell the LLM in the prompt not to refund twice."
+            },
+            "probes": [
+              "How do we generate the idempotency key so it is consistent across retries from the agent?"
+            ],
+            "hints": [
+              "What happens if the refund service processes the request, but the response times out on the way back to the agent?",
+              "How do payment databases guarantee that two identical requests do not result in two transactions?"
+            ],
+            "referenceFix": "Require the agent to pass a deterministic idempotency key, such as a hash of the order ID and refund reason, to the refund tool. The refund service checks this key against a unique constraint in the refund database to reject duplicates.",
+            "misconceptions": [
+              {
+                "id": "prompt_fix",
+                "pattern": "Add 'Do not issue duplicate refunds' to the system prompt",
+                "challenge": "If the network drops the response, the LLM does not know the first refund succeeded. How does a prompt fix that?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.85,
+          "wrap_up": 0.15
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     },
     {
-      "id": "support-ai-agent/unbounded_context_cost",
-      "title": "Long Threads Blow Token Budget and Latency SLO",
-      "minutes": 3,
-      "parentAgendaItemId": "deep.cost",
+      "id": "support-ai-agent/async-approval-deadlock",
+      "level": 5,
+      "difficulty": "hard",
+      "title": "Agent Hangs Awaiting Manual Refund Approval",
+      "minutes": 5,
+      "parentAgendaItemId": "deep.handoff",
       "scenario": {
-        "symptoms": "P99 agent response time hits 25s on threads over 80 turns. Monthly LLM spend doubles while containment rate stays flat.",
-        "interviewerSetup": "Every message resends full chat history plus all tool JSON verbatim without summarization or truncation policy."
-      },
-      "diagram": {
-        "nodes": [
-          { "id": "node-chat", "type": "systemNode", "position": { "x": 80, "y": 150 }, "data": { "kind": "client", "label": "Long Chat Thread" } },
-          { "id": "node-context", "type": "systemNode", "position": { "x": 280, "y": 150 }, "data": { "kind": "llm", "label": "Context Builder" } },
-          { "id": "node-model", "type": "systemNode", "position": { "x": 480, "y": 150 }, "data": { "kind": "llm-gateway", "label": "LLM API" } },
-          { "id": "node-bill", "type": "systemNode", "position": { "x": 280, "y": 300 }, "data": { "kind": "metrics", "label": "Token Meter" } }
-        ],
-        "edges": [
-          { "id": "e-chat-ctx", "source": "node-chat", "target": "node-context", "label": "Full history" },
-          { "id": "e-ctx-model", "source": "node-context", "target": "node-model", "label": "100k+ tokens" },
-          { "id": "e-ctx-bill", "source": "node-context", "target": "node-bill", "label": "Cost spike" }
-        ],
-        "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        "symptoms": "Client chats freeze indefinitely during large refund requests. The chat gateway logs thousands of 504 timeouts. Even after managers approve the refunds in the CRM, the bot never resumes the chat.",
+        "interviewerSetup": "The IssueRefund tool blocks synchronously waiting for manager approval. The HTTP request from the Gateway to the Agent, and Agent to Policy, times out. The agent loop dies. When the manager clicks 'Approve', there is no mechanism to wake up the agent session."
       },
       "incident": {
-        "nodeIds": ["node-context", "node-model"],
-        "edgeIds": ["e-ctx-model"],
-        "headline": "Unbounded context assembly drives runaway token cost and latency on long support threads"
+        "nodeIds": [
+          "n-gateway",
+          "n-agent",
+          "n-policy"
+        ],
+        "edgeIds": [
+          "e2",
+          "e6"
+        ],
+        "headline": "Chats freeze and time out when waiting for manual refund approvals."
       },
       "miniPack": {
-        "agenda": [{
-          "id": "incident.fix_context_cost",
-          "stage": "incident",
-          "dimension": "scalability",
-          "weight": 3,
-          "required": true,
-          "goal": "Control cost with rolling summarization, retrieval of relevant turns, tool result compression, and model routing.",
-          "opener": "Long chats made the bot slow and doubled our LLM bill. How do you manage context window and cost?",
-          "evidence": {
-            "strong": "Summarize older turns, RAG over transcript, strip verbose tool payloads, cap history turns, route simple intents to smaller model, per-session budget.",
-            "adequate": "Truncate last N messages only.",
-            "weak": "Always send full history to largest model."
-          },
-          "misconceptions": [{ "id": "cost.model", "pattern": "Assumes only model choice affects cost.", "challenge": "What if you send 50k tokens of tool JSON every turn?" }],
-          "probes": ["What must never be dropped from context?", "When do you summarize vs retrieve?"],
-          "hints": ["Compress tool outputs to facts.", "Summarize early, retrieve on demand."],
-          "referenceFix": "Rolling summary + retrieval, tool output schema with concise fields, token budget per session."
-        }],
-        "pacing": { "incident": 0.85, "wrap_up": 0.15 }
+        "agenda": [
+          {
+            "id": "incident.fix",
+            "stage": "incident",
+            "dimension": "architecture",
+            "weight": 3,
+            "required": true,
+            "goal": "Handle asynchronous human-in-the-loop approvals without blocking the agent loop or dropping client connections.",
+            "opener": "Client chats are freezing indefinitely during large refund requests, and the chat gateway is logging 504 timeouts. I have highlighted the gateway, agent, and policy layer. What is failing here and how do we architect a fix?",
+            "evidence": {
+              "strong": "The tool call is blocking synchronously and timing out. The tool must return immediately with a 'pending' status. The agent suspends its loop. When the manager approves, a webhook or event wakes the agent, injects the 'approved' result as a tool response, and resumes the flow.",
+              "adequate": "Make the approval process async. Put the request in a queue, and notify the user later when it is approved.",
+              "weak": "Increase the HTTP timeout on the tool call to 24 hours so it does not drop."
+            },
+            "probes": [
+              "How does the agent know the approval is finished so it can message the customer?",
+              "What state does the agent orchestrator need to save while waiting?"
+            ],
+            "hints": [
+              "Is it safe to hold an open HTTP connection for a manager to click a button?",
+              "If the agent goes to sleep, what mechanism can wake it up with the manager's decision?"
+            ],
+            "referenceFix": "Convert the approval tool to return an async pending status immediately. The agent saves its state and suspends. The Policy service publishes an event upon human approval, which triggers a worker to rehydrate the agent state, inject the tool result, and resume generation.",
+            "misconceptions": [
+              {
+                "id": "long_polling",
+                "pattern": "Have the agent poll the approval service every 5 seconds",
+                "challenge": "What happens to our compute costs and active connection limits if thousands of sessions are polling for hours?"
+              }
+            ]
+          }
+        ],
+        "pacing": {
+          "incident": 0.8,
+          "wrap_up": 0.2
+        }
       },
       "status": "published",
-      "source": "cursor"
+      "source": "generated"
     }
   ]
 }
