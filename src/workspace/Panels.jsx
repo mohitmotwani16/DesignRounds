@@ -83,7 +83,7 @@ function NuggetReviewPanel({ roundFinished, nugget, promptId, drillReview, onRel
 }
 
 // Right-hand panel: the interviewer conversation and the round's final review.
-export function SidePanel({ tab, onTab, onClose, interview, unread, selected, onClearSelected, sessionId, roundFinished, onFocusNode, labelFor, promptTrack, sessionKind = "full", nugget, promptId, onFinishRound }) {
+export function SidePanel({ tab, onTab, onClose, interview, unread, selected, onClearSelected, sessionId, roundFinished, onFocusNode, labelFor, promptTrack, sessionKind = "full", nugget, promptId, onFinishRound, autoReview, onAutoReviewHandled }) {
   const nuggetDebriefReady = sessionKind === "nugget" && interview.status === "ready" && nuggetDebriefInTurns(interview.turns ?? []);
   const tabs = sessionKind === "nugget"
     ? (nuggetDebriefReady
@@ -109,7 +109,7 @@ export function SidePanel({ tab, onTab, onClose, interview, unread, selected, on
       {tab === "review"
         ? (sessionKind === "nugget"
           ? <NuggetReviewPanel roundFinished={roundFinished} nugget={nugget} promptId={promptId} drillReview={interview.drillReview} onReload={interview.reload} onFinishRound={onFinishRound} />
-          : <ReviewPanel sessionId={sessionId} roundFinished={roundFinished} onFocusNode={onFocusNode} labelFor={labelFor} promptTrack={promptTrack} />)
+          : <ReviewPanel sessionId={sessionId} roundFinished={roundFinished} onFocusNode={onFocusNode} labelFor={labelFor} promptTrack={promptTrack} autoReview={autoReview} onAutoReviewHandled={onAutoReviewHandled} />)
         : <InterviewerPanel sessionKind={sessionKind} nugget={nugget} interview={interview} roundFinished={roundFinished} selected={selected} onClearSelected={onClearSelected} onFocusNode={onFocusNode} labelFor={labelFor} onShowReview={() => onTab("review")} onFinishRound={onFinishRound} promptId={promptId} />}
     </aside>
   );

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Brain, ChevronDown, CircleCheck, Flag, HelpCircle, LoaderCircle, LockKeyhole, MessageSquareText, RefreshCw, Scale, Sparkles, Target } from "lucide-react";
+import { AlertTriangle, Brain, ChevronDown, CircleCheck, EyeOff, Flag, HelpCircle, LoaderCircle, LockKeyhole, MessageSquareText, RefreshCw, Scale, Sparkles, Target } from "lucide-react";
 import { api } from "../api.js";
 import { track } from "../analytics.js";
 import { useAuth } from "../auth.jsx";
 import { Rich } from "../components/rich.jsx";
 import { annotateLearnText, learnAllowlistSet } from "../learn/linkify.js";
+import { RUBRIC } from "../data/plans.js";
 
 const POLL_MS = 4000;
 const POLL_LIMIT_MS = 6 * 60_000;
@@ -22,7 +23,9 @@ function allowanceText(allowance) {
 
 // Final AI review of a finished round: request (with a visible credit cost), progress,
 // and the result. What the server returns already reflects the learner's plan.
-export function ReviewPanel({ sessionId, roundFinished, onFocusNode, labelFor, promptTrack }) {
+// autoReview changes when the learner chose "Finish and get my review": the review is
+// then requested as soon as the panel has its allowance, once per finish.
+export function ReviewPanel({ sessionId, roundFinished, onFocusNode, labelFor, promptTrack, autoReview = 0, onAutoReviewHandled }) {
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -64,7 +67,7 @@ export function ReviewPanel({ sessionId, roundFinished, onFocusNode, labelFor, p
     return () => window.clearInterval(timer);
   }, [hasPending, busy, load]);
 
-  async function requestReview() {
+  async function requestReview(auto = false) {
     setBusy(true);
     setRequestError(null);
     // The same id is reused if the request is retried, so it can never be charged twice.
@@ -72,10 +75,12 @@ export function ReviewPanel({ sessionId, roundFinished, onFocusNode, labelFor, p
     try {
       const result = await api.requestReview(sessionId, pendingRequest.current);
       pendingRequest.current = null;
-      track("review_requested", { plan, reviews_this_round: (data?.reviews.length ?? 0) + 1 });
+      // Sent once the review is back (as it always has been), so funnels stay comparable.
+      track("review_requested", { plan, auto, reused: Boolean(result.reused), rating: result.review.overall?.rating ?? null, reviews_this_round: (data?.reviews.length ?? 0) + 1 });
       setSelectedId(result.review.id);
       await load();
     } catch (error) {
+      track("review_failed", { plan, auto, code: error.code || (error.status === 0 ? "CONNECTION_LOST" : "UNKNOWN") });
       if (error.status === 0) {
         setRequestError({ message: "Connection lost while generating. We'll show the review here as soon as it's ready.", retry: true });
       } else {
@@ -87,6 +92,14 @@ export function ReviewPanel({ sessionId, roundFinished, onFocusNode, labelFor, p
       setBusy(false);
     }
   }
+
+  // "Finish and get my review": request it once the allowance is in. Handled once per
+  // finish (the parent clears autoReview), so switching tabs never asks twice.
+  useEffect(() => {
+    if (!autoReview || !roundFinished || !data || busy) return;
+    onAutoReviewHandled?.();
+    if (data.aiAvailable && data.allowance.remaining > 0 && !data.reviews.some((review) => review.status === "pending")) requestReview(true);
+  }, [autoReview, roundFinished, data, busy]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loadError && !data) {
     return <div className="review-body"><div className="review-card review-error"><AlertTriangle size={16} /><p>{loadError.message}</p><button className="button button-outline button-small" onClick={load}>Try again</button></div></div>;
@@ -106,6 +119,8 @@ export function ReviewPanel({ sessionId, roundFinished, onFocusNode, labelFor, p
           <span className="review-kicker"><Target size={13} /> FINAL REVIEW</span>
           <h3>Finish the round to get your review.</h3>
           <p>You'll get a score across six rubric dimensions, with feedback tied to the components and notes in your design. Explain your choices in each component's “Why this choice?” note: reasoning counts.</p>
+          <p className="review-private"><EyeOff size={13} /> Private to you. It's practice: a low score just shows what to work on next.</p>
+          {succeeded.length === 0 && <ExampleReview />}
           <small>{allowanceText(allowance)}</small>
         </div>
       )}
@@ -117,7 +132,8 @@ export function ReviewPanel({ sessionId, roundFinished, onFocusNode, labelFor, p
           <p>{allowance.plan === "plus" || allowance.trial
             ? "Your review includes scores, evidence, and specific improvements for every dimension."
             : "Your free review includes your overall score, every dimension's score, and your top strength and risk. Plus adds detailed evidence, improvements, and follow-up questions."}</p>
-          <ReviewButton canRequest={canRequest} onClick={requestReview} label="Get my review" allowance={allowance} aiAvailable={data.aiAvailable} />
+          <p className="review-private"><EyeOff size={13} /> Private to you. It's practice: a low score just shows what to work on next.</p>
+          <ReviewButton canRequest={canRequest} onClick={() => requestReview()} label="Get my review" allowance={allowance} aiAvailable={data.aiAvailable} />
         </div>
       )}
 
@@ -132,7 +148,7 @@ export function ReviewPanel({ sessionId, roundFinished, onFocusNode, labelFor, p
         <div className="review-card review-error" role="alert">
           <AlertTriangle size={16} />
           <p>{requestError.message}</p>
-          {requestError.retry && <button className="button button-outline button-small" onClick={requestReview}><RefreshCw size={13} /> Try again</button>}
+          {requestError.retry && <button className="button button-outline button-small" onClick={() => requestReview()}><RefreshCw size={13} /> Try again</button>}
         </div>
       )}
 
@@ -152,7 +168,7 @@ export function ReviewPanel({ sessionId, roundFinished, onFocusNode, labelFor, p
           {roundFinished && !generating && allowance.remaining > 0 && (
             <div className="review-again">
               <p>Changed your design since this review? Reopen the round, improve it, finish again, then ask for a new review.</p>
-              <ReviewButton canRequest={canRequest} onClick={requestReview} label="Review my latest design" allowance={allowance} aiAvailable={data.aiAvailable} outline />
+              <ReviewButton canRequest={canRequest} onClick={() => requestReview()} label="Review my latest design" allowance={allowance} aiAvailable={data.aiAvailable} outline />
             </div>
           )}
         </>
@@ -164,6 +180,40 @@ export function ReviewPanel({ sessionId, roundFinished, onFocusNode, labelFor, p
 
       {(roundFinished || succeeded.length > 0) && <p className="review-allowance">{allowanceText(allowance)}</p>}
     </div>
+  );
+}
+
+// What a review looks like, before there is one: knowing what you'll get back makes
+// finishing worth it. Fixed example values, labelled as an example.
+const EXAMPLE_SCORES = { requirements: 7, architecture: 7, data: 6, scalability: 6, reliability: 5, tradeoffs: 6 };
+const exampleRating = (score) => (score >= 8 ? "strong" : score >= 6 ? "solid" : score >= 4 ? "developing" : "missing");
+
+function ExampleReview() {
+  return (
+    <details className="review-example">
+      <summary>See an example review</summary>
+      <div className="review-example-body" aria-label="Example review">
+        <header className="review-score rating-solid">
+          <div className="review-score-number"><strong>62</strong><span>/100</span></div>
+          <div>
+            <span className="review-rating-pill">Solid</span>
+            <p>A clear read path with a cache in front of the database. The design never says what happens when the database primary fails, and two choices have no reason given.</p>
+          </div>
+        </header>
+        <ul className="review-dimensions">
+          {RUBRIC.map((dimension) => (
+            <li key={dimension.id} className={`rating-${exampleRating(EXAMPLE_SCORES[dimension.id])}`}>
+              <div className="review-dimension-row">
+                <span className="review-dimension-name">{dimension.name}</span>
+                <span className="review-dimension-score">{EXAMPLE_SCORES[dimension.id]}/10</span>
+                <span className="review-bar"><span style={{ width: `${EXAMPLE_SCORES[dimension.id] * 10}%` }} /></span>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <p className="review-example-line"><strong>Top risk:</strong> No plan for a failed database primary: writes stop until someone intervenes.</p>
+      </div>
+    </details>
   );
 }
 
@@ -264,7 +314,7 @@ export function InterviewDebrief({ debrief }) {
 }
 
 function ReviewButton({ canRequest, onClick, label, allowance, aiAvailable, outline = false }) {
-  let note = `Uses 1 of your ${plural(allowance.round.limit, "review")} for this round. If generation fails, it's not counted.`;
+  let note = `${allowance.round.limit === 1 ? "Uses this round's review" : `Uses 1 of your ${allowance.round.limit} reviews for this round`}. If generation fails, it's not counted.`;
   if (!aiAvailable) note = "AI reviews are unavailable right now.";
   else if (allowance.round.used >= allowance.round.limit) note = "You've used this round's reviews.";
   else if (allowance.month.used >= allowance.month.limit) note = `You've used this month's reviews. They reset on ${new Date(allowance.month.resetsAt).toLocaleDateString(undefined, { month: "long", day: "numeric" })}.`;

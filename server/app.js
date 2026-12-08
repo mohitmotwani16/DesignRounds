@@ -13,6 +13,7 @@ import { interviewsRouter } from "./modules/interviews.js";
 import { articlesRouter } from "./modules/articles.js";
 import { maintenanceRouter } from "./modules/maintenance.js";
 import { catalogRouter } from "./modules/catalog.js";
+import { activationRouter } from "./modules/activation.js";
 import { trendingRouter } from "./modules/trending.js";
 import { roundsRouter } from "./modules/rounds.js";
 import { waitlistRouter } from "./modules/waitlist.js";
@@ -91,6 +92,8 @@ export async function createApp({ migrate = true, serveFrontend = true } = {}) {
   api.use("/v1", waitlistRouter);
   // Anyone can report a problem, signed in or not.
   api.use("/v1", reportsRouter);
+  // Admin-only practice funnel (counts only).
+  api.use("/v1", activationRouter);
   // Human-check diagnostics from the page, sent even before a check has passed.
   api.use("/v1", humanChecksRouter);
   api.use("/v1", identityRouter);

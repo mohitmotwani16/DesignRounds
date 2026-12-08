@@ -8,6 +8,8 @@ import {
   Map as MapIcon, MessageSquare, MousePointer2, Network, Plus, Redo2, RotateCcw, SquareDashed, StickyNote, Table2, Type, Undo2, Upload,
 } from "lucide-react";
 import { api } from "../api.js";
+import { track } from "../analytics.js";
+import { designSize } from "../data/review-rules.js";
 import { findPrompt } from "../data/prompts.js";
 import { Brand, FullPageMessage, UserMenu } from "../components/ui.jsx";
 import { openReportProblem } from "../components/ReportProblem.jsx";
@@ -21,6 +23,7 @@ import { CanvasTour, canvasTourSeen, canvasTourSteps, markCanvasTourSeen } from 
 import { PromptModal, ShortcutsDialog, SidePanel, NuggetBriefModal } from "./Panels.jsx";
 import { nuggetDebriefInTurns } from "./nuggetInterview.js";
 import { PanelResizer } from "./PanelResizer.jsx";
+import { FinishRoundDialog } from "./FinishRoundDialog.jsx";
 import { useInterview } from "./useInterview.js";
 import { useAuth } from "../auth.jsx";
 import { DifficultyBadge } from "../components/site.jsx";
@@ -122,6 +125,17 @@ function Workspace({ session, prompt }) {
   nodesRef.current = nodes;
   edgesRef.current = edges;
   readOnlyRef.current = readOnly;
+
+  // The first component placed in a new round: the step between opening a round and
+  // having something to review, which page views can't show. Sent once per round; drills
+  // start with a design on the canvas, so they never send it.
+  const firstComponentSent = useRef(isNugget || designSize(initial.nodes, initial.edges).components > 0);
+  const componentCount = designSize(nodes, edges).components;
+  useEffect(() => {
+    if (firstComponentSent.current || readOnly || componentCount === 0) return;
+    firstComponentSent.current = true;
+    track("round_first_component", { prompt_id: session.promptId });
+  }, [componentCount, readOnly, session.promptId]);
 
   // ---- Undo / redo -------------------------------------------------------
   const history = useRef({ past: [], future: [] });
@@ -700,26 +714,44 @@ function Workspace({ session, prompt }) {
     navigate("/library");
   }
 
-  async function finishRound() {
-    const message = isNugget
-      ? "Finish this drill? Your design will be saved and become read-only. You can reopen it later to keep editing."
-      : "Finish this round? Your design will be saved and become read-only, and you can then request its review. You can reopen it later to keep editing.";
-    if (!window.confirm(message)) return;
+  // Finishing opens a dialog that, for a full round, also asks for the review in the
+  // same step (FinishRoundDialog.jsx). The review request itself runs in ReviewPanel.
+  const [finishOpen, setFinishOpen] = useState(false);
+  const [autoReview, setAutoReview] = useState(0);
+
+  function finishRound() {
+    if (readOnlyRef.current) return;
+    clearSelection();
+    setFinishOpen(true);
+  }
+
+  async function confirmFinish({ review }) {
     await flush();
     try {
       await api.updateSession(session.id, { status: "completed" });
-      setStatus("completed");
-      clearSelection();
-      setPanelTab(isNugget ? "interviewer" : "review");
-      setPanelOpen(true);
     } catch (error) {
       window.alert(error.message);
+      return false;
     }
+    const size = designSize(nodesRef.current, edgesRef.current);
+    track(isNugget ? "drill_finished" : "round_finished", {
+      prompt_id: session.promptId,
+      ...(isNugget ? { nugget_id: session.nuggetId } : { with_review: review }),
+      components: size.components,
+      connections: size.connections,
+    });
+    setStatus("completed");
+    setFinishOpen(false);
+    setPanelTab(isNugget ? "interviewer" : "review");
+    setPanelOpen(true);
+    if (review) setAutoReview((count) => count + 1);
+    return true;
   }
 
   async function reopenRound() {
     try {
       await api.updateSession(session.id, { status: "in_progress" });
+      track("round_reopened", { prompt_id: session.promptId, kind: session.sessionKind });
       setStatus("in_progress");
       save.current.blocked = false;
       setSaveState("saved");
@@ -1014,10 +1046,12 @@ function Workspace({ session, prompt }) {
         {panelOpen && (
           <SidePanel tab={panelTab} onTab={setPanelTab} onClose={togglePanel} interview={interview} unread={unread}
             selected={attached} onClearSelected={() => setDetachedId(selectedComponent?.id ?? null)} sessionId={session.id} roundFinished={readOnly} onFocusNode={focusNode} labelFor={labelFor} promptTrack={prompt.track}
-            sessionKind={session.sessionKind} nugget={nuggetMeta} promptId={session.promptId} onFinishRound={finishRound} />
+            sessionKind={session.sessionKind} nugget={nuggetMeta} promptId={session.promptId} onFinishRound={finishRound}
+            autoReview={autoReview} onAutoReviewHandled={() => setAutoReview(0)} />
         )}
       </div>
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
+      {finishOpen && <FinishRoundDialog sessionId={session.id} isNugget={isNugget} size={designSize(nodes, edges)} onCancel={() => setFinishOpen(false)} onFinish={confirmFinish} />}
       {showPrompt && isNugget && nuggetMeta && <NuggetBriefModal nugget={nuggetMeta} parentPrompt={prompt} onClose={() => setShowPrompt(false)} />}
       {showPrompt && !(isNugget && nuggetMeta) && <PromptModal prompt={prompt} fresh={nodes.length === 0} onClose={() => setShowPrompt(false)} />}
       {tourOn && <CanvasTour steps={tourSteps} layoutKey={`${paletteOpen}:${panelOpen}:${panelTab}`} onStep={onTourStep} onDone={closeTour} />}
