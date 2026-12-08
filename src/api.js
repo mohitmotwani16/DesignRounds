@@ -287,6 +287,7 @@ export const api = {
   revokeAdmin: (id) => request("DELETE", `/admin/admins/${id}`),
   adminMembers: (email = "") => request("GET", `/admin/members${email ? `?email=${encodeURIComponent(email)}` : ""}`),
   adminMemberStats: () => request("GET", "/admin/member-stats"),
+  adminActivation: (days) => request("GET", `/admin/activation?days=${encodeURIComponent(days)}`),
   setMemberPlan: (id, plan, expiresAt) => request("PUT", `/admin/members/${id}/plan`, { plan, expiresAt }),
   inviteMember: (email, plan, expiresAt) => request("POST", "/admin/invitations", { email, plan, expiresAt }),
   plusWaitlistStatus: () => request("GET", "/plus/waitlist"),

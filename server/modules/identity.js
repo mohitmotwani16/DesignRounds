@@ -162,6 +162,7 @@ function signInErrorRedirect(path, code) {
 // from ADMIN_EMAILS (comma-separated); after that, admins grant the role in the app.
 const bootstrapAdmins = new Set((process.env.ADMIN_EMAILS || "").split(",").map((email) => email.trim().toLowerCase()).filter(Boolean));
 export const isBootstrapAdmin = (email) => bootstrapAdmins.has(email);
+export const bootstrapAdminEmails = () => [...bootstrapAdmins];
 export const isAdmin = (user) => Boolean(user) && (user.role === "admin" || bootstrapAdmins.has(user.email));
 
 export function requireAdmin(req, _res, next) {

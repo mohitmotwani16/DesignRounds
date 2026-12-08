@@ -480,6 +480,40 @@ try {
     assert.equal(replay.body.review.id, review.body.review.id);
   });
 
+  await step("admins see the practice funnel, without admin rounds", async () => {
+    assert.equal((await call("GET", "/api/v1/admin/activation")).status, 403, "only admins see the funnel");
+    const { activationFunnel } = await import("../server/modules/activation.js");
+    const { learners, rounds } = await activationFunnel(7);
+    const [truth] = await query(
+      `select count(*)::int as started, (count(*) filter (where s.status = 'completed'))::int as finished
+         from practice_sessions s join users u on u.id = s.user_id
+        where s.session_kind = 'full' and u.role <> 'admin' and u.email <> 'admin@example.com'`
+    );
+    assert.equal(rounds.started, truth.started, "every learner round");
+    // Here every reviewed round is still finished, so each finished round is exactly one of:
+    // reviewable but not reviewed, too small to review, or reviewed.
+    assert.equal(rounds.finished_not_reviewed + rounds.finished_too_small + rounds.reviewed, truth.finished);
+    assert.ok(rounds.reviewed >= 1 && learners.got_review >= 1, "the reviewed round counts");
+    // Every step is a subset of the one before.
+    const chain = (counts, keys) => keys.every((key, index) => index === 0 || counts[keys[index - 1]] >= counts[key]);
+    assert.ok(chain(rounds, ["started", "placed_component", "reviewable_design", "finished", "reviewed"]), JSON.stringify(rounds));
+    assert.ok(chain(learners, ["signed_up", "started_round", "placed_component", "reviewable_design", "finished_round", "got_review", "came_back"]), JSON.stringify(learners));
+
+    // Made an admin (users.role, as admins grant it), this learner's own rounds are testing
+    // and drop out. A new sign-in here would use up the per-IP code allowance later steps need.
+    const [own] = await query("select count(*)::int as n from practice_sessions s join users u on u.id = s.user_id where u.email = $1 and s.session_kind = 'full'", [email]);
+    await query("update users set role = 'admin' where email = $1", [email]);
+    try {
+      assert.equal((await call("GET", "/api/v1/admin/activation?days=5")).status, 400, "only the offered windows");
+      assert.equal((await call("GET", "/api/v1/admin/activation")).body.days, 30, "30 days by default");
+      const asAdmin = await call("GET", "/api/v1/admin/activation?days=7");
+      assert.equal(asAdmin.status, 200);
+      assert.equal(asAdmin.body.rounds.started, rounds.started - own.n, "an admin's rounds aren't counted");
+    } finally {
+      await query("update users set role = 'user' where email = $1", [email]);
+    }
+  });
+
   await step("new questions are queued for a reference answer pool", async () => {
     const rows = await query("select status, count(*)::int as n from answer_pools group by status");
     const pending = rows.find((row) => row.status === "pending");

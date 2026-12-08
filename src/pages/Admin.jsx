@@ -8,6 +8,7 @@ import { Link } from "../router.js";
 import { ArticleBody, CommunityArticleHeader } from "./Learn.jsx";
 import { ArticleThread, StatusBadge } from "./LearnWrite.jsx";
 import { PackAdmin } from "./AdminPacks.jsx";
+import { ActivationFunnel } from "./ActivationFunnel.jsx";
 
 const FILTERS = [["in_review", "In review"], ["changes_requested", "Changes requested"], ["published", "Published"], ["rejected", "Not accepted"], ["all", "All"]];
 const formatDate = (iso) => (iso ? new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
@@ -40,11 +41,12 @@ function AdminHome() {
         <header className="write-head">
           <div>
             <h1><ShieldCheck size={24} /> Admin</h1>
-            <p>Review community articles and interviewer packs, manage admins, grant expiring Plus access, see who asked for Plus, and work through problem reports.</p>
+            <p>See how far new learners get, review community articles and interviewer packs, manage admins, grant expiring Plus access, see who asked for Plus, and work through problem reports.</p>
           </div>
         </header>
         <div className="admin-tabs" role="tablist">
           <button role="tab" aria-selected={tab === "articles"} onClick={() => setTab("articles")}>Articles</button>
+          <button role="tab" aria-selected={tab === "activation"} onClick={() => setTab("activation")}>Activation</button>
           <button role="tab" aria-selected={tab === "admins"} onClick={() => setTab("admins")}>Admins</button>
           <button role="tab" aria-selected={tab === "members"} onClick={() => setTab("members")}>Users & access</button>
           <button role="tab" aria-selected={tab === "invitations"} onClick={() => setTab("invitations")}>Invitations</button>
@@ -53,7 +55,7 @@ function AdminHome() {
           <button role="tab" aria-selected={tab === "reports"} onClick={() => setTab("reports")}>Problem reports</button>
           <button role="tab" aria-selected={tab === "human"} onClick={() => setTab("human")}>Human checks</button>
         </div>
-        {tab === "articles" ? <ArticleQueue /> : tab === "admins" ? <AdminList /> : tab === "members" ? <MemberList /> : tab === "packs" ? <PackAdmin /> : tab === "waitlist" ? <PlusWaitlist /> : tab === "reports" ? <ProblemReports /> : tab === "human" ? <HumanChecks /> : <InvitationForm />}
+        {tab === "articles" ? <ArticleQueue /> : tab === "activation" ? <ActivationFunnel /> : tab === "admins" ? <AdminList /> : tab === "members" ? <MemberList /> : tab === "packs" ? <PackAdmin /> : tab === "waitlist" ? <PlusWaitlist /> : tab === "reports" ? <ProblemReports /> : tab === "human" ? <HumanChecks /> : <InvitationForm />}
       </div>
     </main>
   );

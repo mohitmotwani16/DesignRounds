@@ -19,9 +19,8 @@ import { referencePoolFor } from "./answers/store.js";
 import { ownedSession, promptById } from "./practice.js";
 import { learnAllowlistSlugs } from "../../src/learn/linkify.js";
 import { getPack, publishedVersion } from "./pks/index.js";
+import { REVIEWABLE, isReviewable } from "../../src/data/review-rules.js";
 
-const MIN_COMPONENTS = 3;
-const MIN_CONNECTIONS = 2;
 // Longer than the slowest possible generation (two model rounds at the task timeout),
 // so only reviews orphaned by a crash or restart are swept.
 const STALE_PENDING = "6 minutes";
@@ -249,8 +248,8 @@ reviewsRouter.post("/sessions/:sessionId/reviews", route(async (req, res) => {
   const prompt = promptById.get(session.prompt_id);
   if (!prompt) throw new HttpError(404, "NOT_FOUND", "This design round is no longer available.");
   const design = describeDiagram(session.diagram);
-  if (design.componentCount < MIN_COMPONENTS || design.edgeCount < MIN_CONNECTIONS) {
-    throw new HttpError(422, "DESIGN_TOO_SMALL", `Add at least ${MIN_COMPONENTS} components and ${MIN_CONNECTIONS} connections so there's enough to review. No credit was used.`);
+  if (!isReviewable({ components: design.componentCount, connections: design.edgeCount })) {
+    throw new HttpError(422, "DESIGN_TOO_SMALL", `Add at least ${REVIEWABLE.components} components and ${REVIEWABLE.connections} connections so there's enough to review. No credit was used.`);
   }
   // On a v3 round the notepad carries pre-judged evidence, so the transcript can be shorter.
   const ledger = await reviewLedger(session.id, prompt.id);
