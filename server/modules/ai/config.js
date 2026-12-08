@@ -117,6 +117,30 @@ const chatBaseUrl = provider === "gemini-vertex"
   ? vertexOpenAiUrl({ projectId: vertex.projectId, region: env.AI_CHAT_REGION || "us" })
   : undefined;
 
+// Feedback after an incident drill: the learner is waiting to start the next level and
+// the drill has only a few short answers, so speed matters more than depth. On Gemini it
+// runs on 3.5 Flash in Mumbai (next to the Vercel functions) without the thinking pass:
+// 1.5-2 s in every test call (Dec 2026), against 6-19 s on the review model and 4 s on
+// 3.8 Flash, which stalled past 12 s in most calls on its shared pools. 3.8 Flash answers
+// if it has not finished within `leashMs`.
+function drillCommunication() {
+  const shared = { maxTokens: 2_000, timeoutMs: number(env.AI_DRILL_COMMUNICATION_TIMEOUT_MS, 25_000) };
+  if (provider !== "gemini-vertex") return { ...shared, model: model.chat, baseUrl: chatBaseUrl, effort: "low" };
+  const drillModel = env.AI_DRILL_COMMUNICATION_MODEL || "gemini-3.5-flash";
+  return {
+    ...shared,
+    model: drillModel,
+    baseUrl: vertexOpenAiUrl({ projectId: vertex.projectId, region: env.AI_DRILL_COMMUNICATION_REGION || env.AI_CHAT_FALLBACK_REGION || "asia-south1" }),
+    effort: env.AI_DRILL_COMMUNICATION_EFFORT || "minimal",
+    fallback: drillModel === model.chat ? undefined : {
+      model: model.chat,
+      baseUrl: chatBaseUrl,
+      effort: "low",
+      leashMs: number(env.AI_DRILL_COMMUNICATION_FALLBACK_AFTER_MS, 6_000),
+    },
+  };
+}
+
 export const aiConfig = {
   provider,
   enabled: provider !== "none",
@@ -151,6 +175,9 @@ export const aiConfig = {
     // Part of the final submission and runs alongside the review, so it must finish
     // well within the review's time.
     communication: { model: model.review, effort: "low", maxTokens: onVertex ? 6_000 : 4_000, timeoutMs: onVertex ? 150_000 : 90_000, fallback: reviewFallback(number(env.AI_COMMUNICATION_FALLBACK_AFTER_MS, 60_000)) },
+    // The same feedback, shorter, when an incident drill closes (see drillCommunication).
+    // Recorded under "communication" in ai_usage.
+    drill_communication: drillCommunication(),
     // Offline Problem Pack builds (server/modules/pks): the strong model, never on a
     // learner's request path, so it gets room to think and a long deadline.
     pack_build: { model: model.review, effort: "medium", maxTokens: 32_000, timeoutMs: 280_000 },

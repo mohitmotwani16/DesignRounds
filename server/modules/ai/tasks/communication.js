@@ -8,19 +8,40 @@ export const communicationTemplateVersion = `communication-v3/${policyVersion}`;
 
 const quote = text(160, "The learner's own words where this showed, under 15 words, quoted exactly from their answer; empty if it can't be pinned to one place.");
 
+const rating = oneOf(["strong", "solid", "developing", "needs_work"], "Overall communication: 'strong' would impress in a real interview and is uncommon; 'solid' clear with minor habits; 'developing' noticeable habits that get in the way; 'needs_work' hard to follow or often unsure.");
+const issue = oneOf([...GAP_SIGNALS, "filler_words", "pace", "pauses"], "The habit to work on.");
+
 const output = z.object({
-  rating: oneOf(["strong", "solid", "developing", "needs_work"], "Overall communication: 'strong' would impress in a real interview and is uncommon; 'solid' clear with minor habits; 'developing' noticeable habits that get in the way; 'needs_work' hard to follow or often unsure."),
+  rating,
   summary: text(500, "Two or three sentences to the learner ('you') on how they communicated across the interview: what came across well and the main habit to change."),
   strengths: list(z.object({
     point: text(200, "A communication strength, stated specifically."),
     example: quote,
   }), { max: 3 }, "What they did well when explaining, most notable first. Empty if nothing stood out."),
   workOn: list(z.object({
-    issue: oneOf([...GAP_SIGNALS, "filler_words", "pace", "pauses"], "The habit to work on."),
+    issue,
     point: text(220, "What to work on, specific to how they actually answered."),
     example: quote,
     tip: text(260, "A concrete technique to practise, e.g. 'Lead with your choice in one sentence, then give one reason and one trade-off.'"),
   }), { min: 1, max: 3 }, "The most important communication habits to change, most important first. At least one: even a strong communicator has something to sharpen, such as leading with the decision, stating trade-offs unprompted, or checking in with the interviewer."),
+});
+
+// Incident drills: the learner reads this between levels, so it is short. One summary
+// sentence or two, at most one strength and exactly one habit to work on. Same shape
+// as the full feedback, so the Review tab renders it the same way.
+const drillOutput = z.object({
+  rating,
+  summary: text(320, "One or two short sentences (under 40 words) to the learner ('you') on how they explained this drill."),
+  strengths: list(z.object({
+    point: text(160, "The one communication strength that stood out, in one short sentence."),
+    example: quote,
+  }), { max: 1 }, "At most one strength. Empty if nothing stood out."),
+  workOn: list(z.object({
+    issue,
+    point: text(180, "The one habit to change, in one short sentence, specific to how they answered."),
+    example: quote,
+    tip: text(200, "One concrete technique for the next level, in one short sentence."),
+  }), { min: 1, max: 1 }, "Exactly one habit to work on: the most important one."),
 });
 
 const instructions = `## Your task: communication feedback
@@ -46,7 +67,7 @@ Reply with a single JSON object that matches the provided schema.`;
 
 const system = `${policy}\n\n${instructions}`;
 
-function buildUser({ prompt, answers, stats }) {
+function buildUser({ prompt, answers, stats, drill = false }) {
   const lines = answers.map((answer, index) => {
     const delivery = answer.spoken ? ` ${describeDelivery(answer.delivery, answer.durationMs)}` : "";
     const note = answer.note && (answer.note.signals?.length || answer.note.note)
@@ -66,7 +87,8 @@ function buildUser({ prompt, answers, stats }) {
   Learner (${answer.spoken ? "spoken" : "typed"})${delivery} — verbatim: ${clean(answer.content, 2500)}${filtered}${technicalContext}${gaps}${note}${pushedBack}`;
   }).join("\n\n");
   return `<round>
-Design problem: ${clean(prompt.title, 200)}
+Design problem: ${clean(prompt.title, 200)}${drill ? `
+Format: a short incident drill. The design was already drawn and one part of it broke; the learner diagnosed the failure and explained a fix. There are only a few answers, so judge what they show and don't call a single moment a habit. Keep the feedback short: the learner reads it before the next level.` : ""}
 Answers: ${stats.answers} (${stats.spokenAnswers} spoken, ${stats.typedAnswers} typed)${stats.spokenAnswers ? `
 Across spoken answers: ${stats.speakingSeconds}s speaking, ${stats.wordsPerMinute ?? "?"} words/min, ${stats.hesitationsPerMinute ?? "?"} um/uh per minute, ${stats.longPauses} pauses over 2s, ${stats.repeats} restarts` : ""}
 </round>
@@ -88,6 +110,10 @@ function fake({ stats }) {
 }
 
 export const communicationTask = { name: "communication", system, buildUser, output, fake };
+
+// Incident drills: the same feedback from the faster model (aiConfig.tasks.drill_communication),
+// recorded as "communication" so round costs still count it.
+export const drillCommunicationTask = { ...communicationTask, settings: "drill_communication", output: drillOutput, buildUser: (input) => buildUser({ ...input, drill: true }) };
 
 const plain = (value) => String(value ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 

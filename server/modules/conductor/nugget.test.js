@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { plan as makePlan } from "./plan.js";
-import { nuggetDebriefSent, nuggetDrillConventions, nuggetIncidentResolved, nuggetInterviewerExplainedFix, nuggetLearnerNearFix, nuggetWrapMessage } from "./nugget.js";
+import { DRILL_COMMUNICATION_STALE_MS, drillCommunicationPending, nuggetDebriefSent, nuggetDrillConventions, nuggetIncidentResolved, nuggetInterviewerExplainedFix, nuggetLearnerNearFix, nuggetWrapMessage } from "./nugget.js";
 import { decideTick } from "./ticks.js";
 
 const conventions = { maxFollowUpsPerItem: 2, maxChallengesPerMisconception: 1, hintsPerRound: 3, stageOverrunFactor: 1.5, wrapUpAt: 0.95, maxAssessmentsPerTurn: 4, minCanvasComponents: 3, minCanvasConnections: 2, drawCooldownTurns: 2, maxDrawRequestsPerItem: 2, timeWarnings: [0.8], idleNudgeMs: 180_000, drawingWithoutTalkingMs: 240_000, proactiveCooldownMs: 90_000 };
@@ -60,4 +60,18 @@ test("nuggetInterviewerExplainedFix matches reference language", () => {
   const ref = "Use a distributed lock with lease renewal and fencing tokens.";
   assert.equal(nuggetInterviewerExplainedFix("You need distributed lock with lease renewal and fencing tokens on the writer.", ref), true);
   assert.equal(nuggetInterviewerExplainedFix("Can you say more about latency?", ref), false);
+});
+
+test("drill communication is pending until it arrives or the attempts run out", () => {
+  const now = Date.parse("2026-12-08T12:00:00Z");
+  const typed = [{ role: "learner", kind: "message", content: "Don't cache misses." }];
+  const at = (msAgo) => new Date(now - msAgo).toISOString();
+  assert.equal(drillCommunicationPending({ drill_communication_attempts: 0 }, typed, now), true, "one typed answer is enough");
+  assert.equal(drillCommunicationPending({ drill_communication: { rating: "solid" } }, typed, now), false, "arrived");
+  assert.equal(drillCommunicationPending({}, [{ role: "learner", kind: "audio", content: "" }], now), false, "nothing to judge");
+  assert.equal(drillCommunicationPending({}, [{ role: "learner", kind: "hint_request", content: "" }], now), false, "a hint request is not an answer");
+  assert.equal(drillCommunicationPending({ drill_communication_attempts: 1, drill_communication_started_at: at(5_000) }, typed, now), true, "first call running");
+  assert.equal(drillCommunicationPending({ drill_communication_attempts: 2, drill_communication_started_at: at(5_000) }, typed, now), true, "last call still running");
+  assert.equal(drillCommunicationPending({ drill_communication_attempts: 2, drill_communication_started_at: at(DRILL_COMMUNICATION_STALE_MS + 1) }, typed, now), false, "last call lost");
+  assert.equal(drillCommunicationPending({ drill_communication_attempts: 2, drill_communication_started_at: null }, typed, now), false, "both calls failed");
 });

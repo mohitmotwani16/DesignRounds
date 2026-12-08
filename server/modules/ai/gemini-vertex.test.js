@@ -24,6 +24,16 @@ test("tasks use Flash for chat and Pro for the final submission", () => {
   assert.equal(aiConfig.vendor, "vertex-gemini");
 });
 
+test("drill feedback runs on 3.5 Flash in Mumbai without thinking, with 3.8 Flash as backup", () => {
+  const drill = aiConfig.tasks.drill_communication;
+  assert.equal(drill.model, "gemini-3.5-flash");
+  assert.equal(drill.baseUrl, "https://asia-south1-aiplatform.googleapis.com/v1/projects/demo-project/locations/asia-south1/endpoints/openapi");
+  assert.equal(drill.effort, "minimal");
+  assert.equal(drill.fallback.model, "gemini-3.8-flash");
+  assert.equal(drill.fallback.baseUrl, aiConfig.tasks.interviewer.baseUrl);
+  assert.equal(drill.fallback.leashMs, 6_000);
+});
+
 test("chat runs on the us multi-region; the review model stays global", () => {
   assert.equal(aiConfig.tasks.interviewer.baseUrl, "https://aiplatform.us.rep.googleapis.com/v1/projects/demo-project/locations/us/endpoints/openapi");
   assert.equal(aiConfig.tasks.interview_summary.baseUrl, aiConfig.tasks.interviewer.baseUrl);

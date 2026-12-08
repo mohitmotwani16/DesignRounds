@@ -18,7 +18,9 @@ Object.assign(process.env, {
 for (const key of ["DATABASE_URL", "NODE_ENV", "VERCEL"]) delete process.env[key];
 
 const { createApp } = await import("../server/app.js");
-const { close } = await import("../server/db.js");
+const { close, query, queryOne } = await import("../server/db.js");
+const { randomUUID } = await import("node:crypto");
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const app = await createApp({ serveFrontend: false });
 const server = app.listen(0);
@@ -97,6 +99,54 @@ try {
   assert.equal(retired.status, 404, "retired drills cannot be started");
   const badDifficulty = await call("POST", "/api/v1/sessions", { pick: "random_nugget", difficulty: "extreme" });
   assert.equal(badDifficulty.status, 400);
+
+  // Drill review: once a drill closes, its short communication feedback comes from a
+  // single AI call however often the Review tab polls, even after a single answer.
+  const drill = await call("POST", "/api/v1/sessions", { nuggetId: ladder[1].id });
+  const drillId = drill.body.session.id;
+  await call("GET", `/api/v1/sessions/${drillId}/interview`);
+  const answered = await call("POST", `/api/v1/sessions/${drillId}/interview/messages`, {
+    requestId: randomUUID(),
+    content: "New codes get a cached 404 for a minute. Don't cache misses, and write the mapping into the cache on create.",
+  });
+  assert.equal(answered.status, 201, JSON.stringify(answered.body?.error));
+  // An answer near the fix closes the drill; if this one didn't, close it the way the conductor does.
+  if (!answered.body.drillReview) {
+    await query(
+      `insert into interview_turns (session_id, user_id, seq, role, kind, trigger, content)
+       select $1, user_id, (select max(seq) + 1 from interview_turns where session_id = $1), 'interviewer', 'acknowledgement', 'reply',
+              'Good. Quick debrief: do not cache negative lookups for long.'
+         from practice_sessions where id = $1`,
+      [drillId]
+    );
+  } else {
+    assert.equal(answered.body.drillReview.communicationPending, true, "the closing reply says feedback is coming");
+  }
+  const polls = await Promise.all([1, 2, 3].map(() => call("GET", `/api/v1/sessions/${drillId}/interview`)));
+  for (const poll of polls) assert.equal(poll.body.drillReview?.communicationPending, true, "feedback pending right after the drill closes");
+  let review = null;
+  for (let attempt = 0; attempt < 40 && !review; attempt += 1) {
+    await sleep(250);
+    const poll = await call("GET", `/api/v1/sessions/${drillId}/interview`);
+    if (poll.body.drillReview?.communication) review = poll.body.drillReview;
+  }
+  assert.ok(review, "communication feedback arrives");
+  assert.equal(review.communicationPending, false);
+  assert.ok(review.communication.strengths.length <= 1, "at most one strength");
+  assert.equal(review.communication.workOn.length, 1, "exactly one habit to work on");
+  const usage = await queryOne("select count(*)::int as calls from ai_usage where session_id = $1 and task = 'communication'", [drillId]);
+  assert.equal(usage.calls, 1, "one AI call despite repeated polls");
+
+  // Gives up after the attempt limit, so the tab stops waiting.
+  await query(
+    `update interview_state set drill_communication = null, drill_communication_attempts = 2,
+            drill_communication_started_at = now() - interval '5 minutes' where session_id = $1`,
+    [drillId]
+  );
+  const gaveUp = await call("GET", `/api/v1/sessions/${drillId}/interview`);
+  assert.equal(gaveUp.body.drillReview.communicationPending, false, "no spinner after the attempts run out");
+  await sleep(1500);
+  assert.equal((await queryOne("select count(*)::int as calls from ai_usage where session_id = $1 and task = 'communication'", [drillId])).calls, 1, "no further calls");
   console.log("ok");
 } finally {
   server.close();

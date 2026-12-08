@@ -15,8 +15,8 @@ import { runTask, runTaskStream } from "./ai/run.js";
 import { SpeechError, speechConfig, transcribe } from "./ai/speech.js";
 import { STAGES, interviewSummaryTask, interviewerTask } from "./ai/tasks/interviewer.js";
 import { changeMode, conductorPackVersion, ensureNuggetDebriefIfDue, handleLearnerTurn, handleTick, nuggetDrillReview, nuggetInterviewNeedsBootstrap, nuggetOpeningText, presentV3State, startNuggetRound, startRound, summarize as summarizeV3, v3PackFor } from "./conductor/index.js";
-import { communicationTask, communicationTemplateVersion, withoutUnsoundExamples } from "./ai/tasks/communication.js";
-import { nuggetDebriefSent } from "./conductor/nugget.js";
+import { communicationTemplateVersion, drillCommunicationTask, withoutUnsoundExamples } from "./ai/tasks/communication.js";
+import { DRILL_COMMUNICATION_ATTEMPTS, DRILL_COMMUNICATION_STALE_MS, nuggetDebriefSent } from "./conductor/nugget.js";
 import { requireUser } from "./identity.js";
 import { needsDataModel } from "./pks/index.js";
 import { hasInterviewer, isPlus, limitsFor } from "./plans.js";
@@ -252,31 +252,51 @@ export async function interviewTranscript(sessionId, maxChars = 12_000) {
 // Null when the learner said too little to judge.
 const MIN_ANSWERS_FOR_COMMUNICATION = 2;
 
+// Communication feedback for a closed incident drill. The Review tab polls while it is
+// pending and every poll lands here, so the call is claimed first: one runs at a time,
+// a failed one frees the claim for an immediate retry, and after
+// DRILL_COMMUNICATION_ATTEMPTS the tab stops waiting (see drillCommunicationPending).
 async function ensureNuggetDrillCommunication({ session, user, turns }) {
-  if (session.session_kind !== "nugget" || !nuggetDebriefSent(turns)) return;
-  const locked = await queryOne(
-    "select engine, drill_communication from interview_state where session_id = $1",
-    [session.id]
-  );
-  if (!locked || locked.engine !== "v3" || locked.drill_communication) return;
-  const conversation = await communicationInput(session.id);
-  if (!conversation || !aiConfig.enabled) return;
+  if (session.session_kind !== "nugget" || !aiConfig.enabled || !nuggetDebriefSent(turns)) return;
   const prompt = promptById.get(session.prompt_id);
   if (!prompt) return;
+  const claimed = await queryOne(
+    `update interview_state
+        set drill_communication_attempts = drill_communication_attempts + 1, drill_communication_started_at = now()
+      where session_id = $1 and engine = 'v3' and drill_communication is null
+        and drill_communication_attempts < $2
+        and (drill_communication_started_at is null
+             or drill_communication_started_at < now() - make_interval(secs => $3::double precision))
+      returning session_id`,
+    [session.id, DRILL_COMMUNICATION_ATTEMPTS, DRILL_COMMUNICATION_STALE_MS / 1000]
+  );
+  if (!claimed) return;
+  const release = (attempts) => queryOne(
+    `update interview_state set drill_communication_started_at = null${attempts ? ", drill_communication_attempts = $2" : ""}
+      where session_id = $1 returning session_id`,
+    attempts ? [session.id, attempts] : [session.id]
+  );
+  // A drill can close on a single answer, so one is enough to judge.
+  const conversation = await communicationInput(session.id, { minAnswers: 1 });
+  if (!conversation) {
+    await release(DRILL_COMMUNICATION_ATTEMPTS);
+    return;
+  }
   try {
-    const { data } = await runTask(communicationTask, { prompt, ...conversation }, { userId: user.id, sessionId: session.id });
+    const { data } = await runTask(drillCommunicationTask, { prompt, ...conversation }, { userId: user.id, sessionId: session.id });
     const payload = {
       ...withoutUnsoundExamples(data, conversation.answers),
       stats: conversation.stats,
       version: communicationTemplateVersion,
     };
     await queryOne(
-      `update interview_state set drill_communication = $2::jsonb, drill_communication_at = now()
+      `update interview_state set drill_communication = $2::jsonb, drill_communication_at = now(), drill_communication_started_at = null
         where session_id = $1 and drill_communication is null returning session_id`,
       [session.id, JSON.stringify(payload)]
     );
   } catch (error) {
     console.error("[ai] nugget drill communication failed:", error.code || error.message);
+    await release();
   }
 }
 
@@ -294,7 +314,7 @@ async function attachNuggetDrillReview(session, user, payload, { scheduleCommuni
   return { ...payload, drillReview };
 }
 
-export async function communicationInput(sessionId) {
+export async function communicationInput(sessionId, { minAnswers = MIN_ANSWERS_FOR_COMMUNICATION } = {}) {
   const rows = await query(`${TURNS_WITH_AUDIO} where t.session_id = $1 order by t.seq limit 400`, [sessionId]);
   const answers = [];
   let question = "";
@@ -318,7 +338,7 @@ export async function communicationInput(sessionId) {
         || rows.slice(index + 1).find((next) => next.role === "interviewer")?.kind === "challenge",
     });
   }
-  if (answers.length < MIN_ANSWERS_FOR_COMMUNICATION) return null;
+  if (answers.length < minAnswers) return null;
 
   const spoken = answers.filter((answer) => answer.spoken && answer.delivery);
   const sum = (key) => spoken.reduce((total, answer) => total + (answer.delivery[key] || 0), 0);

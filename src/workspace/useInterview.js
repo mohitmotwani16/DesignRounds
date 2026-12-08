@@ -50,10 +50,13 @@ export function useInterview({ sessionId, plan, roundActive, structureKey, settl
 
   useEffect(() => { load(); }, [load, plan, roundActive]);
 
+  // A drill's communication feedback takes a few seconds once the drill closes; check
+  // often so it shows soon after it is ready. The server stops marking it pending once it
+  // arrives or gives up, which ends the polling.
   const communicationPending = data.status === "ready" && data.drillReview?.communicationPending;
   useEffect(() => {
     if (!communicationPending || pendingRef.current) return undefined;
-    const timer = window.setInterval(() => { load(); }, 4000);
+    const timer = window.setInterval(() => { load(); }, 1500);
     return () => window.clearInterval(timer);
   }, [communicationPending, load]);
 
