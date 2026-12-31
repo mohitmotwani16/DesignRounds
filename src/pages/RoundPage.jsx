@@ -106,7 +106,7 @@ export default function RoundPage({ id, onStart }) {
                     <>
                       <span className="rp-locked-icon"><LockKeyhole size={20} /></span>
                       <h2>This is a Plus round</h2>
-                      <p>The brief, the scale to design for, the questions interviewers ask and the common mistakes for this round are available to Plus members. Plus is coming soon.</p>
+                      <p>The brief, the scale to design for, the questions interviewers ask and the common mistakes for this round are available to Plus members. Plus passes start at ₹1,899 for 3 months.</p>
                       <div className="rp-locked-actions">
                         {alternative && <Link className="btn btn-primary" to={`/system-design/${alternative.id}`}>Try “{shortTitle(alternative.title)}” free <ArrowRight size={15} className="nudge" /></Link>}
                         {authStatus !== "signed-in" && <Link className="btn btn-ghost" to={`/signin?next=${encodeURIComponent(`/system-design/${prompt.id}`)}`}>Already on Plus? Sign in</Link>}
@@ -127,7 +127,7 @@ export default function RoundPage({ id, onStart }) {
                 <li>Explain each choice, then get a rubric-based review of six dimensions.</li>
               </ol>
               {start}
-              <p className="rp-card-note">{free ? "Free round · sign in with just your email." : unlocked ? "Included in your Plus plan." : "Plus rounds are coming soon. Try a free round in the meantime."}</p>
+              <p className="rp-card-note">{free ? "Free round · sign in with just your email." : unlocked ? "Included in your Plus plan." : "Get Plus to open this round, or try a free round first."}</p>
             </div>
           </aside>
         </div>

@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { invitationEmail } from "./emails/invitation.js";
+import { invoiceEmail } from "./emails/invoice.js";
 import { loginCodeEmail } from "./emails/login-code.js";
 import { plusWaitlistEmail } from "./emails/plus-waitlist.js";
 import { welcomeEmail } from "./emails/welcome.js";
@@ -76,6 +77,12 @@ export async function sendPlusWaitlistEmail(email) {
   const appUrl = ((process.env.APP_ORIGIN || "https://designrounds.in").split(",")[0].trim()).replace(/\/+$/, "");
   const { subject, text, html } = plusWaitlistEmail({ appUrl });
   await sendEmail({ to: email, subject, text, html });
+}
+
+export async function sendInvoiceEmail(invoice) {
+  const appUrl = ((process.env.APP_ORIGIN || "https://designrounds.in").split(",")[0].trim()).replace(/\/+$/, "");
+  const { subject, text, html } = invoiceEmail({ invoice, appUrl });
+  await sendEmail({ to: invoice.buyer.email, subject, text, html });
 }
 
 export async function sendInvitationEmail(details) {

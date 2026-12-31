@@ -340,7 +340,7 @@ export function routeMeta(path) {
     return {
       ...base,
       title: "DesignRounds Plus: AI Mock System Design Interviews with Feedback",
-      description: "Every system design round, a live AI interviewer you talk your design through with, and feedback on your design and your communication. Request early access.",
+      description: "Every system design round, a live AI interviewer you talk your design through with, and feedback on your design and your communication. Passes from ₹1,899 for 3 months.",
       jsonLd: [
         {
           "@context": "https://schema.org",

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ArrowUp, BookOpen, Check, Database, Layers2, ListOrdered, MessageCircle, MonitorSmartphone, Network, Server, Sparkles, Workflow, Zap } from "lucide-react";
 import { prompts, tracks } from "../data/prompts.js";
 import { RUBRIC } from "../data/plans.js";
+import { formatMoney, startingPass } from "../data/passes.js";
 import { FAQS } from "../data/faqs.js";
 import { SiteFooter, useReveal } from "../components/site.jsx";
 import { isPlus, useAuth } from "../auth.jsx";
@@ -441,7 +442,7 @@ function Pricing({ onStart }) {
         <p className="lp-plan-for">For the last weeks before your interviews.</p>
         <p className="lp-plan-body">Every round, a live AI interviewer you can talk your design through with, feedback on how you communicate, hints, more reviews per round and coaching on every decision.</p>
         <div className="lp-plan-foot">
-          <p className="lp-price">Plus<small>launching soon</small></p>
+          <p className="lp-price">{formatMoney(startingPass("INR").prices.INR.base, "INR")}<small>for {startingPass("INR").termLabel} + GST · {formatMoney(startingPass("USD").prices.USD.base, "USD")} outside India</small></p>
           {isPlus(user)
             ? <Link className="btn lp-btn lp-btn-on-accent" to="/plus">You're on Plus <Check size={17} /></Link>
             : <Link className="btn lp-btn lp-btn-on-accent" to="/plus">Get Plus <ArrowRight size={17} className="nudge" /></Link>}

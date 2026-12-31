@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Check, ChevronRight, LoaderCircle, MessageCircle, Minus } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, MessageCircle, Minus } from "lucide-react";
 import { api } from "../api.js";
 import { track } from "../analytics.js";
 import { COMMUNICATION, PLUS_FEATURES, RUBRIC } from "../data/plans.js";
+import { CURRENCIES, formatMoney, monthlyPrice, PASSES } from "../data/passes.js";
 import { SiteFooter, useReveal } from "../components/site.jsx";
 import { useAuth } from "../auth.jsx";
 import { Link } from "../router.js";
 import { topicPath } from "../learn/catalog.js";
-import { TurnstileWidget } from "../components/Turnstile.jsx";
+import RazorpayCheckout from "../components/RazorpayCheckout.jsx";
 
 // Free against Plus, row by row. true and false render as a mark; text is shown as is.
 // No counts here (questions, reviews): the free tier is described by what it covers.
@@ -24,104 +25,122 @@ const COMPARE = [
   ["System design handbook and roadmaps", true, true],
 ];
 
-// Plus can't be bought in the app yet, so the purchase step is the early-access list.
-// A signed-in learner joins with their account email in one click; a visitor enters an
-// email and passes the human check.
-function useWaitlist(user) {
-  const [joined, setJoined] = useState(false);
-  const [joinedEmail, setJoinedEmail] = useState("");
-  const signedIn = Boolean(user);
-
+// India sees rupees with GST; everyone else sees dollars. The server decides from where
+// the visitor connects (VPN included) and charges the same way, so there is no switch.
+// The prerendered page shows rupees; buying waits until the server has answered.
+function useVisitorCurrency() {
+  const [currency, setCurrency] = useState(null);
   useEffect(() => {
-    setJoined(false);
-    setJoinedEmail("");
-    if (!signedIn || user.plan === "plus") return undefined;
-    let cancelled = false;
-    api.plusWaitlistStatus()
-      .then(({ joined: listed }) => { if (!cancelled && listed) { setJoined(true); setJoinedEmail(user.email); } })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, [signedIn, user?.email, user?.plan]);
-
-  return { joined, joinedEmail, markJoined: (email) => { setJoined(true); setJoinedEmail(email); } };
+    let live = true;
+    api.paymentPricing()
+      .then((result) => { if (live && CURRENCIES[result.currency]) setCurrency(result.currency); })
+      .catch(() => { if (live) setCurrency("unknown"); });
+    return () => { live = false; };
+  }, []);
+  return currency;
 }
 
-function EarlyAccessForm({ user, waitlist }) {
-  const { turnstileSiteKey } = useAuth();
-  const [email, setEmail] = useState("");
-  const [token, setToken] = useState("");
-  const [resetKey, setResetKey] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const needsHumanCheck = !user && Boolean(turnstileSiteKey);
-
-  if (waitlist.joined) {
-    return (
-      <p className="plus-status plus-joined ph-mask" role="status" data-clarity-mask="true">
-        <Check size={18} /> You're on the list. We'll email {waitlist.joinedEmail || "you"} the day Plus opens.
-      </p>
-    );
-  }
-
-  async function join(event) {
-    event.preventDefault();
-    if (busy || (needsHumanCheck && !token)) return;
-    setBusy(true);
-    setError("");
-    try {
-      const address = user ? user.email : email.trim().toLowerCase();
-      await api.joinPlusWaitlist(user ? {} : { email: address, ...(token ? { turnstileToken: token } : {}) });
-      track("plus_waitlist_joined", { signed_in: Boolean(user) });
-      waitlist.markJoined(address);
-    } catch (joinError) {
-      setError(joinError.message);
-      if (needsHumanCheck) {
-        setToken("");
-        setResetKey((value) => value + 1);
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
+// The passes, priced from src/data/passes.js: the same table the server charges from.
+function PassPicker({ user, onPlus, onPaid }) {
+  const visitorCurrency = useVisitorCurrency();
+  const known = Boolean(CURRENCIES[visitorCurrency]);
+  const currency = known ? visitorCurrency : "INR";
+  const money = CURRENCIES[currency];
 
   return (
-    <form className="plus-waitlist" onSubmit={join}>
-      {!user && (
-        <div className="plus-waitlist-field">
-          <label className="sr-only" htmlFor="plus-waitlist-email">Email address</label>
-          <input id="plus-waitlist-email" type="email" required maxLength={254} autoComplete="email" placeholder="you@example.com" value={email} onChange={(event) => setEmail(event.target.value)} />
-        </div>
+    <div className={`plus-passes${known ? "" : " is-pending"}`} aria-busy={visitorCurrency === null}>
+      {visitorCurrency === "unknown" && (
+        <p className="plus-currency-note" role="alert">We couldn't load your price. Reload the page to try again.</p>
       )}
-      {needsHumanCheck && <TurnstileWidget siteKey={turnstileSiteKey} resetKey={resetKey} action="plus-waitlist" onToken={setToken} />}
-      <div className="plus-actions">
-        <button className="btn lp-btn" disabled={busy || (needsHumanCheck && !token)}>
-          {busy ? <LoaderCircle size={17} className="spin" /> : null} Request early access {busy ? null : <ArrowRight size={17} />}
-        </button>
-        <Link className="lp-text-link" to="/library">Practise free rounds first</Link>
+
+      <div className="plus-pass-grid">
+        {PASSES.map((pass) => {
+          const price = pass.prices[currency];
+          return (
+            <article key={pass.code} className={`plus-pass${pass.bestValue ? " is-best" : ""}`}>
+              {pass.bestValue && <span className="plus-pass-badge">Best value</span>}
+              <h3>{pass.name}</h3>
+              <p className="plus-pass-price">{formatMoney(price.total, currency)}<small>for {pass.termLabel}</small></p>
+              <p className="plus-pass-detail">
+                {money.taxName
+                  ? <>{formatMoney(price.base, currency)} + {formatMoney(price.tax, currency)} {money.taxName} ({Math.round(money.taxRate * 100)}%)</>
+                  : <>No GST outside India</>}
+              </p>
+              <p className="plus-pass-detail">{monthlyPrice(pass, currency)}/month{money.taxName ? " before GST" : ""}</p>
+              {!known ? (
+                <button type="button" className="btn lp-btn" disabled>{user ? `Buy ${pass.name}` : "Sign in to buy"}</button>
+              ) : user ? (
+                <RazorpayCheckout
+                  planCode={pass.code}
+                  currency={currency}
+                  label={onPlus ? `Extend by ${pass.termLabel}` : `Buy ${pass.name}`}
+                  description={`DesignRounds Plus · ${pass.name}`}
+                  email={user.email}
+                  onPaid={(result) => onPaid(pass, currency, result)}
+                />
+              ) : (
+                <Link className="btn lp-btn" to={`/signin?next=${encodeURIComponent("/plus")}`}>Sign in to buy <ArrowRight size={17} /></Link>
+              )}
+            </article>
+          );
+        })}
       </div>
-      {user && <small className="plus-waitlist-note ph-mask" data-clarity-mask="true">We'll use your account email, {user.email}.</small>}
-      {error && <p className="plus-waitlist-error" role="alert">{error}</p>}
-    </form>
+
+      {onPlus && <p className="plus-pass-note">A new pass starts the day after your current access ends.</p>}
+    </div>
   );
 }
 
-// The closing call to action scrolls back to the form at the top instead of showing a
-// second form (and a second human check) on the same page.
-function focusEarlyAccess(event) {
-  const target = document.getElementById("early-access");
+// The signed-in buyer's GST invoices, each a PDF download. Hidden until there is one.
+// `version` changes after a purchase so the new invoice shows without a reload.
+function YourInvoices({ version }) {
+  const [invoices, setInvoices] = useState([]);
+  useEffect(() => {
+    let live = true;
+    api.myInvoices().then((result) => { if (live) setInvoices(result.invoices ?? []); }).catch(() => {});
+    return () => { live = false; };
+  }, [version]);
+  if (invoices.length === 0) return null;
+  return (
+    <div id="invoices" className="plus-invoices">
+      <h3>Your invoices</h3>
+      <ul>
+        {invoices.map((invoice) => (
+          <li key={invoice.id}>
+            <span>{invoice.number}</span>
+            <span>{invoice.issuedOn}</span>
+            <span>{formatMoney(invoice.totalMinor, invoice.currency)}</span>
+            <a href={`/api/v1/payments/invoices/${invoice.id}/pdf`} download>Download PDF <ArrowRight size={14} /></a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// The closing call to action scrolls back to the passes at the top.
+function focusPasses(event) {
+  const target = document.getElementById("passes");
   if (!target) return;
   event.preventDefault();
   target.scrollIntoView({ behavior: "smooth", block: "center" });
-  const field = target.querySelector("input, button");
-  field?.focus({ preventScroll: true });
+  target.querySelector("button, a")?.focus({ preventScroll: true });
 }
 
 export default function PlusPage() {
   const ref = useRef(null);
   useReveal(ref);
-  const { user } = useAuth();
+  const { user, refresh } = useAuth();
   const onPlus = user?.plan === "plus";
-  const waitlist = useWaitlist(user);
+
+  // After a verified payment, reload the account so the page (and the rest of the app) sees Plus.
+  const [purchases, setPurchases] = useState(0);
+  function handlePaid(pass, currency) {
+    track("plus_purchased", { pass: pass.code, currency });
+    refresh();
+    // The invoice is issued just after the grant; look again a moment later.
+    setTimeout(() => setPurchases((count) => count + 1), 1500);
+  }
 
   return (
     <main className="lp plus-page dot-ground" ref={ref}>
@@ -129,15 +148,16 @@ export default function PlusPage() {
         <nav className="crumbs" aria-label="Breadcrumb"><Link to="/">Home</Link><ChevronRight size={13} /><Link to="/#pricing">Pricing</Link><ChevronRight size={13} /><span aria-current="page">Plus</span></nav>
         <h1 id="plus-title" className="rise" style={{ "--d": 0 }}>DesignRounds Plus</h1>
         <p className="plus-sub rise" style={{ "--d": 1 }}>For the last weeks before your interviews: every round, a live AI interviewer to talk your design through with, and feedback on both the design and the way you explain it.</p>
-        <div id="early-access" className="plus-buy rise" style={{ "--d": 2 }}>
+        <div id="passes" className="plus-buy rise" style={{ "--d": 2 }}>
           {onPlus ? (
-            <p className="plus-status"><Check size={18} /> You're on Plus. Every round and the live interviewer are unlocked.</p>
+            <p className="plus-status">
+              <Check size={18} /> You're on Plus{user.planExpiresAt ? ` through ${user.planExpiresAt}` : ""}. Every round and the live interviewer are unlocked.
+            </p>
           ) : (
-            <>
-              <p className="plus-price">Launching soon<small>Request early access and we'll email you the day Plus opens.</small></p>
-              <EarlyAccessForm user={user} waitlist={waitlist} />
-            </>
+            <p className="plus-price">Choose your pass<small>One pass. Every round. No renewals, no surprises.</small></p>
           )}
+          <PassPicker user={user} onPlus={onPlus} onPaid={handlePaid} />
+          {user && <YourInvoices version={`${user.id}:${purchases}`} />}
         </div>
       </section>
 
@@ -205,11 +225,9 @@ export default function PlusPage() {
       {!onPlus && (
         <section className="lp-close" aria-labelledby="plus-close-title">
           <div className="lp-close-copy">
-            <h2 id="plus-close-title">Be first in when Plus opens</h2>
-            <p>Until then, every free feature stays free: start a round now and the review will show you where you stand.</p>
-            {waitlist.joined
-              ? <p className="plus-status"><Check size={18} /> You're on the early-access list.</p>
-              : <a className="btn lp-btn lp-btn-on-accent" href="#early-access" onClick={focusEarlyAccess}>Request early access <ArrowRight size={17} /></a>}
+            <h2 id="plus-close-title">Ready for every round?</h2>
+            <p>Pick a pass for the weeks before your interviews. Not sure yet? Every free feature stays free: start a round and the review will show you where you stand.</p>
+            <a className="btn lp-btn lp-btn-on-accent" href="#passes" onClick={focusPasses}>Choose a pass <ArrowRight size={17} /></a>
           </div>
         </section>
       )}
