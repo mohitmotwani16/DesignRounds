@@ -1,5 +1,5 @@
 import { query } from "./db.js";
-import { isProduction } from "./flags.js";
+import { deploymentEnv, isProduction } from "./flags.js";
 import { HttpError } from "./http.js";
 
 // Cloudflare's published dummy credentials. They only prove the wiring:
@@ -14,6 +14,11 @@ function configuredCredentials() {
     siteKey: (process.env.TURNSTILE_SITE_KEY || "").trim(),
     secret: (process.env.TURNSTILE_SECRET_KEY || "").trim(),
   };
+}
+
+// Cloudflare's published test secrets (always pass, always fail, or already spent).
+function isPublishedTestSecret(secret) {
+  return /^[123]x0{20,}/.test(secret);
 }
 
 function isPublishedTestSiteKey(siteKey) {
@@ -146,8 +151,10 @@ export async function assertHuman(req, token, action = "sign-in", { email = null
   if (!turnstileRequired()) return;
   const record = (outcome, extra = {}) => recordHumanCheck(req, { action, outcome, email, ...extra });
   const { siteKey, secret } = credentials();
-  if (!siteKey || !secret) {
-    await record("not-configured");
+  // Test keys give no protection, so the live site never accepts them.
+  const testKeys = isPublishedTestSecret(secret);
+  if (!siteKey || !secret || (testKeys && deploymentEnv === "production")) {
+    await record("not-configured", testKeys ? { detail: { testKeysInProduction: true } } : {});
     throw new HttpError(503, "HUMAN_CHECK_UNAVAILABLE", "Human verification isn't configured yet. Try again later.");
   }
   if (!token || typeof token !== "string") {
@@ -182,10 +189,12 @@ export async function assertHuman(req, token, action = "sign-in", { email = null
   const expectedHost = (req.hostname || "").toLowerCase();
   const actionOk = !result.action || result.action === action;
   const elapsedMs = Date.now() - started;
-  if (!result.success || !actionOk || !hostname || hostname !== expectedHost) {
+  // Test keys answer for example.com, not this site, so previews skip the hostname match.
+  const hostOk = testKeys || (hostname && hostname === expectedHost);
+  if (!result.success || !actionOk || !hostOk) {
     const codes = Array.isArray(result["error-codes"]) ? [...result["error-codes"]] : [];
     if (result.success && !actionOk) codes.push("action-mismatch");
-    if (result.success && hostname !== expectedHost) codes.push("hostname-mismatch");
+    if (result.success && !hostOk) codes.push("hostname-mismatch");
     await record("rejected", {
       errorCodes: codes,
       detail: { hostname: hostname || null, expectedHost, widgetAction: result.action ?? null, expectedAction: action, challengeTs: result.challenge_ts ?? null, status: result.status, elapsedMs },
