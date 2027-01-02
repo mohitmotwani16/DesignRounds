@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { api } from "../api.js";
-import { useAuth } from "../auth.jsx";
+import { isPlus, useAuth } from "../auth.jsx";
 import { prompts } from "../data/prompts.js";
 import { recommendedFreeRound, trackForUser } from "../data/free-rounds.js";
 import { navigate } from "../router.js";
@@ -47,7 +47,7 @@ export function StartRoundButton({ onStart, className = "btn btn-primary btn-lg"
 
   const label = resumable
     ? (compact ? "Resume" : `Resume: ${shortTitle(resumable.prompt.title)}`)
-    : "Start free round";
+    : isPlus(user) ? "Start a round" : "Start free round";
   const arrow = compact ? 15 : 17;
 
   return (

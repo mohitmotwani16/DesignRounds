@@ -168,7 +168,7 @@ export function LockedPromptDialog({ prompt, alternative, onClose, onStart }) {
         <p className="lock-lede">{prompt.description}</p>
         <h3>Concepts this round covers</h3>
         <ul>{[...prompt.considerations, prompt.category].map((item) => <li key={item}><Check size={15} />{item}</li>)}</ul>
-        <div className="lock-note"><Sparkles size={16} /><span>The brief, scale and interviewer notes for this round are for Plus members. Plus is coming soon, with every round, the live AI interviewer, and full coaching.</span></div>
+        <div className="lock-note"><Sparkles size={16} /><span>The brief, scale and interviewer notes for this round are for Plus members. Plus opens every round, the live AI interviewer, and full coaching.</span></div>
         <div className="lock-actions">
           {alternative && <button className="btn btn-primary btn-lg" onClick={() => { requestClose(); onStart(alternative.id); }}>Try “{alternative.title.replace(/^Design (a |an )?/i, "")}” free <ArrowRight size={16} /></button>}
           <Link className="btn btn-ghost btn-lg" to="/plus" onClick={requestClose}>See what's in Plus</Link>

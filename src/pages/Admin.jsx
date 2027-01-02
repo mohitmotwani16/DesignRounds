@@ -51,11 +51,12 @@ function AdminHome() {
           <button role="tab" aria-selected={tab === "members"} onClick={() => setTab("members")}>Users & access</button>
           <button role="tab" aria-selected={tab === "invitations"} onClick={() => setTab("invitations")}>Invitations</button>
           <button role="tab" aria-selected={tab === "packs"} onClick={() => setTab("packs")}>Interviewer packs</button>
+          <button role="tab" aria-selected={tab === "payments"} onClick={() => setTab("payments")}>Payments</button>
           <button role="tab" aria-selected={tab === "waitlist"} onClick={() => setTab("waitlist")}>Plus waitlist</button>
           <button role="tab" aria-selected={tab === "reports"} onClick={() => setTab("reports")}>Problem reports</button>
           <button role="tab" aria-selected={tab === "human"} onClick={() => setTab("human")}>Human checks</button>
         </div>
-        {tab === "articles" ? <ArticleQueue /> : tab === "activation" ? <ActivationFunnel /> : tab === "admins" ? <AdminList /> : tab === "members" ? <MemberList /> : tab === "packs" ? <PackAdmin /> : tab === "waitlist" ? <PlusWaitlist /> : tab === "reports" ? <ProblemReports /> : tab === "human" ? <HumanChecks /> : <InvitationForm />}
+        {tab === "articles" ? <ArticleQueue /> : tab === "activation" ? <ActivationFunnel /> : tab === "admins" ? <AdminList /> : tab === "members" ? <MemberList /> : tab === "packs" ? <PackAdmin /> : tab === "payments" ? <PaymentsAdmin /> : tab === "waitlist" ? <PlusWaitlist /> : tab === "reports" ? <ProblemReports /> : tab === "human" ? <HumanChecks /> : <InvitationForm />}
       </div>
     </main>
   );
@@ -285,8 +286,54 @@ function InvitationForm() {
   );
 }
 
-// People who asked for Plus early access, newest first, ready to copy or export
-// when Plus opens.
+// Payments: the accountant's CSV (every payment with its GST split and invoice number)
+// and the latest payments at a glance. Refunds stay on the API for now.
+const PAYMENT_STATUS = { created: "Unpaid", failed: "Failed", expired: "Expired", captured: "Paid", needs_review: "Needs review", partially_refunded: "Part refunded", refunded: "Refunded" };
+
+function PaymentsAdmin() {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+
+  useEffect(() => {
+    api.adminPayments().then(setData).catch((loadError) => setError(loadError.message));
+  }, []);
+
+  const query = new URLSearchParams(Object.entries({ from, to }).filter(([, value]) => value)).toString();
+  const csvUrl = `/api/v1/admin/payments/export.csv${query ? `?${query}` : ""}`;
+  const money = (minor, currency) => new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", { style: "currency", currency }).format(minor / 100);
+
+  return (
+    <section className="admin-waitlist admin-payments">
+      <form className="admin-grant" onSubmit={(event) => event.preventDefault()}>
+        <label>From <input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label>
+        <label>To <input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label>
+        <a className="btn" href={csvUrl} download><Download size={15} /> Download payments (CSV)</a>
+      </form>
+      <p className="admin-hint">For your accountant: every payment with its GST split, invoice number and Razorpay ids. Leave the dates empty for all payments. Dates are in India time.</p>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {!data && !error && <p className="learn-loading"><LoaderCircle size={16} className="spin" /> Loading…</p>}
+      {data && (
+        data.payments.length === 0 ? <p className="admin-hint">No payments yet.</p> : (
+          <ul className="write-list">
+            {data.payments.slice(0, 50).map((payment) => (
+              <li key={payment.id} className="admin-row">
+                <span>{payment.email ?? "(account deleted)"}</span>
+                <span>{payment.plan_code}</span>
+                <span>{money(payment.amount_minor, payment.currency)}</span>
+                <span title={payment.review_note ?? undefined}>{PAYMENT_STATUS[payment.status] ?? payment.status}{payment.status === "needs_review" && payment.review_note ? `: ${payment.review_note}` : ""}</span>
+                <span>{formatDate(payment.created_at)}</span>
+              </li>
+            ))}
+          </ul>
+        )
+      )}
+    </section>
+  );
+}
+
+// People who asked for Plus early access before checkout existed. Read-only: the form is gone.
 function PlusWaitlist() {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
@@ -335,7 +382,7 @@ function PlusWaitlist() {
           </div>
           {notice && <p className="write-notice"><Check size={14} /> {notice}</p>}
           {data.entries.length === 0 ? (
-            <p className="write-empty">No one has asked for early access yet. The form is on the Plus page.</p>
+            <p className="write-empty">No one asked for early access. The early-access form has been replaced by checkout on the Plus page.</p>
           ) : (
             <ul className="write-list">
               {data.entries.map((entry) => (

@@ -261,31 +261,11 @@ try {
     assert.deepEqual(definer.map((row) => row.relname), [], "a new view needs security_invoker");
   });
 
-  await step("visitors join the Plus waitlist", async () => {
+  await step("the Plus waitlist is closed", async () => {
     cookie = "";
-    const joined = await call("POST", "/api/v1/plus/waitlist", { email: "Waitlist@Example.com" });
-    assert.equal(joined.status, 201);
-    assert.deepEqual(joined.body, { joined: true });
-    const again = await call("POST", "/api/v1/plus/waitlist", { email: "waitlist@example.com" });
-    assert.equal(again.status, joined.status, "the status can't reveal whether an address was already listed");
-    assert.deepEqual(again.body, { joined: true }, "a visitor can't tell whether an address was already listed");
-    const [row] = await query("select email, user_id from plus_waitlist where email = 'waitlist@example.com'");
-    assert.equal(row.user_id, null);
-    assert.equal((await call("POST", "/api/v1/plus/waitlist", {})).status, 400);
-    assert.equal((await call("POST", "/api/v1/plus/waitlist", { email: "not-an-email" })).status, 400);
+    assert.equal((await call("POST", "/api/v1/plus/waitlist", { email: "waitlist@example.com" })).status, 410);
     assert.equal((await call("GET", "/api/v1/plus/waitlist")).status, 401);
     assert.equal((await call("GET", "/api/v1/admin/plus-waitlist")).status, 401);
-
-    process.env.TURNSTILE_SITE_KEY = "3x00000000000000000000FF";
-    process.env.TURNSTILE_SECRET_KEY = "1x0000000000000000000000000000000AA";
-    try {
-      assert.equal((await call("POST", "/api/v1/plus/waitlist", { email: "bot-waitlist@example.com" })).status, 403, "visitors pass the human check");
-      const human = await call("POST", "/api/v1/plus/waitlist", { email: "bot-waitlist@example.com", turnstileToken: "XXXX.DUMMY.TOKEN.XXXX" });
-      assert.equal(human.status, 201);
-    } finally {
-      process.env.TURNSTILE_SITE_KEY = " ";
-      process.env.TURNSTILE_SECRET_KEY = " ";
-    }
   });
 
   const email = "smoke@example.com";
@@ -705,7 +685,7 @@ try {
     cookie = authorCookie;
   });
 
-  await step("members join the Plus waitlist and admins see it", async () => {
+  await step("people already on the closed Plus waitlist can still be seen", async () => {
     const previousCookie = cookie;
     const signInAs = async (address) => {
       cookie = "";
@@ -715,30 +695,21 @@ try {
       assert.equal((await call("POST", "/api/v1/auth/verify-code", { email: address, code: body.devCode })).status, 200);
       return cookie;
     };
+    // The list no longer takes new names; these rows stand in for people who joined before it closed.
+    await query(
+      `insert into plus_waitlist (email, source) values ('plus-curious@example.com', 'plus-page'), ('bot-waitlist@example.com', 'landing')
+         on conflict do nothing`
+    );
     await signInAs("plus-curious@example.com");
-    assert.equal((await call("GET", "/api/v1/plus/waitlist")).body.joined, false);
-    const joined = await call("POST", "/api/v1/plus/waitlist", { email: "someone-else@example.com" });
-    assert.equal(joined.status, 201);
-    assert.equal(joined.body.alreadyJoined, false);
-    assert.equal((await query("select 1 from plus_waitlist where email = 'someone-else@example.com'")).length, 0, "members join with their account email only");
     assert.equal((await call("GET", "/api/v1/plus/waitlist")).body.joined, true);
-    assert.equal((await call("POST", "/api/v1/plus/waitlist", {})).body.alreadyJoined, true, "joining twice is idempotent");
+    assert.equal((await call("POST", "/api/v1/plus/waitlist", {})).status, 410, "members cannot join any more");
     assert.equal((await call("GET", "/api/v1/admin/plus-waitlist")).status, 403, "only admins can list the waitlist");
-
-    // A visitor who signs up later is linked to the account when they join again.
-    await signInAs("waitlist@example.com");
-    assert.equal((await call("GET", "/api/v1/plus/waitlist")).body.joined, true);
-    assert.equal((await call("POST", "/api/v1/plus/waitlist", {})).body.alreadyJoined, true);
-    const [linked] = await query("select user_id from plus_waitlist where email = 'waitlist@example.com'");
-    assert.ok(linked.user_id);
 
     await signInAs("admin@example.com");
     const list = await call("GET", "/api/v1/admin/plus-waitlist");
     assert.equal(list.status, 200);
-    assert.equal(list.body.total, 3);
-    assert.equal(list.body.entries.length, 3);
-    const member = list.body.entries.find((entry) => entry.email === "plus-curious@example.com");
-    assert.equal(member.hasAccount, true);
+    assert.equal(list.body.total, 2);
+    assert.equal(list.body.entries.find((entry) => entry.email === "plus-curious@example.com").hasAccount, true);
     assert.equal(list.body.entries.find((entry) => entry.email === "bot-waitlist@example.com").hasAccount, false);
 
     // Deleting the account removes the address from the list.

@@ -26,7 +26,7 @@ export default {
       ["Hello Interview", "Written guides, AI practice, human mocks", "Backend interview breakdowns; practice and mocks in one place", "AI feedback, or an expert in paid mocks", "Free to start; paid premium and mocks"],
       ["interviewing.io", "Anonymous mock interviews", "Calibrated feedback from senior engineers at large tech companies", "Expert, from a person", "Paid per session"],
       ["Peer mock platforms", "Practice with another candidate", "Rehearsing the conversation under pressure", "Depends on your partner", "Free or low"],
-      ["DesignRounds", "AI practice on an architecture canvas", "Frequent full rounds for your role, with a scored review", "Rubric-based AI review on six dimensions", "Free plan; Plus coming soon"],
+      ["DesignRounds", "AI practice on an architecture canvas", "Frequent full rounds for your role, with a scored review", "Rubric-based AI review on six dimensions", "Free plan; Plus from ₹1,899 for 3 months"],
       ["Excalidraw or a whiteboard", "Drawing tool", "Sketching during peer mocks or self-study", "None", "Free"],
     ] },
 

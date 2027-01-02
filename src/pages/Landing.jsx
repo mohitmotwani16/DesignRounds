@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ArrowUp, BookOpen, Check, Database, Layers2, ListOrdered, MessageCircle, MonitorSmartphone, Network, Server, Sparkles, Workflow, Zap } from "lucide-react";
 import { prompts, tracks } from "../data/prompts.js";
 import { RUBRIC } from "../data/plans.js";
+import { CURRENCIES, formatMoney, startingPass } from "../data/passes.js";
+import { useVisitorCurrency } from "../useVisitorCurrency.js";
 import { FAQS } from "../data/faqs.js";
 import { SiteFooter, useReveal } from "../components/site.jsx";
 import { isPlus, useAuth } from "../auth.jsx";
@@ -372,7 +374,8 @@ function RoleRounds() {
                   <p className="lp-qcard-tags"><span className={prompt.access === "free" ? "lp-tag lp-tag-free" : "lp-tag"}>{prompt.access === "free" ? "Free" : plus ? "Unlocked" : "Plus"}</span><span>{prompt.difficulty}</span><span>{prompt.minutes} min</span></p>
                   <h3><Link to={roundPath(prompt.id)}>{shortTitle(prompt.title)}</Link></h3>
                   <p className="lp-qcard-desc">{prompt.description}</p>
-                  <span className="lp-qcard-go" aria-hidden="true"><ArrowRight size={16} /></span>
+                  {/* Its own link: on hover the arrow moves, which lifts it above the card-wide title link. */}
+                  <Link className="lp-qcard-go" to={roundPath(prompt.id)} tabIndex={-1} aria-hidden="true"><ArrowRight size={16} /></Link>
                 </li>
               ))}
             </ul>
@@ -424,6 +427,9 @@ function Rubric() {
 
 function Pricing({ onStart }) {
   const { user } = useAuth();
+  // Prerendered with both prices; once the server says where the visitor is, only theirs.
+  const visitorCurrency = useVisitorCurrency();
+  const currency = CURRENCIES[visitorCurrency] ? visitorCurrency : null;
   return (
     <section className="lp-pricing" id="pricing" aria-labelledby="lp-pricing-title">
       <h2 id="lp-pricing-title" className="sr-only">Pricing</h2>
@@ -432,16 +438,20 @@ function Pricing({ onStart }) {
         <p className="lp-plan-for">For practising and seeing where you stand.</p>
         <p className="lp-plan-body">Free questions in every discipline, the full canvas with autosave and version history, an AI review of your design scored on every rubric dimension, and your first round with the live AI interviewer.</p>
         <div className="lp-plan-foot">
-          <p className="lp-price">₹0<small>forever</small></p>
+          <p className="lp-price">{formatMoney(0, currency ?? "INR")}<small>forever</small></p>
           <StartRoundButton onStart={onStart} className="btn lp-btn" />
         </div>
       </article>
       <article className="lp-plan lp-plan-plus reveal" style={{ transitionDelay: "80ms" }}>
         <h3>Plus</h3>
         <p className="lp-plan-for">For the last weeks before your interviews.</p>
-        <p className="lp-plan-body">Every round, a live AI interviewer you can talk your design through with, feedback on how you communicate, hints, more reviews per round and coaching on every decision.</p>
+        <ul className="lp-plan-list">
+          <li><Check size={17} aria-hidden="true" />Every question, at every level</li>
+          <li><Check size={17} aria-hidden="true" />The live AI interviewer in every round</li>
+          <li><Check size={17} aria-hidden="true" />Coaching on every decision and on how you explain it</li>
+        </ul>
         <div className="lp-plan-foot">
-          <p className="lp-price">Plus<small>launching soon</small></p>
+          <PlusPrice currency={currency} />
           {isPlus(user)
             ? <Link className="btn lp-btn lp-btn-on-accent" to="/plus">You're on Plus <Check size={17} /></Link>
             : <Link className="btn lp-btn lp-btn-on-accent" to="/plus">Get Plus <ArrowRight size={17} className="nudge" /></Link>}
@@ -449,6 +459,20 @@ function Pricing({ onStart }) {
       </article>
     </section>
   );
+}
+
+// The cheapest pass. Rupee prices are before GST; dollar prices have none. Without a known
+// currency (prerendered HTML, or the server couldn't be reached) both are shown.
+function PlusPrice({ currency }) {
+  const inr = startingPass("INR");
+  const usd = startingPass("USD");
+  if (currency === "USD") {
+    return <p className="lp-price">{formatMoney(usd.prices.USD.total, "USD")}<small>for {usd.termLabel}</small></p>;
+  }
+  if (currency === "INR") {
+    return <p className="lp-price">{formatMoney(inr.prices.INR.base, "INR")}<small>for {inr.termLabel} + GST</small></p>;
+  }
+  return <p className="lp-price">{formatMoney(inr.prices.INR.base, "INR")}<small>for {inr.termLabel} + GST · {formatMoney(usd.prices.USD.total, "USD")} outside India</small></p>;
 }
 
 // ------------------------------------------------------------------ FAQ

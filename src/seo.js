@@ -3,6 +3,7 @@ import { LEARN_PATH, LEARN_UPDATED, TOPICS, categoryById, topicMeta, topicPath }
 import { communityArticle, communityArticles } from "./learn/community.js";
 import { ROADMAPS, roadmapSlugs } from "./learn/roadmaps.js";
 import { FAQS } from "./data/faqs.js";
+import { startingPriceText } from "./data/passes.js";
 import { searchIntent } from "./learn/search-intent.js";
 
 // Search and sharing metadata for every route: title, description, canonical URL,
@@ -128,6 +129,8 @@ export function publicPaths() {
     "/about",
     "/privacy",
     "/terms",
+    "/refunds",
+    "/contact",
   ];
 }
 
@@ -340,7 +343,7 @@ export function routeMeta(path) {
     return {
       ...base,
       title: "DesignRounds Plus: AI Mock System Design Interviews with Feedback",
-      description: "Every system design round, a live AI interviewer you talk your design through with, and feedback on your design and your communication. Request early access.",
+      description: `A live AI interviewer for every system design round, with feedback on your design and how you explain it. Passes from ${startingPriceText()}.`,
       jsonLd: [
         {
           "@context": "https://schema.org",
@@ -377,6 +380,22 @@ export function routeMeta(path) {
       ...base,
       title: `Terms of Service | ${SITE.name}`,
       description: "The terms for using DesignRounds: your account, acceptable use, ownership of your designs, AI feedback, plans and liability.",
+    };
+  }
+
+  if (path === "/refunds") {
+    return {
+      ...base,
+      title: `Cancellation and Refund Policy | ${SITE.name}`,
+      description: "Plus passes are one-time payments that don't renew. All purchases are final, except payment errors such as a double charge, which are returned.",
+    };
+  }
+
+  if (path === "/contact") {
+    return {
+      ...base,
+      title: `Contact | ${SITE.name}`,
+      description: "How to reach DesignRounds about your account, a payment, an invoice or a complaint.",
     };
   }
 

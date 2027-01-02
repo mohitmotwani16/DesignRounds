@@ -17,6 +17,7 @@ import { activationRouter } from "./modules/activation.js";
 import { trendingRouter } from "./modules/trending.js";
 import { roundsRouter } from "./modules/rounds.js";
 import { waitlistRouter } from "./modules/waitlist.js";
+import { paymentsRouter, paymentsWebhookRouter } from "./modules/payments/routes.js";
 import { reportsRouter } from "./modules/reports.js";
 import { humanChecksRouter } from "./modules/human-checks.js";
 import { devRouter, devToolsEnabled } from "./modules/dev.js";
@@ -70,6 +71,9 @@ export async function createApp({ migrate = true, serveFrontend = true } = {}) {
       res.status(503).json({ ok: false, release, database: "down" });
     }
   });
+  // Razorpay webhooks: read as raw bytes (the signature covers them) and sent by Razorpay
+  // itself, so they come before the JSON parser and the same-origin check.
+  api.use("/v1", paymentsWebhookRouter);
   // Public catalog: no cookies or session lookup, so it never touches the database.
   api.use("/v1", catalogRouter);
   // Trending guides: public and CDN-cached, and never touches the database either.
@@ -90,6 +94,8 @@ export async function createApp({ migrate = true, serveFrontend = true } = {}) {
   api.use("/v1", articlesRouter);
   // Visitors can join the Plus waitlist without an account.
   api.use("/v1", waitlistRouter);
+  // Razorpay Checkout. Pricing is public; orders, invoices and refunds need sign-in (see modules/payments/routes.js).
+  api.use("/v1", paymentsRouter);
   // Anyone can report a problem, signed in or not.
   api.use("/v1", reportsRouter);
   // Admin-only practice funnel (counts only).

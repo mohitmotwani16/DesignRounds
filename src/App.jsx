@@ -18,6 +18,8 @@ import { applyMeta, routeMeta } from "./seo.js";
 import AboutPage from "./pages/About.jsx";
 import PrivacyPage from "./pages/Privacy.jsx";
 import TermsPage from "./pages/Terms.jsx";
+import RefundsPage from "./pages/Refunds.jsx";
+import ContactPage from "./pages/Contact.jsx";
 import { CommunityArticlePage, LearnHubPage, LearnTopicPage } from "./pages/Learn.jsx";
 import LandingPage from "./pages/Landing.jsx";
 import LibraryPage from "./pages/Library.jsx";
@@ -205,6 +207,8 @@ function Page({ path, onStart, onLockRound }) {
   if (path === "/plus") return <PlusPage />;
   if (path === "/privacy") return <PrivacyPage />;
   if (path === "/terms") return <TermsPage />;
+  if (path === "/refunds") return <RefundsPage />;
+  if (path === "/contact") return <ContactPage />;
 
   const track = /^\/library\/([a-z-]+)$/.exec(path)?.[1];
   if (track && tracks.some((item) => item.id === track)) return <LibraryPage key={track} onStart={onStart} track={track} />;
@@ -248,7 +252,7 @@ export function NotFound() {
       <p>The link may be out of date, or the address may have a typo.</p>
       <div className="hero-ctas">
         <Link className="btn btn-primary btn-lg" to="/">Go to the home page</Link>
-        <Link className="btn btn-ghost btn-lg" to="/library">Browse all designs</Link>
+        <Link className="btn btn-ghost btn-lg" to="/library">Browse the questions</Link>
       </div>
     </main>
   );
