@@ -90,6 +90,7 @@ export const unfulfilledCapture = Object.freeze({
       amount_mismatch: "Captured amount did not match the order; refunded.",
       currency_mismatch: "Captured currency did not match the order; refunded.",
       unknown_plan: "The pass for this order no longer exists; refunded.",
+      account_deleted: "The account was deleted before the payment was captured; refunded.",
       duplicate_capture: "A second capture on an order that was already settled; the extra payment is refunded.",
     };
     if (!notes[reason]) throw new Error(`no refund decision for ${reason}`);

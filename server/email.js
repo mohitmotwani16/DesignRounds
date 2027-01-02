@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { invitationEmail } from "./emails/invitation.js";
 import { invoiceEmail } from "./emails/invoice.js";
 import { loginCodeEmail } from "./emails/login-code.js";
-import { plusWaitlistEmail } from "./emails/plus-waitlist.js";
+import { plusEndingEmail } from "./emails/plus-ending.js";
 import { welcomeEmail } from "./emails/welcome.js";
 import { isProduction } from "./flags.js";
 
@@ -73,16 +73,16 @@ export async function sendWelcomeEmail(email, name) {
   await sendEmail({ to: email, subject, text, html });
 }
 
-export async function sendPlusWaitlistEmail(email) {
-  const appUrl = ((process.env.APP_ORIGIN || "https://designrounds.in").split(",")[0].trim()).replace(/\/+$/, "");
-  const { subject, text, html } = plusWaitlistEmail({ appUrl });
-  await sendEmail({ to: email, subject, text, html });
-}
-
 export async function sendInvoiceEmail(invoice) {
   const appUrl = ((process.env.APP_ORIGIN || "https://designrounds.in").split(",")[0].trim()).replace(/\/+$/, "");
   const { subject, text, html } = invoiceEmail({ invoice, appUrl });
   await sendEmail({ to: invoice.buyer.email, subject, text, html });
+}
+
+export async function sendPlusEndingEmail(email, name, endsOn) {
+  const appUrl = ((process.env.APP_ORIGIN || "https://designrounds.in").split(",")[0].trim()).replace(/\/+$/, "");
+  const { subject, text, html } = plusEndingEmail({ name, endsOn, appUrl });
+  await sendEmail({ to: email, subject, text, html });
 }
 
 export async function sendInvitationEmail(details) {

@@ -305,7 +305,6 @@ const SELLER_ENV = {
   INVOICE_GSTIN: "27AAAAA0000A1Z5",
   INVOICE_ADDRESS: "1 Test Street, Pune 411001",
   INVOICE_STATE: "Maharashtra",
-  INVOICE_SAC: "999293",
   INVOICE_LUT: "AD270000000000X",
   INVOICE_PREFIX: "TST",
 };
@@ -440,5 +439,92 @@ test("a buyer can delete their account; the payment and invoice stay without the
     assert.match(invoice.buyer.email, /^leaver-/);
   } finally {
     withInvoicing(false);
+  }
+});
+
+test("a processed refund of a duplicate capture closes its refund row and leaves access alone", async () => {
+  const userId = await newUser("dupdone");
+  const { paymentRowId, orderId } = await newOrder(userId);
+  await settleCapture(capture(orderId, `pay_first_${seq}`), { source: "checkout" });
+  const until = (await user(userId)).plan_expires_at;
+  const extra = `pay_second_${seq}`;
+  await confirmCaptures([capture(orderId, extra)], { source: "webhook", eventId: `evt_dupdone_${seq}` });
+  const refund = await db.queryOne("select * from refunds where razorpay_payment_id = $1", [extra]);
+  assert.ok(refund.razorpay_refund_id, "the refund was sent to Razorpay");
+
+  const result = await applyRefundProcessed({ id: refund.razorpay_refund_id, paymentId: extra, amount: 100, notes: { refund_id: refund.id } });
+  assert.equal(result.outcome, "duplicate_refunded");
+  assert.equal((await db.queryOne("select status from refunds where id = $1", [refund.id])).status, "processed");
+  assert.equal((await payment(paymentRowId)).status, "captured");
+  assert.equal((await user(userId)).plan_expires_at, until);
+});
+
+test("a capture for an account deleted before it arrived is refunded, not left stuck", async () => {
+  const userId = await newUser("gone");
+  const { paymentRowId, orderId } = await newOrder(userId);
+  await db.query("delete from users where id = $1", [userId]);
+  const before = refundCalls.length;
+  const [result] = await confirmCaptures([capture(orderId, `pay_gone_${seq}`)], { source: "webhook", eventId: `evt_gone_${seq}` });
+  assert.equal(result.outcome, "unfulfilled");
+  assert.equal(refundCalls.length, before + 1);
+  const row = await payment(paymentRowId);
+  assert.equal(row.status, "needs_review");
+  assert.match(row.review_note, /account was deleted/);
+});
+
+test("the sweep also rechecks orders that failed once, and never expires them", async () => {
+  const userId = await newUser("retry");
+  const { paymentRowId, orderId } = await newOrder(userId);
+  await db.query("update payments set status = 'failed', created_at = now() - interval '2 days' where id = $1", [paymentRowId]);
+  orderPayments[orderId] = [{ id: `pay_retry_${seq}`, order_id: orderId, status: "captured", amount: 100, currency: "INR", method: "card" }];
+  await reconcilePayments();
+  assert.equal((await payment(paymentRowId)).status, "captured");
+  assert.equal((await user(userId)).plan_expires_at !== null, true);
+});
+
+test("a partly refunded pass still gets its invoice", async () => {
+  withInvoicing(true);
+  try {
+    const userId = await newUser("partinv");
+    const { paymentRowId } = await pricedOrder(userId);
+    await db.query(
+      `update payments set status = 'partially_refunded', razorpay_payment_id = $2, captured_minor = amount_minor, refunded_minor = 100,
+              granted_from = current_date, granted_until = current_date + 90 where id = $1`,
+      [paymentRowId, `pay_part_${seq}`]
+    );
+    const invoice = await db.transaction((tx) => issueInvoice(tx, paymentRowId));
+    assert.ok(invoice?.number);
+    assert.match(invoice.issued_on, /^\d{4}-\d{2}-\d{2}$/, "dates come back as text, ready for the email");
+  } finally {
+    withInvoicing(false);
+  }
+});
+
+const { sendPlanEndingReminders } = await import("./reminders.js");
+
+test("a Plus member is reminded once, a week before the pass ends", async () => {
+  // Console delivery only: never send real email from a test.
+  const saved = { SMTP_HOST: process.env.SMTP_HOST, RESEND_API_KEY: process.env.RESEND_API_KEY };
+  delete process.env.SMTP_HOST;
+  delete process.env.RESEND_API_KEY;
+  try {
+    const soon = await newUser("ending");
+    const later = await newUser("later");
+    await db.query("update users set plan = 'plus', plan_expires_at = current_date + 5 where id = $1", [soon]);
+    await db.query("update users set plan = 'plus', plan_expires_at = current_date + 60 where id = $1", [later]);
+    const reminded = (id) => db.queryOne("select plan_reminder_sent_for::text as sent, plan_expires_at::text as ends from users where id = $1", [id]);
+
+    await sendPlanEndingReminders();
+    assert.equal((await reminded(soon)).sent, (await reminded(soon)).ends);
+    assert.equal((await reminded(later)).sent, null);
+
+    const again = await sendPlanEndingReminders();
+    assert.equal(again.sent, 0, "the same end date is never reminded twice");
+
+    // A new pass moves the end date, and that end date gets its own reminder later.
+    await db.query("update users set plan_expires_at = current_date + 6 where id = $1", [soon]);
+    assert.ok((await sendPlanEndingReminders()).sent >= 1);
+  } finally {
+    for (const [key, value] of Object.entries(saved)) if (value !== undefined) process.env[key] = value;
   }
 });

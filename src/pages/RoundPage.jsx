@@ -9,6 +9,8 @@ import { promptIcon } from "../components/ui.jsx";
 import { Link } from "../router.js";
 import { trackPath } from "../seo.js";
 import { nuggetCountFor } from "../data/nuggets.js";
+import { startingPriceText } from "../data/passes.js";
+import { useVisitorCurrency } from "../useVisitorCurrency.js";
 
 const shortTitle = (title) => title.replace(/^Design (a |an )?/i, "").replace(/^./, (char) => char.toUpperCase());
 
@@ -106,7 +108,7 @@ export default function RoundPage({ id, onStart }) {
                     <>
                       <span className="rp-locked-icon"><LockKeyhole size={20} /></span>
                       <h2>This is a Plus round</h2>
-                      <p>The brief, the scale to design for, the questions interviewers ask and the common mistakes for this round are available to Plus members. Plus passes start at ₹1,899 for 3 months.</p>
+                      <p>The brief, the scale to design for, the questions interviewers ask and the common mistakes for this round are available to Plus members. Plus passes start at <PlusFrom />.</p>
                       <div className="rp-locked-actions">
                         {alternative && <Link className="btn btn-primary" to={`/system-design/${alternative.id}`}>Try “{shortTitle(alternative.title)}” free <ArrowRight size={15} className="nudge" /></Link>}
                         {authStatus !== "signed-in" && <Link className="btn btn-ghost" to={`/signin?next=${encodeURIComponent(`/system-design/${prompt.id}`)}`}>Already on Plus? Sign in</Link>}
@@ -200,4 +202,9 @@ function RoundContent({ prompt, content }) {
       </section>
     </>
   );
+}
+
+// The cheapest pass in the visitor's currency, once the server has said which it is.
+function PlusFrom() {
+  return startingPriceText(useVisitorCurrency());
 }

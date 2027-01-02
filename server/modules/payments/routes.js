@@ -14,12 +14,17 @@ import { requestCurrency } from "./region.js";
 import { requestRefund } from "./refunds.js";
 import { applyRefundProcessed, markFailed, markRefundFailed } from "./settle.js";
 import { confirmationSources } from "./sources.js";
+import { SETTLABLE } from "./states.js";
 
 // HTTP surface of the payments module. The webhook is split out because it must read the
 // raw body (the signature covers the exact bytes), so it is mounted before the JSON parser.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const orderLimiter = createLimiter({ name: "user-payment-order", windowMs: 10 * 60_000, max: 10 });
+const checkLimiter = createLimiter({ name: "user-payment-check", windowMs: 10 * 60_000, max: 60 });
+
+// A payment that gave (and still gives) Plus access: captured, or only partly refunded.
+const grantedPayment = (payment) => Boolean(payment?.granted_until) && ["captured", "partially_refunded"].includes(payment.status);
 
 // Razorpay refused our request (credentials, validation or an outage). The learner gets a
 // generic 500; the detail goes to the log. Auth failures are 500 too, not 401: a 401 would
@@ -155,7 +160,9 @@ paymentsRouter.post("/payments/verify", requireUser, route(async (req, res) => {
     throw new HttpError(409, "PAYMENT_NOT_CAPTURED", "This payment isn't complete yet. Your access will update once Razorpay confirms it.");
   }
   const [result] = await confirmCaptures(captures, { source: "checkout" });
-  if (result.outcome === "granted" || result.outcome === "already_settled") {
+  // "Already settled" is a success only if that settlement granted access: a mismatched
+  // capture is settled too, into review and a refund.
+  if (result.outcome === "granted" || (result.outcome === "already_settled" && grantedPayment(result.payment))) {
     res.json({
       verified: true,
       status: result.outcome === "granted" ? "granted" : "already_granted",
@@ -164,6 +171,34 @@ paymentsRouter.post("/payments/verify", requireUser, route(async (req, res) => {
     return;
   }
   throw new HttpError(409, "PAYMENT_NOT_FULFILLED", "We couldn't complete this payment. It will be refunded.");
+}));
+
+// Asks Razorpay about one of the signed-in user's own orders and settles any capture it
+// finds. The checkout calls this when /payments/verify failed after the customer paid (a
+// slow bank, a dropped connection), so the page can wait for the real result instead of
+// offering to pay again. The webhook and the daily sweep settle the same order anyway.
+paymentsRouter.post("/payments/orders/:orderId/check", requireUser, route(async (req, res) => {
+  const orderId = String(req.params.orderId);
+  if (!/^order_[A-Za-z0-9]{6,40}$/.test(orderId)) throw new HttpError(404, "NOT_FOUND", "No such order.");
+  const owner = await queryOne("select user_id, status from payments where razorpay_order_id = $1", [orderId]);
+  if (!owner || owner.user_id !== req.user.id) throw new HttpError(404, "NOT_FOUND", "No such order.");
+  if (!(await checkLimiter(req.user.id))) throw new HttpError(429, "RATE_LIMITED", "Too many checks. Try again in a few minutes.");
+
+  if (SETTLABLE.includes(owner.status)) {
+    let captures;
+    try {
+      captures = await confirmationSources.reconciliation.facts({ orderId });
+    } catch (error) {
+      throw providerFailure(error);
+    }
+    await confirmCaptures(captures, { source: "reconciliation" });
+  }
+  const payment = await queryOne("select status, granted_until::text as granted_until from payments where razorpay_order_id = $1", [orderId]);
+  res.set("Cache-Control", "private, no-store");
+  res.json({
+    state: grantedPayment(payment) ? "granted" : SETTLABLE.includes(payment.status) && payment.status !== "needs_review" ? "pending" : "unfulfilled",
+    planExpiresAt: grantedPayment(payment) ? payment.granted_until : null,
+  });
 }));
 
 // Admin: refund a payment, in full or in part. Repeating a request with the same requestId is safe.
@@ -248,6 +283,36 @@ paymentsRouter.get("/payments/invoices", requireUser, route(async (req, res) => 
   res.json({
     invoices: rows.map((row) => ({ id: row.id, number: row.number, issuedOn: row.issued_on, currency: row.currency,
       totalMinor: row.total_minor, description: row.line.description })),
+  });
+}));
+
+// The signed-in user's paid orders, newest first, each with its invoice when one was issued.
+// Orders that never took money (created, failed, expired) are left out.
+paymentsRouter.get("/payments/orders", requireUser, route(async (req, res) => {
+  const rows = await query(
+    `select p.razorpay_order_id, p.plan_code, p.status, p.currency, p.amount_minor, p.captured_minor, p.refunded_minor,
+            p.granted_from::text as granted_from, p.granted_until::text as granted_until,
+            (((coalesce(p.captured_at, p.created_at)) at time zone 'UTC') + interval '330 minutes')::date::text as paid_on,
+            i.id as invoice_id, i.number as invoice_number
+       from payments p left join invoices i on i.payment_id = p.id
+      where p.user_id = $1 and p.status in ('captured', 'partially_refunded', 'refunded', 'needs_review')
+      order by coalesce(p.captured_at, p.created_at) desc`,
+    [req.user.id]
+  );
+  res.set("Cache-Control", "private, no-store");
+  res.json({
+    orders: rows.map((row) => ({
+      orderId: row.razorpay_order_id,
+      pass: passFor(row.plan_code)?.name ?? row.plan_code,
+      status: row.status,
+      paidOn: row.paid_on,
+      currency: row.currency,
+      amountMinor: row.captured_minor ?? row.amount_minor,
+      refundedMinor: row.refunded_minor,
+      accessFrom: row.granted_from,
+      accessUntil: row.granted_until,
+      invoice: row.invoice_id ? { id: row.invoice_id, number: row.invoice_number } : null,
+    })),
   });
 }));
 

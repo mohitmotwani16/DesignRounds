@@ -3,12 +3,13 @@ import { ArrowRight, Check, ChevronRight, MessageCircle, Minus } from "lucide-re
 import { api } from "../api.js";
 import { track } from "../analytics.js";
 import { COMMUNICATION, PLUS_FEATURES, RUBRIC } from "../data/plans.js";
-import { CURRENCIES, formatMoney, monthlyPrice, PASSES } from "../data/passes.js";
+import { CURRENCIES, formatMoney, PASSES } from "../data/passes.js";
 import { SiteFooter, useReveal } from "../components/site.jsx";
 import { useAuth } from "../auth.jsx";
 import { Link } from "../router.js";
 import { topicPath } from "../learn/catalog.js";
 import RazorpayCheckout from "../components/RazorpayCheckout.jsx";
+import { useVisitorCurrency } from "../useVisitorCurrency.js";
 
 // Free against Plus, row by row. true and false render as a mark; text is shown as is.
 // No counts here (questions, reviews): the free tier is described by what it covers.
@@ -25,27 +26,23 @@ const COMPARE = [
   ["System design handbook and roadmaps", true, true],
 ];
 
-// India sees rupees with GST; everyone else sees dollars. The server decides from where
-// the visitor connects (VPN included) and charges the same way, so there is no switch.
-// The prerendered page shows rupees; buying waits until the server has answered.
-function useVisitorCurrency() {
-  const [currency, setCurrency] = useState(null);
-  useEffect(() => {
-    let live = true;
-    api.paymentPricing()
-      .then((result) => { if (live && CURRENCIES[result.currency]) setCurrency(result.currency); })
-      .catch(() => { if (live) setCurrency("unknown"); });
-    return () => { live = false; };
-  }, []);
-  return currency;
+// India sees rupees with GST; everyone else sees dollars (see useVisitorCurrency). The
+// prerendered page shows rupees; buying waits until the server has answered.
+// The passes, priced from src/data/passes.js: the same table the server charges from.
+
+// How much less a longer pass costs per month than the shortest one, rounded down so it
+// never overstates the saving: the 1-year pass against four 3-month passes.
+function savingPercent(pass, currency) {
+  const shortest = [...PASSES].sort((a, b) => a.termMonths - b.termMonths)[0];
+  if (shortest.code === pass.code) return 0;
+  const sameTermCost = (shortest.prices[currency].base / shortest.termMonths) * pass.termMonths;
+  return Math.floor(((sameTermCost - pass.prices[currency].base) / sameTermCost) * 100);
 }
 
-// The passes, priced from src/data/passes.js: the same table the server charges from.
 function PassPicker({ user, onPlus, onPaid }) {
   const visitorCurrency = useVisitorCurrency();
   const known = Boolean(CURRENCIES[visitorCurrency]);
   const currency = known ? visitorCurrency : "INR";
-  const money = CURRENCIES[currency];
 
   return (
     <div className={`plus-passes${known ? "" : " is-pending"}`} aria-busy={visitorCurrency === null}>
@@ -60,15 +57,11 @@ function PassPicker({ user, onPlus, onPaid }) {
             <article key={pass.code} className={`plus-pass${pass.bestValue ? " is-best" : ""}`}>
               {pass.bestValue && <span className="plus-pass-badge">Best value</span>}
               <h3>{pass.name}</h3>
-              <p className="plus-pass-price">{formatMoney(price.total, currency)}<small>for {pass.termLabel}</small></p>
-              <p className="plus-pass-detail">
-                {money.taxName
-                  ? <>{formatMoney(price.base, currency)} + {formatMoney(price.tax, currency)} {money.taxName} ({Math.round(money.taxRate * 100)}%)</>
-                  : <>No GST outside India</>}
-              </p>
-              <p className="plus-pass-detail">{monthlyPrice(pass, currency)}/month{money.taxName ? " before GST" : ""}</p>
+              <p className="plus-pass-price">{formatMoney(price.base, currency)}</p>
+              {CURRENCIES[currency].taxRate > 0 && <p className="plus-pass-detail">{formatMoney(price.base, currency)} + {formatMoney(price.tax, currency)} ({Math.round(CURRENCIES[currency].taxRate * 100)}% {CURRENCIES[currency].taxName}) = <strong>{formatMoney(price.total, currency)}</strong></p>}
+              {savingPercent(pass, currency) > 0 && <p className="plus-pass-save">{savingPercent(pass, currency)}% less than buying 3-month passes</p>}
               {!known ? (
-                <button type="button" className="btn lp-btn" disabled>{user ? `Buy ${pass.name}` : "Sign in to buy"}</button>
+                <div className="plus-pass-action"><button type="button" className="btn lp-btn" disabled>{user ? `Buy ${pass.name}` : "Sign in to buy"}</button></div>
               ) : user ? (
                 <RazorpayCheckout
                   planCode={pass.code}
@@ -79,7 +72,7 @@ function PassPicker({ user, onPlus, onPaid }) {
                   onPaid={(result) => onPaid(pass, currency, result)}
                 />
               ) : (
-                <Link className="btn lp-btn" to={`/signin?next=${encodeURIComponent("/plus")}`}>Sign in to buy <ArrowRight size={17} /></Link>
+                <div className="plus-pass-action"><Link className="btn lp-btn" to={`/signin?next=${encodeURIComponent("/plus")}`}>Sign in to buy <ArrowRight size={17} /></Link></div>
               )}
             </article>
           );
@@ -87,33 +80,48 @@ function PassPicker({ user, onPlus, onPaid }) {
       </div>
 
       {onPlus && <p className="plus-pass-note">A new pass starts the day after your current access ends.</p>}
+      <p className="plus-pass-terms">
+        One-time payment that doesn't renew. All purchases are final, except payment errors (<Link to="/refunds">refund policy</Link>).
+        Pay by UPI, card, netbanking or wallet, processed securely by Razorpay. Your invoice is emailed to you and kept under Orders on your profile.
+      </p>
     </div>
   );
 }
 
-// The signed-in buyer's GST invoices, each a PDF download. Hidden until there is one.
-// `version` changes after a purchase so the new invoice shows without a reload.
-function YourInvoices({ version }) {
-  const [invoices, setInvoices] = useState([]);
+// Shown for one minute after a payment: the invoice for that order, once it is issued (just
+// after the grant, so it is looked up a few times). Later downloads live under Orders on the
+// profile page. Nothing is shown when no invoice is issued (invoicing switched off).
+const INVOICE_VISIBLE_MS = 60_000;
+
+function InvoiceReady({ orderId }) {
+  const [invoice, setInvoice] = useState(null);
+  const [visible, setVisible] = useState(true);
   useEffect(() => {
+    if (!orderId) return undefined;
     let live = true;
-    api.myInvoices().then((result) => { if (live) setInvoices(result.invoices ?? []); }).catch(() => {});
-    return () => { live = false; };
-  }, [version]);
-  if (invoices.length === 0) return null;
+    let hide = null;
+    setInvoice(null);
+    setVisible(true);
+    (async () => {
+      for (let attempt = 0; attempt < 6 && live; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        const result = await api.myOrders().catch(() => null);
+        const found = result?.orders?.find((order) => order.orderId === orderId)?.invoice;
+        if (found && live) {
+          setInvoice(found);
+          hide = setTimeout(() => { if (live) setVisible(false); }, INVOICE_VISIBLE_MS);
+          return;
+        }
+      }
+    })();
+    return () => { live = false; if (hide) clearTimeout(hide); };
+  }, [orderId]);
+  if (!invoice || !visible) return null;
   return (
-    <div id="invoices" className="plus-invoices">
-      <h3>Your invoices</h3>
-      <ul>
-        {invoices.map((invoice) => (
-          <li key={invoice.id}>
-            <span>{invoice.number}</span>
-            <span>{invoice.issuedOn}</span>
-            <span>{formatMoney(invoice.totalMinor, invoice.currency)}</span>
-            <a href={`/api/v1/payments/invoices/${invoice.id}/pdf`} download>Download PDF <ArrowRight size={14} /></a>
-          </li>
-        ))}
-      </ul>
+    <div className="plus-invoice-ready" role="status">
+      <span>Your invoice {invoice.number} is ready.</span>
+      <a href={`/api/v1/payments/invoices/${invoice.id}/pdf`} download>Download PDF <ArrowRight size={14} /></a>
+      <small>You can download it again any time from <Link to="/profile#orders">Orders</Link> on your profile.</small>
     </div>
   );
 }
@@ -134,12 +142,11 @@ export default function PlusPage() {
   const onPlus = user?.plan === "plus";
 
   // After a verified payment, reload the account so the page (and the rest of the app) sees Plus.
-  const [purchases, setPurchases] = useState(0);
-  function handlePaid(pass, currency) {
+  const [paidOrderId, setPaidOrderId] = useState(null);
+  function handlePaid(pass, currency, result) {
     track("plus_purchased", { pass: pass.code, currency });
     refresh();
-    // The invoice is issued just after the grant; look again a moment later.
-    setTimeout(() => setPurchases((count) => count + 1), 1500);
+    setPaidOrderId(result?.orderId ?? null);
   }
 
   return (
@@ -157,7 +164,7 @@ export default function PlusPage() {
             <p className="plus-price">Choose your pass<small>One pass. Every round. No renewals, no surprises.</small></p>
           )}
           <PassPicker user={user} onPlus={onPlus} onPaid={handlePaid} />
-          {user && <YourInvoices version={`${user.id}:${purchases}`} />}
+          {paidOrderId && <InvoiceReady orderId={paidOrderId} />}
         </div>
       </section>
 
@@ -204,7 +211,7 @@ export default function PlusPage() {
       </section>
 
       <section className="lp-section wrap" aria-labelledby="plus-compare-title">
-        <h2 id="plus-compare-title" className="lp-h2 reveal">Free and Plus, side by side</h2>
+        <h2 id="plus-compare-title" className="lp-h2 reveal">Free vs Plus</h2>
         <div className="table-wrap plus-compare reveal">
           <table>
             <thead><tr><th scope="col">Feature</th><th scope="col">Free</th><th scope="col">Plus</th></tr></thead>

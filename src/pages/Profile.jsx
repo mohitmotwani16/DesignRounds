@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Check, CircleCheck, Clock3, Crown, LoaderCircle, LogOut, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowRight, Check, CircleCheck, Clock3, Crown, Download, LoaderCircle, LogOut, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
 import { api } from "../api.js";
 import { isPlus, useAuth } from "../auth.jsx";
 import { interestLabel } from "../data/interests.js";
+import { formatMoney } from "../data/passes.js";
 import { findPrompt, getTrack } from "../data/prompts.js";
 import { Avatar, promptIcon } from "../components/ui.jsx";
 import { SiteFooter } from "../components/site.jsx";
@@ -102,6 +103,7 @@ export default function ProfilePage({ onStart }) {
       </dl>
 
       <div className="profile-layout">
+        <div className="profile-main">
         <section className="profile-section" aria-labelledby="history-title">
           <div className="profile-section-head">
             <h2 id="history-title">Practice history</h2>
@@ -164,6 +166,9 @@ export default function ProfilePage({ onStart }) {
           )}
         </section>
 
+          <Orders />
+        </div>
+
         <div className="profile-side">
           <section className="profile-section" aria-labelledby="details-title">
             <h2 id="details-title">Profile details</h2>
@@ -190,6 +195,7 @@ export default function ProfilePage({ onStart }) {
             <form className="danger-zone" onSubmit={deleteAccount}>
               <h3><TriangleAlert size={14} /> Delete account</h3>
               <p>This permanently deletes your profile, practice rounds, and saved diagrams. Type <strong>{user.email}</strong> to confirm.</p>
+              {isPlus(user) && <p className="form-error">Your Plus pass ends with the account, and purchases aren't refunded. Invoices are kept for tax records.</p>}
               <input className="text-input" aria-label="Confirm your email" value={confirmEmail} onChange={(event) => setConfirmEmail(event.target.value)} placeholder={user.email} />
               <button type="submit" className="btn btn-danger btn-sm" disabled={deleting || confirmEmail.trim().toLowerCase() !== user.email}>{deleting && <LoaderCircle size={14} className="spin" />}Delete my account</button>
             </form>
@@ -201,14 +207,69 @@ export default function ProfilePage({ onStart }) {
   );
 }
 
+const ORDER_STATUS = { refunded: "Refunded", partially_refunded: "Partly refunded", needs_review: "Under review" };
+// Orders that get an invoice (see server/modules/payments/invoices.js); others never will.
+const INVOICE_COMING = ["captured", "partially_refunded"];
+
+// Paid Plus orders and their invoices. Links to /profile#orders land here once the list loads.
+function Orders() {
+  const [orders, setOrders] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    api.myOrders()
+      .then((result) => { if (live) setOrders(result.orders ?? []); })
+      .catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, []);
+  useEffect(() => {
+    if (orders && window.location.hash === "#orders") document.getElementById("orders")?.scrollIntoView({ block: "start" });
+  }, [orders]);
+
+  return (
+    <section id="orders" className="profile-section" aria-labelledby="orders-title">
+      <h2 id="orders-title">Orders</h2>
+      {orders === null && !failed && <div className="history-empty"><LoaderCircle size={18} className="spin" /> Loading your orders…</div>}
+      {failed && <div className="history-empty form-error">We couldn't load your orders. Reload the page to try again.</div>}
+      {orders?.length === 0 && (
+        <div className="history-empty">
+          <p>No orders yet.</p>
+          <Link className="btn btn-ghost btn-sm" to="/plus">See Plus passes <ArrowRight size={14} /></Link>
+        </div>
+      )}
+      {orders?.length > 0 && (
+        <ul className="orders-list">
+          {orders.map((order) => (
+            <li key={order.orderId} className="order-item">
+              <div className="order-copy">
+                <strong>{order.pass}</strong>
+                <span>{formatDate(order.paidOn)} · {formatMoney(order.amountMinor, order.currency)}{ORDER_STATUS[order.status] ? ` · ${ORDER_STATUS[order.status]}` : ""}</span>
+                {order.accessFrom && order.accessUntil && !order.status.includes("refunded") && (
+                  <span>Access {formatDate(order.accessFrom)} to {formatDate(order.accessUntil)}</span>
+                )}
+              </div>
+              {order.invoice ? (
+                <a className="btn btn-ghost btn-sm" href={`/api/v1/payments/invoices/${order.invoice.id}/pdf`} download title={`Invoice ${order.invoice.number}`}>
+                  <Download size={14} /> Invoice
+                </a>
+              ) : (
+                <span className="order-no-invoice">{INVOICE_COMING.includes(order.status) ? "Invoice pending" : "No invoice"}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function interestSummary(user) {
   const labels = (user.interests ?? []).map(interestLabel).filter(Boolean);
   return labels.length ? labels.join(", ") : user.targetRole;
 }
 
-// The one place a member sees their plan's details. Plus is granted for a fixed
-// period (there's no billing yet), so it shows when it ends rather than a renewal,
-// and turns into a warning in the last two weeks.
+// The one place a member sees their plan's details. Plus is a pass for a fixed period
+// that doesn't renew, so it shows when it ends, and turns into a warning in the last two weeks.
 function PlanStatus({ user }) {
   if (!isPlus(user)) return <span className="plan-badge">Free plan</span>;
   const daysLeft = user.planExpiresAt ? daysUntil(user.planExpiresAt) : null;

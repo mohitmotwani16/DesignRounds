@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CreditCard, LoaderCircle } from "lucide-react";
 import { api } from "../api.js";
 
@@ -40,11 +40,59 @@ const CHECKOUT_DISPLAY = {
 };
 
 // The server prices the pass from its code and currency; nothing here sets an amount.
-// phase: idle | creating | open | verifying | paid
+// phase: idle | creating | open | verifying | confirming | held | paid
+// After the customer has paid, the button never comes back: if the server can't confirm at
+// once, the page waits for the real result ("confirming"), and if that takes too long it
+// stays locked ("held") with a pointer to Orders, so nobody pays a second time by mistake.
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// "2027-12-31" -> "31 Dec 2027".
+function accessDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value ?? "");
+  if (!match) return value;
+  return new Date(+match[1], +match[2] - 1, +match[3]).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
 export default function RazorpayCheckout({ planCode, currency, label, description, email, onPaid, className = "btn lp-btn" }) {
   const [phase, setPhase] = useState("idle");
   const [message, setMessage] = useState("");
   const [tone, setTone] = useState("");
+  const live = useRef(true);
+  useEffect(() => () => { live.current = false; }, []);
+
+  function succeed(result, orderId) {
+    setPhase("paid");
+    setTone("success");
+    setMessage(result.planExpiresAt ? `Payment received. Plus is active through ${accessDate(result.planExpiresAt)}.` : "Payment received. Plus is active.");
+    onPaid?.({ ...result, orderId });
+  }
+
+  // Asks the server to look the order up with Razorpay, for about two minutes.
+  async function waitForConfirmation(orderId) {
+    setPhase("confirming");
+    setTone("");
+    setMessage("Payment received. We're confirming it with Razorpay, which can take a minute. Please don't pay again.");
+    for (let attempt = 0; attempt < 14 && live.current; attempt += 1) {
+      await sleep(attempt < 4 ? 3000 : 10_000);
+      if (!live.current) return;
+      const result = await api.checkPaymentOrder(orderId).catch(() => null);
+      if (result?.state === "granted") {
+        succeed(result, orderId);
+        return;
+      }
+      if (result?.state === "unfulfilled") {
+        setPhase("held");
+        setTone("error");
+        setMessage("We couldn't complete this payment, so it will be returned to your original payment method within 5 to 7 working days.");
+        return;
+      }
+    }
+    if (!live.current) return;
+    setPhase("held");
+    setTone("");
+    setMessage("We're still confirming your payment. Your access will update within a few minutes, and the order will appear under Orders on your profile.");
+  }
 
   function fail(text) {
     setTone("error");
@@ -90,12 +138,11 @@ export default function RazorpayCheckout({ planCode, currency, label, descriptio
             razorpay_payment_id: response.razorpay_payment_id,
             razorpay_signature: response.razorpay_signature,
           });
-          setPhase("paid");
-          setTone("success");
-          setMessage(result.planExpiresAt ? `Payment received. Plus is active through ${result.planExpiresAt}.` : "Payment received. Plus is active.");
-          onPaid?.(result);
-        } catch (error) {
-          fail(error.message || "We couldn't verify this payment. If money was taken, contact support.");
+          if (!live.current) return;
+          succeed(result, response.razorpay_order_id);
+        } catch {
+          // Razorpay says the customer paid; only the confirmation failed. Wait for it.
+          waitForConfirmation(response.razorpay_order_id);
         }
       },
     });
@@ -110,12 +157,16 @@ export default function RazorpayCheckout({ planCode, currency, label, descriptio
     checkout.open();
   }
 
-  const busy = phase === "creating" || phase === "verifying" || phase === "open";
-  const buttonText = phase === "creating" ? "Starting…" : phase === "verifying" ? "Confirming…" : phase === "open" ? "Complete payment in the window…" : label;
+  const busy = phase === "creating" || phase === "verifying" || phase === "open" || phase === "confirming";
+  const buttonText = phase === "creating" ? "Starting…"
+    : phase === "verifying" || phase === "confirming" ? "Confirming your payment…"
+    : phase === "open" ? "Complete payment in the window…"
+    : phase === "held" ? "Payment received"
+    : label;
 
   return (
     <div className="razorpay-checkout">
-      <button type="button" className={className} onClick={pay} disabled={busy || phase === "paid"}>
+      <button type="button" className={className} onClick={pay} disabled={busy || phase === "paid" || phase === "held"}>
         {busy ? <LoaderCircle size={16} className="spin" /> : <CreditCard size={16} />} {buttonText}
       </button>
       {message && (

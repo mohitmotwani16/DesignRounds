@@ -3,6 +3,7 @@ import { confirmCaptures } from "./confirm.js";
 import { gateway } from "./gateway.js";
 import { issueMissingInvoices } from "./invoices.js";
 import { issueRefund } from "./refunds.js";
+import { sendPlanEndingReminders } from "./reminders.js";
 import { confirmationSources } from "./sources.js";
 import { applyRefundProcessed, expireOrder, markRefundFailed } from "./settle.js";
 
@@ -13,9 +14,10 @@ export async function reconcilePayments() {
   const report = { orders: 0, granted: 0, expired: 0, refunds: 0, errors: 0 };
 
   const orders = await query(
-    `select id, razorpay_order_id, created_at < now() - interval '24 hours' as stale
+    `select id, status, razorpay_order_id, created_at < now() - interval '24 hours' as stale
        from payments
-      where status = 'created' and created_at < now() - interval '10 minutes'
+      where status in ('created', 'failed') and created_at < now() - interval '10 minutes'
+        and created_at > now() - interval '7 days'
       order by created_at limit 100`
   );
   for (const order of orders) {
@@ -24,7 +26,7 @@ export async function reconcilePayments() {
       const captures = await confirmationSources.reconciliation.facts({ orderId: order.razorpay_order_id });
       const results = await confirmCaptures(captures, { source: "reconciliation" });
       report.granted += results.filter((result) => result.outcome === "granted").length;
-      if (captures.length === 0 && order.stale) {
+      if (captures.length === 0 && order.stale && order.status === 'created') {
         const result = await expireOrder(order.id);
         if (result.outcome === "expired") report.expired++;
       }
@@ -77,6 +79,15 @@ export async function reconcilePayments() {
   } catch (error) {
     report.errors++;
     console.error("[invoices] issuing missed invoices failed:", error.message);
+  }
+
+  // "Your Plus pass ends soon" emails, a week ahead. The sweep runs at 09:00 India time.
+  try {
+    const reminders = await sendPlanEndingReminders();
+    report.reminders = reminders.sent;
+  } catch (error) {
+    report.errors++;
+    console.error("[payments] Plus ending reminders failed:", error.message);
   }
 
   return report;

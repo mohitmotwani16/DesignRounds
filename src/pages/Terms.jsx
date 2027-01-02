@@ -48,19 +48,15 @@ export default function TermsPage() {
           <p>DesignRounds is free to use within the published limits. We may change free-plan features and limits.</p>
           <p>Plus is sold as a pass: a one-time payment for 3 or 12 months of access, shown with its price on the <Link to="/plus">Plus page</Link>. Passes don't renew automatically and you are never charged again without buying a new pass.</p>
           <ul>
-            <li><strong>Price and tax.</strong> If you connect from India, prices are in Indian rupees and include 18% GST. From anywhere else, prices are in US dollars without GST. We decide which applies from the location of your internet connection; the price shown before you pay is the price you pay.</li>
+            <li><strong>Price and tax.</strong> If you connect from India, prices are in Indian rupees and 18% GST is added to the listed price; the GST amount is shown next to each price. From anywhere else, prices are in US dollars without GST. We decide which applies from the location of your internet connection, and the total shown at checkout is what you pay.</li>
             <li><strong>Payment.</strong> Payments are made by card, UPI, netbanking or wallet through Razorpay, our payment provider. We never see or store your full card details.</li>
             <li><strong>When access starts.</strong> Plus is delivered online and starts as soon as your payment is confirmed. If you already have Plus, a new pass starts the day after your current access ends, so no days are lost.</li>
-            <li><strong>Invoices.</strong> We issue a GST invoice for each pass, available from the Plus page.</li>
+            <li><strong>Invoices.</strong> We issue an invoice for each pass: a GST tax invoice if you pay in rupees, and an export invoice without GST if you pay in dollars. You can download it right after paying, and any time later from Orders on your <Link to="/profile#orders">profile page</Link>.</li>
           </ul>
 
           <h2 id="refunds">Cancellations and refunds</h2>
-          <p>A pass can't be paused or cancelled part-way, but you can ask for a refund:</p>
-          <ul>
-            <li><strong>Within 7 days of purchase,</strong> email us from the address on your account and we'll refund the full amount.</li>
-            <li><strong>Any time,</strong> we refund payments that were charged twice, charged without Plus being activated, or charged in error.</li>
-          </ul>
-          <p>Refunds go back to the original payment method, usually within 5 to 7 working days after we approve them, depending on your bank. A full refund ends the Plus access that pass gave you.</p>
+          <p>All purchases are final. Once a pass is active it can't be cancelled, paused or refunded, including if you stop using it before it ends.</p>
+          <p>The only exception is a payment error: if you were charged twice, or charged without Plus being activated, we return that payment to the original payment method, usually within 5 to 7 working days depending on your bank. Email us with the payment details if this happens. The full <Link to="/refunds">cancellation and refund policy</Link> has the details.</p>
 
           <h2>Availability</h2>
           <p>We work to keep DesignRounds available and your work saved, but the service is provided "as is" and "as available", without warranties of any kind. We may change, pause or discontinue features. Keep your own copy of anything you can't afford to lose.</p>
@@ -75,7 +71,7 @@ export default function TermsPage() {
           <p>We may update these terms. We'll change the date above, and for significant changes we'll notify signed-in users on the site or by email. Continuing to use DesignRounds after a change means you accept the updated terms.</p>
 
           <h2 id="grievances">Contact and grievances</h2>
-          <p>For questions about these terms, payments, refunds or any complaint, email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. We acknowledge grievances within 48 hours and aim to resolve them within 30 days.</p>
+          <p>For questions about these terms, payments or any complaint, see our <Link to="/contact">contact page</Link> or email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. We acknowledge grievances within 48 hours and aim to resolve them within 30 days.</p>
         </article>
       </div>
       <SiteFooter />

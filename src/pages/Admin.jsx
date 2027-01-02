@@ -286,8 +286,6 @@ function InvitationForm() {
   );
 }
 
-// People who asked for Plus early access, newest first, ready to copy or export
-// when Plus opens.
 // Payments: the accountant's CSV (every payment with its GST split and invoice number)
 // and the latest payments at a glance. Refunds stay on the API for now.
 const PAYMENT_STATUS = { created: "Unpaid", failed: "Failed", expired: "Expired", captured: "Paid", needs_review: "Needs review", partially_refunded: "Part refunded", refunded: "Refunded" };
@@ -321,10 +319,10 @@ function PaymentsAdmin() {
           <ul className="write-list">
             {data.payments.slice(0, 50).map((payment) => (
               <li key={payment.id} className="admin-row">
-                <span>{payment.email}</span>
+                <span>{payment.email ?? "(account deleted)"}</span>
                 <span>{payment.plan_code}</span>
                 <span>{money(payment.amount_minor, payment.currency)}</span>
-                <span>{PAYMENT_STATUS[payment.status] ?? payment.status}</span>
+                <span title={payment.review_note ?? undefined}>{PAYMENT_STATUS[payment.status] ?? payment.status}{payment.status === "needs_review" && payment.review_note ? `: ${payment.review_note}` : ""}</span>
                 <span>{formatDate(payment.created_at)}</span>
               </li>
             ))}
@@ -335,6 +333,7 @@ function PaymentsAdmin() {
   );
 }
 
+// People who asked for Plus early access before checkout existed. Read-only: the form is gone.
 function PlusWaitlist() {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
@@ -383,7 +382,7 @@ function PlusWaitlist() {
           </div>
           {notice && <p className="write-notice"><Check size={14} /> {notice}</p>}
           {data.entries.length === 0 ? (
-            <p className="write-empty">No one has asked for early access yet. The form is on the Plus page.</p>
+            <p className="write-empty">No one asked for early access. The early-access form has been replaced by checkout on the Plus page.</p>
           ) : (
             <ul className="write-list">
               {data.entries.map((entry) => (

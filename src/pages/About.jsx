@@ -1,5 +1,6 @@
 import { ArrowRight, ChevronRight } from "lucide-react";
-import { tracks } from "../data/prompts.js";
+import { findPass, formatMoney } from "../data/passes.js";
+import { prompts, tracks } from "../data/prompts.js";
 import { SiteFooter } from "../components/site.jsx";
 import { Link } from "../router.js";
 import { trackPath } from "../seo.js";
@@ -23,7 +24,7 @@ export default function AboutPage() {
 
           <h2>How it works</h2>
           <ol>
-            <li><strong>Pick a design round.</strong> Each round has a brief, requirements, a difficulty level and a target time of 30 to 55 minutes.</li>
+            <li><strong>Pick a design round.</strong> Each round has a brief, requirements, a difficulty level and a target time of {Math.min(...prompts.map((p) => p.minutes))} to {Math.max(...prompts.map((p) => p.minutes))} minutes.</li>
             <li><strong>Design on the canvas.</strong> A full library of components, labeled synchronous and asynchronous connections, zones, and a "why this choice?" note on every component. Work autosaves.</li>
             <li><strong>Defend your choices.</strong> On Plus, a live AI interviewer asks follow-up questions about significant decisions, like a real interviewer.</li>
             <li><strong>Get reviewed.</strong> An AI review scores six weighted dimensions: requirements and scope, high-level architecture, data model and storage, scale and performance, reliability and security, and trade-offs and reasoning. The overall score out of 100 is computed the same way on every plan.</li>
@@ -32,7 +33,7 @@ export default function AboutPage() {
           <h2>Pricing</h2>
           <ul>
             <li><strong>Free:</strong> free questions in every discipline, the full canvas, an AI review of your design with scores on every dimension, and your first round with the live AI interviewer. No credit card.</li>
-            <li><strong>Plus:</strong> every question, the live AI interviewer on every round, feedback on how you communicate, more reviews per round, and full coaching on each decision. A 3-month pass is ₹1,899 and a 1-year pass ₹3,999 (plus 18% GST), or $49 and $99 outside India. Passes are one-time payments and don&apos;t renew.</li>
+            <li><strong>Plus:</strong> every question, the live AI interviewer on every round, feedback on how you communicate, more reviews per round, and full coaching on each decision. A 3-month pass is {inr("plus-3m")} and a 1-year pass {inr("plus-12m")} (plus 18% GST), or {usd("plus-3m")} and {usd("plus-12m")} outside India. Passes are one-time payments and don&apos;t renew.</li>
           </ul>
 
           <h2>How it compares</h2>
@@ -60,4 +61,12 @@ export default function AboutPage() {
       <SiteFooter />
     </main>
   );
+}
+
+// Prices from src/data/passes.js, the table checkout charges from.
+function inr(code) {
+  return formatMoney(findPass(code).prices.INR.base, "INR");
+}
+function usd(code) {
+  return formatMoney(findPass(code).prices.USD.total, "USD");
 }

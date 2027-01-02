@@ -27,7 +27,7 @@ export const confirmationSources = Object.freeze({
       const secret = checkoutSecret();
       if (!secret) throw new HttpError(503, "PAYMENTS_UNAVAILABLE", "Payments are not available right now.");
       if (!signaturesMatch(checkoutSignature(orderId, paymentId, secret), signature)) {
-        throw new HttpError(400, "SIGNATURE_MISMATCH", "We couldn't verify this payment. If money was taken, we'll refund it.");
+        throw new HttpError(400, "SIGNATURE_MISMATCH", "We couldn't verify this payment here. If money was taken, your access will update within a few minutes.");
       }
       const payment = await gateway().fetchPayment(paymentId);
       return [factsFromPayment(payment)];

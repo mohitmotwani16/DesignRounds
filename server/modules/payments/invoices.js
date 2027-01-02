@@ -14,7 +14,7 @@ import { passFor } from "./plans.js";
 //        taken as the seller's state and the GST is shown as CGST + SGST, half each.
 //   USD: an export invoice under the seller's LUT, without GST.
 
-const REQUIRED = ["INVOICE_SELLER_NAME", "INVOICE_GSTIN", "INVOICE_ADDRESS", "INVOICE_STATE", "INVOICE_SAC"];
+const REQUIRED = ["INVOICE_SELLER_NAME", "INVOICE_GSTIN", "INVOICE_ADDRESS", "INVOICE_STATE"];
 const GSTIN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
 // The seller as invoices print it, or null when invoicing is not configured.
@@ -31,7 +31,6 @@ export function invoiceSeller(env = process.env) {
     address: env.INVOICE_ADDRESS.trim(),
     state: env.INVOICE_STATE.trim(),
     stateCode: gstin.slice(0, 2),
-    sac: env.INVOICE_SAC.trim(),
     lut: String(env.INVOICE_LUT ?? "").trim() || null,
     email: String(env.INVOICE_CONTACT_EMAIL ?? "").trim() || null,
     prefix: String(env.INVOICE_PREFIX ?? "DR").trim() || "DR",
@@ -64,11 +63,13 @@ export function invoiceAmounts({ currency, amountMinor, taxMinor }) {
   return { kind: "tax_invoice", taxable: amountMinor - taxMinor, cgst, sgst: taxMinor - cgst, igst: 0, total: amountMinor };
 }
 
+const INVOICEABLE = ["captured", "partially_refunded"];
+
 // Issues the invoice for a captured payment inside the caller's transaction. Returns the
 // invoice, the existing one if it was already issued, or null when invoicing is off.
 export async function issueInvoice(tx, paymentId, { now = new Date(), seller = invoiceSeller() } = {}) {
   if (!seller) return null;
-  const existing = await tx.queryOne("select * from invoices where payment_id = $1", [paymentId]);
+  const existing = await tx.queryOne(`select ${PUBLIC_COLUMNS} from invoices where payment_id = $1`, [paymentId]);
   if (existing) return existing;
 
   const payment = await tx.queryOne(
@@ -79,7 +80,8 @@ export async function issueInvoice(tx, paymentId, { now = new Date(), seller = i
       where p.id = $1`,
     [paymentId]
   );
-  if (!payment || payment.status !== "captured") return null;
+  // A pass that was partly refunded was still sold; a full refund or an open review was not.
+  if (!payment || !INVOICEABLE.includes(payment.status)) return null;
 
   const issuedOn = indiaDate(now);
   const year = financialYear(issuedOn);
@@ -94,7 +96,6 @@ export async function issueInvoice(tx, paymentId, { now = new Date(), seller = i
   const line = {
     description: `DesignRounds Plus · ${pass?.name ?? payment.plan_code}`,
     detail: `Access ${payment.granted_from} to ${payment.granted_until} (${payment.term_months} month${payment.term_months === 1 ? "" : "s"})`,
-    sac: seller.sac,
     gstRatePercent: amounts.kind === "tax_invoice" ? Math.round(CURRENCIES.INR.taxRate * 100) : 0,
     quantity: 1,
     paymentId: payment.razorpay_payment_id,
@@ -110,7 +111,7 @@ export async function issueInvoice(tx, paymentId, { now = new Date(), seller = i
     `insert into invoices (payment_id, user_id, number, financial_year, sequence, kind, issued_on, currency,
                            taxable_minor, cgst_minor, sgst_minor, igst_minor, total_minor, seller, buyer, line)
      values ($1, $2, $3, $4, $5, $6, $7::date, $8, $9, $10, $11, $12, $13, $14::jsonb, $15::jsonb, $16::jsonb)
-     returning *`,
+     returning ${PUBLIC_COLUMNS}`,
     [payment.id, payment.user_id, invoiceNumber(prefix, year, counter.last_number), year, counter.last_number, amounts.kind,
       issuedOn, payment.currency, amounts.taxable, amounts.cgst, amounts.sgst, amounts.igst, amounts.total,
       JSON.stringify(sellerOnInvoice), JSON.stringify(buyer), JSON.stringify(line)]
@@ -124,7 +125,7 @@ export async function issueMissingInvoices({ now = new Date(), limit = 200 } = {
   if (!seller) return { issued: 0, skipped: "not_configured" };
   const missing = await query(
     `select p.id from payments p left join invoices i on i.payment_id = p.id
-      where p.status = 'captured' and i.id is null
+      where p.status in ('captured', 'partially_refunded') and p.user_id is not null and i.id is null
       order by p.captured_at nulls last, p.created_at
       limit $1`,
     [limit]

@@ -29,9 +29,9 @@ export default function PrivacyPage() {
             <li><strong>Practice work:</strong> your designs, notes, interviewer conversations and ratings, and the analysis and reviews generated from them.</li>
             <li><strong>Voice answers:</strong> the recording, its transcript, and delivery measurements such as pace, filler words and pauses. We don't use your voice to identify you.</li>
             <li><strong>Articles:</strong> articles you write and your messages with our reviewers. Published articles appear publicly with your name.</li>
-            <li><strong>Requests:</strong> your email address and details you send when you report a problem, accept an invitation or join a waitlist.</li>
+            <li><strong>Requests:</strong> your email address and details you send when you report a problem, or accept an invitation, and your email if you joined the Plus waitlist before it closed.</li>
             <li><strong>Security and usage records:</strong> IP address, browser details, approximate country, sign-in activity, human-check results and how many AI features you've used.</li>
-            <li><strong>Payments and invoices:</strong> for as long as Indian tax law requires us to keep them, even if you delete your account.</li>
+            <li><strong>Payments and invoices:</strong> the pass you bought, the amount and GST, the currency, the payment method, Razorpay's reference numbers, and the name and email on your invoice. We never see your full card or bank details.</li>
             <li><strong>Analytics:</strong> see <a href="#analytics">Analytics and cookies</a>.</li>
           </ul>
           <p>You need an email address to create an account. Everything else is optional or depends on the features you use.</p>
@@ -64,6 +64,7 @@ export default function PrivacyPage() {
           <h2>How long we keep it</h2>
           <ul>
             <li><strong>Account, practice work and requests:</strong> until you delete them or your account, or ask us to remove them.</li>
+            <li><strong>Payments and invoices:</strong> for as long as Indian tax law requires (currently about six years after the financial year ends), even if you delete your account.</li>
             <li><strong>Voice recordings:</strong> 30 days after transcription. Transcripts and measurements stay with the practice round.</li>
             <li><strong>Sign-in codes, expired sessions and human-check records:</strong> generally up to 30 days.</li>
             <li><strong>Analytics:</strong> recordings for about 30 days and other data for up to a year, even if you delete your account.</li>

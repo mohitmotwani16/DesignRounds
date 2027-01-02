@@ -9,8 +9,11 @@ export const CURRENCIES = Object.freeze({
   USD: Object.freeze({ code: "USD", symbol: "$", locale: "en-US", taxName: null, taxRate: 0, region: "International" }),
 });
 
+// A price from its listed base amount. For INR, GST is charged on top of the base, so the
+// buyer pays base + tax (18%, rounded to the paisa).
 function price(base, currency) {
-  const tax = Math.round(base * CURRENCIES[currency].taxRate);
+  const rate = CURRENCIES[currency].taxRate;
+  const tax = Math.round(base * rate);
   return Object.freeze({ base, tax, total: base + tax });
 }
 
@@ -39,7 +42,19 @@ export function findPass(code) {
 
 // The cheapest pass in a currency, for "from" prices.
 export function startingPass(currency = "INR") {
-  return [...PASSES].sort((a, b) => a.prices[currency].base - b.prices[currency].base)[0];
+  return [...PASSES].sort((a, b) => a.prices[currency].total - b.prices[currency].total)[0];
+}
+
+// The "from" price in words: "₹1,899 + GST for 3 months" in India, "$49 for 3 months"
+// elsewhere, and both when the visitor's currency isn't known yet (prerendered pages).
+export function startingPriceText(currency) {
+  const inr = startingPass("INR");
+  const usd = startingPass("USD");
+  const india = `${formatMoney(inr.prices.INR.base, "INR")} + GST for ${inr.termLabel}`;
+  const abroad = `${formatMoney(usd.prices.USD.total, "USD")} for ${usd.termLabel}`;
+  if (currency === "INR") return india;
+  if (currency === "USD") return abroad;
+  return `${india} (${formatMoney(usd.prices.USD.total, "USD")} outside India)`;
 }
 
 // "₹2,240.82", "$49": whole amounts without decimals, others with two.
@@ -52,11 +67,4 @@ export function formatMoney(minor, currency) {
     minimumFractionDigits: whole ? 0 : 2,
     maximumFractionDigits: whole ? 0 : 2,
   }).format(minor / 100);
-}
-
-// Effective monthly cost before tax, as quoted: ₹633/mo, $16.33/mo. Rupees round to whole.
-export function monthlyPrice(pass, currency) {
-  const perMonth = pass.prices[currency].base / pass.termMonths;
-  const minor = currency === "INR" ? Math.round(perMonth / 100) * 100 : Math.round(perMonth);
-  return formatMoney(minor, currency);
 }

@@ -44,9 +44,9 @@ These are product calls, not engineering ones. The design works with any answer,
 | P1 | Price and terms | Two passes: 1 month and 12 months, priced in INR, with the annual one discounted. Numbers TBD. |
 | P2 | Currency | INR only for v1. The landing page already shows ₹, and `server/content/pricing.json` (USD, AI model costs) is unrelated to what the learner pays. |
 | P3 | Renewal | v1 is one-time passes. The page says plainly that the pass ends and does not renew, and reminds the learner by email before it ends. |
-| P4 | Refund policy | Refund in full within a stated window (e.g. 7 days) if the learner has not requested a review; otherwise pro rata or no refund. Written into the Terms page before launch. |
+| P4 | Refund policy | Decided: no refunds; all purchases are final. The only exception is a payment error (charged twice, or charged without Plus being activated), which is returned. Stated in the Terms page under Cancellations and refunds. |
 | P5 | Trials | Keep the existing one-trial interviewer round for free accounts. No payment-based trial. |
-| P6 | GST | Needs an answer from finance: are we GST-registered, and must the invoice show GSTIN and SAC code? This determines whether we issue invoices ourselves or rely on Razorpay's invoice output. |
+| P6 | GST | Decided: GST-registered; we issue our own invoices (tax invoice for INR with CGST + SGST, export invoice for USD). Invoices carry the GSTIN but no SAC code. Prices are shown "+ GST" with the total and its breakup on the Plus page, as Indian SaaS sites do. Tax treatment to be rechecked before going live (see section 14). |
 
 ## 4. Architecture
 
@@ -238,7 +238,21 @@ v1 keeps `payments` and `grantPlus` so this is an addition, not a rewrite.
 ## 13. Open questions
 
 1. Prices and pass lengths (P1).
-2. Refund policy text (P4).
-3. GST registration and invoice format (P6).
+2. ~~Refund policy text (P4).~~ Decided.
+3. ~~GST registration and invoice format (P6).~~ Decided; recheck before launch (section 14).
 4. Whether the waitlist stays after paid launch.
 5. Who in the team can issue refunds and comps, and how admin grants are recorded.
+
+## 14. Before going live in production
+
+Do all of these before switching to live payments. None are done yet (as of 2 January 2027).
+
+- [ ] **Keys in Vercel production are live keys, or empty.** Never test keys in production, and never live keys anywhere else. Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` for Production only.
+- [ ] **Rotate every key that was pasted in chat**, test and live, in the Razorpay dashboard, then update Vercel.
+- [ ] **Invoice settings in Vercel:** `INVOICE_SELLER_NAME`, `INVOICE_GSTIN`, `INVOICE_ADDRESS`, `INVOICE_STATE` (required), plus `INVOICE_LUT`, `INVOICE_PREFIX`, `INVOICE_CONTACT_EMAIL`. Invoicing stays off until the four required ones are set.
+- [ ] **Recheck the tax treatment:** CGST + SGST on every INR invoice (the buyer's state isn't collected), export invoices under the LUT for USD, and no SAC code on the invoice.
+- [ ] **Live webhook** pointing at the production URL, with its own secret.
+- [ ] **Email set up in production** (SMTP or Resend), so invoice and plan-ending emails go out.
+- [ ] **Contact page:** decide whether to add a business address and phone number (Razorpay's site review may ask).
+- [ ] **One real low-value purchase** end to end in production: payment, access, invoice PDF, Orders list.
+

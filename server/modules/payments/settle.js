@@ -62,6 +62,7 @@ export async function settleCapture(facts, { source, eventId = null, now = new D
     const problem = !pass ? "unknown_plan"
       : facts.currency !== payment.currency ? "currency_mismatch"
       : facts.amount !== payment.amount_minor ? "amount_mismatch"
+      : !payment.user_id ? "account_deleted"
       : null;
 
     if (problem) {
@@ -80,10 +81,11 @@ export async function settleCapture(facts, { source, eventId = null, now = new D
 
     // 5. Lock the user, then grant. A pass starts the day after current access ends, so
     //    passes bought early stack instead of overlapping.
-    const user = await tx.queryOne("select id, plan_expires_at::text as plan_expires_at from users where id = $1 for update", [payment.user_id]);
+    //    Only current Plus access counts: a free account with a leftover end date starts today.
+    const user = await tx.queryOne("select id, plan, plan_expires_at::text as plan_expires_at from users where id = $1 for update", [payment.user_id]);
     if (!user) throw new SettlementConflict("payment belongs to a missing user");
     const today = utcToday(now);
-    const current = dateOnly(user.plan_expires_at);
+    const current = user.plan === "plus" ? dateOnly(user.plan_expires_at) : null;
     const grantedFrom = current && current >= today ? addDays(current, 1) : today;
     const grantedUntil = addDays(addMonths(grantedFrom, pass.termMonths), -1);
 
@@ -108,7 +110,16 @@ export async function settleCapture(facts, { source, eventId = null, now = new D
 // Razorpay made from its dashboard (not through us) is recorded here too.
 export async function applyRefundProcessed(refund, { eventId = null, now = new Date() } = {}) {
   return transaction(async (tx) => {
-    const link = await tx.queryOne("select id from payments where razorpay_payment_id = $1", [refund.paymentId]);
+    // Find the payment through our refund row first: a refund of a duplicate capture names a
+    // Razorpay payment that was never stored on the order, so looking it up by payment id fails.
+    const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    let ours = await tx.queryOne("select payment_id from refunds where razorpay_refund_id = $1", [refund.id]);
+    if (!ours && UUID.test(refund.notes?.refund_id ?? "")) {
+      ours = await tx.queryOne("select payment_id from refunds where id = $1", [refund.notes.refund_id]);
+    }
+    const link = ours
+      ? { id: ours.payment_id }
+      : await tx.queryOne("select id from payments where razorpay_payment_id = $1", [refund.paymentId]);
     if (!link) return { outcome: "unknown_payment" };
 
     // Lock in order: payment, refund, user.

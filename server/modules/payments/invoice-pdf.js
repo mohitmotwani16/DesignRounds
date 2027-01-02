@@ -85,11 +85,9 @@ export function renderInvoicePdf(invoice) {
   text(`Place of supply: ${buyer.placeOfSupply}`, margin); down(24);
 
   text("Description", margin, { bold: true });
-  text("SAC", 360, { bold: true });
   text(`Amount (${invoice.currency})`, right, { bold: true, align: "right" });
   down(8); rule(); down(14);
   text(line.description, margin);
-  text(line.sac, 360);
   text(money(invoice.taxable_minor), right, { align: "right" });
   down(13);
   text(line.detail, margin, { size: 9 }); down(18);

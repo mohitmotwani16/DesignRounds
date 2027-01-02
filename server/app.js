@@ -94,7 +94,7 @@ export async function createApp({ migrate = true, serveFrontend = true } = {}) {
   api.use("/v1", articlesRouter);
   // Visitors can join the Plus waitlist without an account.
   api.use("/v1", waitlistRouter);
-  // Razorpay Checkout: sign-in required for both routes (see modules/payments/routes.js).
+  // Razorpay Checkout. Pricing is public; orders, invoices and refunds need sign-in (see modules/payments/routes.js).
   api.use("/v1", paymentsRouter);
   // Anyone can report a problem, signed in or not.
   api.use("/v1", reportsRouter);
