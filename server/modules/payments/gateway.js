@@ -36,8 +36,9 @@ export function keyAllowed(keyId, env = deploymentEnv) {
 let warned = false;
 
 function credentials() {
-  const keyId = process.env.RAZORPAY_KEY_ID;
-  const keySecret = process.env.RAZORPAY_KEY_SECRET;
+  // Trimmed: a key pasted into a dashboard often carries a space or line break.
+  const keyId = (process.env.RAZORPAY_KEY_ID ?? "").trim();
+  const keySecret = (process.env.RAZORPAY_KEY_SECRET ?? "").trim();
   if (!keyId || !keySecret || !keyAllowed(keyId)) {
     if (keyId && !warned) {
       warned = true;
@@ -79,7 +80,7 @@ export function publicKeyId() {
 }
 
 export function webhookSecret() {
-  return process.env.RAZORPAY_WEBHOOK_SECRET ?? null;
+  return (process.env.RAZORPAY_WEBHOOK_SECRET ?? "").trim() || null;
 }
 
 // Checkout signatures are made with the key secret, so only the server can check them.
