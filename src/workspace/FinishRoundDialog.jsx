@@ -4,6 +4,8 @@ import { api } from "../api.js";
 import { useEscape } from "../components/ui.jsx";
 import { MotionModal, useClosableMotion } from "../motion/MotionModal.jsx";
 import { REVIEWABLE, finishOffer } from "../data/review-rules.js";
+import { track } from "../analytics.js";
+import { navigate } from "../router.js";
 
 function plural(count, word) {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -108,4 +110,44 @@ export function FinishRoundDialog({ sessionId, isNugget, size, onCancel, onFinis
       </section>
     </MotionModal>
   );
+}
+
+// A visitor's "Finish round" (issue #147): finishing, the review and the interviewer
+// need an account. The design stays in this browser and moves into the account on
+// sign-in, so signing in loses nothing.
+export function GuestSubmitDialog({ promptId, onCancel }) {
+  const { present, requestClose, onExitComplete } = useClosableMotion(onCancel);
+  const primaryRef = useRef(null);
+  useEscape(requestClose);
+  useEffect(() => { primaryRef.current?.focus(); }, []);
+  return (
+    <MotionModal present={present} onExitComplete={onExitComplete} onBackdropClose={requestClose} backdropClass="lock-backdrop">
+      <section className="lock-modal finish-modal" role="dialog" aria-modal="true" aria-labelledby="guest-submit-title" aria-describedby="guest-submit-lede">
+        <button className="lock-close" onClick={requestClose} aria-label="Keep designing"><X size={18} /></button>
+        <span className="report-icon"><CircleCheck size={20} /></span>
+        <h2 id="guest-submit-title">Sign in to submit your design</h2>
+        <p id="guest-submit-lede" className="lock-lede">It's free. Your design is saved in this browser and moves into your account as soon as you sign in, so you pick up right where you are.</p>
+        <div className="finish-review">
+          <strong><Sparkles size={15} /> With an account you can</strong>
+          <ul>
+            <li><Target size={14} /> Finish the round and get a review on six interview dimensions.</li>
+            <li><EyeOff size={14} /> Keep your designs private and come back to them from any device.</li>
+          </ul>
+        </div>
+        <div className="lock-actions finish-actions">
+          <a ref={primaryRef} className="btn btn-primary" href={guestSignInHref(promptId)} onClick={(event) => { event.preventDefault(); onSignIn(promptId); }}>Sign in to submit</a>
+          <button className="btn btn-ghost" onClick={requestClose}>Keep designing</button>
+        </div>
+      </section>
+    </MotionModal>
+  );
+}
+
+// After sign-in (and onboarding, for a new account) the learner lands on /start/<id>,
+// which opens their round; the workspace then copies the browser draft into it.
+export const guestSignInHref = (promptId) => `/signin?next=${encodeURIComponent(`/start/${promptId}`)}`;
+
+function onSignIn(promptId) {
+  track("guest_round_signin", { prompt_id: promptId });
+  navigate(guestSignInHref(promptId));
 }

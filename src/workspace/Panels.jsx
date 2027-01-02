@@ -254,3 +254,24 @@ export function ShortcutsDialog({ onClose }) {
     </MotionModal>
   );
 }
+
+// What a visitor sees where the interviewer and review live (issue #147). Both call
+// the AI, so they need an account; the canvas and its tools don't.
+export function GuestSidePanel({ onClose, onSignIn }) {
+  return (
+    <aside className="interviewer-panel" data-tour="panel">
+      <div className="interviewer-header side-panel-header">
+        <div className="side-panel-tabs" role="tablist" aria-label="Side panel">
+          <button role="tab" aria-selected="true" className="active"><MessageSquare size={14} /> Interviewer</button>
+        </div>
+        <button className="panel-close" onClick={onClose} title="Hide panel (I)" aria-label="Hide panel"><X size={17} /></button>
+      </div>
+      <div className="guest-panel">
+        <h3>Design first, sign in when you're ready</h3>
+        <p>Everything on the canvas works without an account, and your design is saved in this browser as you go.</p>
+        <p>Sign in (free) to talk it through with the AI interviewer, finish the round and get your review. Your design comes with you.</p>
+        <button className="btn btn-primary" onClick={onSignIn}>Sign in to continue</button>
+      </div>
+    </aside>
+  );
+}

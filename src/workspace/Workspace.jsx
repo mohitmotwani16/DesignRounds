@@ -20,10 +20,11 @@ import { EdgeInspector, MultiInspector, NodeInspector } from "./Inspector.jsx";
 import { CanvasActions, edgeTypes, IncidentOverlay, nodeTypes, RENAME_EVENT } from "./nodes.jsx";
 import { DRAG_TYPE, Palette } from "./Palette.jsx";
 import { CanvasTour, canvasTourSeen, canvasTourSteps, markCanvasTourSeen } from "./CanvasTour.jsx";
-import { PromptModal, ShortcutsDialog, SidePanel, NuggetBriefModal } from "./Panels.jsx";
+import { GuestSidePanel, PromptModal, ShortcutsDialog, SidePanel, NuggetBriefModal } from "./Panels.jsx";
 import { nuggetDebriefInTurns } from "./nuggetInterview.js";
 import { PanelResizer } from "./PanelResizer.jsx";
-import { FinishRoundDialog } from "./FinishRoundDialog.jsx";
+import { FinishRoundDialog, GuestSubmitDialog, guestSignInHref } from "./FinishRoundDialog.jsx";
+import { clearGuestDraft, readGuestDraft, sameDiagram, writeGuestDraft } from "./guestDraft.js";
 import { useInterview } from "./useInterview.js";
 import { useAuth } from "../auth.jsx";
 import { DifficultyBadge } from "../components/site.jsx";
@@ -38,17 +39,18 @@ const TABLE_SIZE = { width: 232, height: 120, gap: 64 };
 const TABLE_EDITOR_WIDTH = 364;
 const minimapColors = { blue: "#cfe0fb", violet: "#e2dcfb", green: "#cdeedd", orange: "#fbe5c8", teal: "#cbede9", rose: "#fad6db", slate: "#e1e6ee" };
 
-export default function WorkspaceRoute({ sessionId }) {
-  const [state, setState] = useState({ status: "loading" });
+export default function WorkspaceRoute({ sessionId, guestPromptId }) {
+  const [state, setState] = useState(() => (guestPromptId ? { status: "ready", session: guestSession(guestPromptId) } : { status: "loading" }));
 
   useEffect(() => {
+    if (guestPromptId) return undefined;
     let cancelled = false;
     setState({ status: "loading" });
     api.getSession(sessionId)
       .then(({ session }) => { if (!cancelled) setState({ status: "ready", session }); })
       .catch((error) => { if (!cancelled) setState({ status: "error", error }); });
     return () => { cancelled = true; };
-  }, [sessionId]);
+  }, [sessionId, guestPromptId]);
 
   if (state.status === "loading") return <FullPageMessage title="Opening your round…"><LoaderCircle size={18} className="spin" /></FullPageMessage>;
   if (state.status === "error") {
@@ -64,7 +66,7 @@ export default function WorkspaceRoute({ sessionId }) {
   if (!prompt) return <FullPageMessage title="This design round is no longer available" action={<button className="button button-dark" onClick={() => navigate("/profile")}>Back to profile</button>} />;
   return (
     <ReactFlowProvider>
-      <Workspace key={state.session.id} session={state.session} prompt={prompt} />
+      <Workspace key={state.session.id ?? `guest:${state.session.promptId}`} session={state.session} prompt={prompt} />
     </ReactFlowProvider>
   );
 }
@@ -77,10 +79,21 @@ function writeSessionFlag(key, value) {
   try { window.sessionStorage.setItem(key, value); } catch { /* preference only */ }
 }
 
+// A visitor's round (issue #147): no server session, the design lives in this browser.
+function guestSession(promptId) {
+  const draft = readGuestDraft(promptId);
+  return { id: null, guest: true, promptId, sessionKind: "full", status: "in_progress", diagram: draft?.diagram ?? null, diagramVersion: draft ? 1 : 0 };
+}
+
 function Workspace({ session, prompt }) {
+  const guest = Boolean(session.guest);
   const isNugget = session.sessionKind === "nugget";
   const nuggetMeta = session.nugget;
-  const initial = useMemo(() => hydrateDiagram(session.diagram), [session]);
+  // A design drawn here before signing in (issue #147). An empty round takes it at once;
+  // a round that already has a design asks first. The browser copy is removed only once
+  // the account has it (see flush), so a failed save keeps it for the next visit.
+  const [guestImport] = useState(() => (guest || isNugget ? null : planGuestImport(session.promptId, session)));
+  const initial = useMemo(() => hydrateDiagram(guestImport?.mode === "auto" ? guestImport.diagram : session.diagram), [session, guestImport]);
   const defaultViewport = useMemo(() => {
     const view = session.diagram?.viewport;
     if (!view || typeof view.x !== "number" || typeof view.y !== "number" || typeof view.zoom !== "number") return undefined;
@@ -111,7 +124,11 @@ function Workspace({ session, prompt }) {
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [tourOn, setTourOn] = useState(false);
   const [focusEdgeLabel, setFocusEdgeLabel] = useState(0);
-  const [legacy, setLegacy] = useState(() => (initial.nodes.length || session.diagramVersion > 0 ? null : readLegacyCanvas(prompt.id)));
+  const [legacy, setLegacy] = useState(() => (guest || initial.nodes.length || session.diagramVersion > 0 ? null : readLegacyCanvas(prompt.id)));
+  const [guestOffer, setGuestOffer] = useState(() => (guestImport?.mode === "ask" ? guestImport.diagram : null));
+  const [guestImported, setGuestImported] = useState(() => guestImport?.mode === "auto");
+  const [guestSubmitOpen, setGuestSubmitOpen] = useState(false);
+  const [guestStorageFailed, setGuestStorageFailed] = useState(false);
   const reactFlow = useReactFlow();
   const { theme } = useTheme();
   const isDark = theme === "dark";
@@ -163,7 +180,14 @@ function Workspace({ session, prompt }) {
   }, [setNodes, setEdges]);
 
   // ---- Autosave ----------------------------------------------------------
-  const save = useRef({ version: session.diagramVersion, lastJson: JSON.stringify(serializeDiagram(initial.nodes, initial.edges)), timer: 0, inFlight: false, queued: false, blocked: false });
+  const save = useRef({
+    version: session.diagramVersion,
+    // An imported browser draft isn't on the server yet, so the first autosave sends it.
+    lastJson: guestImport?.mode === "auto" ? "" : JSON.stringify(serializeDiagram(initial.nodes, initial.edges)),
+    // The draft whose arrival on the server lets the browser copy go.
+    pendingGuest: guestImport?.mode === "auto" ? JSON.stringify(serializeDiagram(initial.nodes, initial.edges)) : null,
+    timer: 0, inFlight: false, queued: false, blocked: false,
+  });
   const flush = useCallback(async () => {
     const ref = save.current;
     window.clearTimeout(ref.timer);
@@ -172,12 +196,25 @@ function Workspace({ session, prompt }) {
     const diagram = serializeDiagram(nodesRef.current, edgesRef.current);
     const json = JSON.stringify(diagram);
     if (json === ref.lastJson) { setSaveState((current) => (current === "error" ? "saved" : current)); return; }
+    if (guest) {
+      // Kept in this browser until the visitor signs in.
+      const stored = writeGuestDraft(session.promptId, diagram);
+      setGuestStorageFailed(!stored);
+      if (stored) ref.lastJson = json;
+      setSaveState(stored ? "saved" : "local-failed");
+      return;
+    }
     ref.inFlight = true;
     setSaveState("saving");
     try {
       const result = await api.saveDiagram(session.id, ref.version, diagram);
       ref.version = result.version;
       ref.lastJson = json;
+      // The account has the browser draft now (or a later edit of it): drop the local copy.
+      if (ref.pendingGuest !== null) {
+        ref.pendingGuest = null;
+        clearGuestDraft(session.promptId);
+      }
       setSaveState("saved");
     } catch (error) {
       if (error.code === "VERSION_CONFLICT" || error.code === "ROUND_COMPLETED") {
@@ -194,7 +231,7 @@ function Workspace({ session, prompt }) {
       ref.inFlight = false;
       if (ref.queued) { ref.queued = false; flush(); }
     }
-  }, [session.id]);
+  }, [session.id, session.promptId, guest]);
 
   // Resolves once the latest edits are saved, so the AI sees what the learner sees.
   const settleSave = useCallback(async () => {
@@ -213,6 +250,11 @@ function Workspace({ session, prompt }) {
   useEffect(() => {
     const onBeforeUnload = (event) => {
       const ref = save.current;
+      if (guest) {
+        // Local saves are synchronous: write the last edits instead of warning.
+        writeGuestDraft(session.promptId, serializeDiagram(nodesRef.current, edgesRef.current));
+        return;
+      }
       if (!readOnlyRef.current && !ref.blocked && (ref.inFlight || JSON.stringify(serializeDiagram(nodesRef.current, edgesRef.current)) !== ref.lastJson)) {
         event.preventDefault();
         event.returnValue = "";
@@ -220,7 +262,7 @@ function Workspace({ session, prompt }) {
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, []);
+  }, [guest, session.promptId]);
 
   // ---- Editing actions ---------------------------------------------------
   const addItem = useCallback((item, at) => {
@@ -711,7 +753,12 @@ function Workspace({ session, prompt }) {
   // ---- Round lifecycle -----------------------------------------------------
   async function exitRound() {
     await flush();
-    navigate("/library");
+    navigate(guest ? `/system-design/${session.promptId}` : "/library");
+  }
+
+  function guestSignIn() {
+    flush();
+    navigate(guestSignInHref(session.promptId));
   }
 
   // Finishing opens a dialog that, for a full round, also asks for the review in the
@@ -722,6 +769,12 @@ function Workspace({ session, prompt }) {
   function finishRound() {
     if (readOnlyRef.current) return;
     clearSelection();
+    if (guest) {
+      flush();
+      track("guest_round_submit", { prompt_id: session.promptId, components: designSize(nodesRef.current, edgesRef.current).components });
+      setGuestSubmitOpen(true);
+      return;
+    }
     setFinishOpen(true);
   }
 
@@ -770,6 +823,23 @@ function Workspace({ session, prompt }) {
     window.setTimeout(() => reactFlow.fitView({ padding: 0.25, duration: 300 }), 60);
   }
 
+  // The learner picked the browser draft over the design already in their account.
+  function importGuestOffer() {
+    const restored = hydrateDiagram(guestOffer);
+    record();
+    save.current.pendingGuest = JSON.stringify(serializeDiagram(restored.nodes, restored.edges));
+    setNodes(restored.nodes);
+    setEdges(restored.edges);
+    setGuestOffer(null);
+    setGuestImported(true);
+    window.setTimeout(() => reactFlow.fitView({ padding: 0.25, duration: 300 }), 60);
+  }
+
+  function keepAccountDesign() {
+    clearGuestDraft(session.promptId);
+    setGuestOffer(null);
+  }
+
   function togglePanel() {
     setPanelOpen((open) => {
       writePreference("designrounds:interviewer-open", String(!open));
@@ -795,7 +865,7 @@ function Workspace({ session, prompt }) {
     if (!isNugget) setPanelTab("review");
     setPanelOpen(true);
   }, [isNugget]);
-  const interview = useInterview({ sessionId: session.id, plan, roundActive: !readOnly, structureKey, settleSave, selectedIdRef, onProactiveTurn, onIdleClose });
+  const interview = useInterview({ sessionId: guest ? null : session.id, plan, roundActive: !readOnly, structureKey, settleSave, selectedIdRef, onProactiveTurn, onIdleClose });
   useEffect(() => { if (panelOpen && panelTab === "interviewer") setUnread(0); }, [panelOpen, panelTab]);
   useEffect(() => {
     if (!isNugget || readOnly || interview.status !== "ready") return;
@@ -832,7 +902,9 @@ function Workspace({ session, prompt }) {
     return node?.type === "pointNode" ? "Open end" : node?.data.label || "Component";
   };
 
-  const saveLabel = readOnly ? "Read-only" : { saved: "Saved", saving: "Saving…", error: "Offline, retrying", conflict: "Not saved", "signed-out": "Signed out" }[saveState];
+  const saveLabel = readOnly ? "Read-only" : guest
+    ? (saveState === "local-failed" ? "Not saved" : "Saved in this browser")
+    : { saved: "Saved", saving: "Saving…", error: "Offline, retrying", conflict: "Not saved", "signed-out": "Signed out" }[saveState];
 
   // First canvas visit for this signed-in account. The brief (when a round is new)
   // finishes first, then the walkthrough runs once and stays dismissed.
@@ -891,9 +963,9 @@ function Workspace({ session, prompt }) {
           <span className="header-v-divider" />
           {readOnly
             ? <button className="workspace-exit" data-tour="finish" onClick={reopenRound}><RotateCcw size={13} /> Reopen round</button>
-            : <button className="workspace-exit" data-tour="finish" onClick={finishRound}><CircleCheck size={13} /> Finish round</button>}
+            : <button className="workspace-exit" data-tour="finish" onClick={finishRound}><CircleCheck size={13} /> {guest ? "Submit" : "Finish round"}</button>}
           <button className="workspace-exit" onClick={exitRound}><ArrowLeft size={13} /> Exit</button>
-          <UserMenu compact />
+          {guest ? <button className="workspace-exit" onClick={guestSignIn}>Sign in</button> : <UserMenu compact />}
         </div>
       </header>
 
@@ -901,6 +973,11 @@ function Workspace({ session, prompt }) {
       {saveState === "signed-out" && <div className="workspace-banner error">Your session ended, so changes aren't being saved. <button onClick={() => navigate(`/signin?next=${encodeURIComponent(`/workspace/${session.id}`)}`)}>Sign in again</button></div>}
       {readOnly && <div className="workspace-banner">This round is completed and read-only. <button onClick={reopenRound}>Reopen to keep editing</button></div>}
       {smallScreenNotice && <div className="workspace-banner info">Designing works best on a laptop or tablet. Your work saves automatically, so you can switch devices anytime. <button onClick={() => { setSmallScreenNotice(false); writeSessionFlag("designrounds:small-screen-dismissed", "1"); }}>Got it</button></div>}
+      {guest && !guestStorageFailed && <div className="workspace-banner info">You're designing without an account. Your work is saved in this browser. <button onClick={guestSignIn}>Sign in to submit it</button></div>}
+      {guest && guestStorageFailed && <div className="workspace-banner error">This browser isn't letting us save your design (private browsing or full storage). Sign in before you leave so it isn't lost. <button onClick={guestSignIn}>Sign in</button></div>}
+      {guestImported && !readOnly && saveState !== "error" && <div className="workspace-banner info"><Upload size={14} /> The design you made before signing in is now in your account. <button className="banner-dismiss" onClick={() => setGuestImported(false)}>Dismiss</button></div>}
+      {guestImported && saveState === "error" && <div className="workspace-banner error">Your design from before signing in isn't in your account yet. It's still kept in this browser and we'll keep trying.</div>}
+      {guestOffer && !readOnly && <div className="workspace-banner info"><Upload size={14} /> You drew a different design for this round before signing in. <button onClick={importGuestOffer}>Use that design</button><button className="banner-dismiss" onClick={keepAccountDesign}>Keep this one</button></div>}
       {legacy && !readOnly && <div className="workspace-banner info"><Upload size={14} /> We found a design for this round saved in this browser before accounts existed. <button onClick={importLegacy}>Import it</button><button className="banner-dismiss" onClick={() => setLegacy(null)}>Dismiss</button></div>}
 
       <div className="workspace-body" style={{
@@ -1043,7 +1120,8 @@ function Workspace({ session, prompt }) {
 
         {panelOpen && <PanelResizer side="right" label={`Resize ${panelTab === "review" ? "review" : "interviewer"} panel`} width={panelWidth} onResize={setPanelWidth}
           {...SIDE_PANEL_WIDTH} defaultWidth={panelTab === "review" ? SIDE_PANEL_WIDTH.reviewWidth : SIDE_PANEL_WIDTH.defaultWidth} />}
-        {panelOpen && (
+        {panelOpen && guest && <GuestSidePanel onClose={togglePanel} onSignIn={guestSignIn} />}
+        {panelOpen && !guest && (
           <SidePanel tab={panelTab} onTab={setPanelTab} onClose={togglePanel} interview={interview} unread={unread}
             selected={attached} onClearSelected={() => setDetachedId(selectedComponent?.id ?? null)} sessionId={session.id} roundFinished={readOnly} onFocusNode={focusNode} labelFor={labelFor} promptTrack={prompt.track}
             sessionKind={session.sessionKind} nugget={nuggetMeta} promptId={session.promptId} onFinishRound={finishRound}
@@ -1051,6 +1129,7 @@ function Workspace({ session, prompt }) {
         )}
       </div>
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
+      {guestSubmitOpen && <GuestSubmitDialog promptId={session.promptId} onCancel={() => setGuestSubmitOpen(false)} />}
       {finishOpen && <FinishRoundDialog sessionId={session.id} isNugget={isNugget} size={designSize(nodes, edges)} onCancel={() => setFinishOpen(false)} onFinish={confirmFinish} />}
       {showPrompt && isNugget && nuggetMeta && <NuggetBriefModal nugget={nuggetMeta} parentPrompt={prompt} onClose={() => setShowPrompt(false)} />}
       {showPrompt && !(isNugget && nuggetMeta) && <PromptModal prompt={prompt} fresh={nodes.length === 0} onClose={() => setShowPrompt(false)} />}
@@ -1122,4 +1201,21 @@ function readLegacyCanvas(promptId) {
   } catch {
     return null;
   }
+}
+
+// How a signed-in round takes a browser draft made before sign-in: "auto" when the round
+// is empty (the draft becomes the design), "ask" when it already has a different design,
+// nothing when there is no draft. A draft the server already has is just removed.
+function planGuestImport(promptId, session) {
+  if (!session?.id || session.status !== "in_progress") return null;
+  const draft = readGuestDraft(promptId);
+  if (!draft) return null;
+  const current = session.diagram;
+  if (!current?.nodes?.length) return { mode: "auto", diagram: draft.diagram };
+  // Both are stored as the canvas serialized them, so comparing them as stored is enough.
+  if (sameDiagram({ nodes: current.nodes, edges: current.edges ?? [] }, { nodes: draft.diagram.nodes, edges: draft.diagram.edges })) {
+    clearGuestDraft(promptId);
+    return null;
+  }
+  return { mode: "ask", diagram: draft.diagram };
 }
