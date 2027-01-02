@@ -374,7 +374,8 @@ function RoleRounds() {
                   <p className="lp-qcard-tags"><span className={prompt.access === "free" ? "lp-tag lp-tag-free" : "lp-tag"}>{prompt.access === "free" ? "Free" : plus ? "Unlocked" : "Plus"}</span><span>{prompt.difficulty}</span><span>{prompt.minutes} min</span></p>
                   <h3><Link to={roundPath(prompt.id)}>{shortTitle(prompt.title)}</Link></h3>
                   <p className="lp-qcard-desc">{prompt.description}</p>
-                  <span className="lp-qcard-go" aria-hidden="true"><ArrowRight size={16} /></span>
+                  {/* Its own link: on hover the arrow moves, which lifts it above the card-wide title link. */}
+                  <Link className="lp-qcard-go" to={roundPath(prompt.id)} tabIndex={-1} aria-hidden="true"><ArrowRight size={16} /></Link>
                 </li>
               ))}
             </ul>
