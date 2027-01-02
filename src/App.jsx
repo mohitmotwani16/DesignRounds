@@ -81,9 +81,12 @@ const isAccountPath = (path) => path === "/welcome" || path === "/profile" || pa
 
 // Account pages are kept out of analytics recordings (src/analytics.js). The wrapper is
 // always rendered, so moving between public and account pages doesn't remount the page.
+// A visitor's design on /try/<id> (issue #147) is their own work too.
+const isGuestRoundPath = (path) => /^\/try\/[a-z0-9-]+$/.test(path);
+
 function RouteArea() {
   const { path } = useRoute();
-  const zone = isAccountPath(path) ? PRIVATE_ZONE : { style: PRIVATE_ZONE.style };
+  const zone = isAccountPath(path) || isGuestRoundPath(path) ? PRIVATE_ZONE : { style: PRIVATE_ZONE.style };
   return <div {...zone}><Routes /></div>;
 }
 
@@ -113,7 +116,8 @@ function Routes() {
     prevRouteRef.current = raw;
   }, [raw, hash]);
 
-  // Practicing requires an account; browsing the catalog does not.
+  // Browsing needs no account, and neither does designing a free round: visitors get
+  // the canvas on /try/<id> and sign in when they submit (issue #147).
   const startPrompt = useCallback((promptId) => {
     const prompt = findPrompt(promptId);
     if (!prompt) return;
@@ -122,8 +126,12 @@ function Routes() {
       setLockedPromptId(promptId);
       return;
     }
+    if (prompt.access === "free" && auth.status === "signed-out") {
+      navigate(`/try/${promptId}`);
+      return;
+    }
     navigate(`/start/${promptId}`);
-  }, [auth.user]);
+  }, [auth.user, auth.status]);
 
   const lockRound = useCallback((promptId) => {
     track("plus_round_locked", { prompt_id: promptId, via: "nugget" });
@@ -175,6 +183,7 @@ function Routes() {
     );
   }
   if (path === "/workspace") return <Redirect to="/library" />;
+  if (isGuestRoundPath(path)) return <GuestRound promptId={path.slice("/try/".length)} />;
 
   return (
     <div className="site-shell site">
@@ -252,6 +261,24 @@ export function NotFound() {
 function Redirect({ to }) {
   useEffect(() => { navigate(safeNext(to), { replace: true }); }, [to]);
   return loadingScreen;
+}
+
+// A free round for a visitor: the canvas works, and the design stays in this browser
+// until they sign in (issue #147). Signed-in learners and Plus rounds go the usual way.
+function GuestRound({ promptId }) {
+  const auth = useAuth();
+  const prompt = findPrompt(promptId);
+  if (!prompt) return <NotFound />;
+  if (prompt.access !== "free") return <Redirect to={`/system-design/${promptId}`} />;
+  if (auth.status === "loading") return loadingScreen;
+  if (auth.status === "signed-in") return <Redirect to={`/start/${promptId}`} />;
+  return (
+    <RouteErrorBoundary>
+      <Suspense fallback={loadingScreen}>
+        <WorkspaceRoute guestPromptId={promptId} />
+      </Suspense>
+    </RouteErrorBoundary>
+  );
 }
 
 function StartNugget({ query }) {

@@ -172,6 +172,17 @@ try {
     assert.equal(anonymous.body.turnstileSiteKey, null);
   });
 
+  // Visitors design free rounds in the browser only (issue #147): nothing they can do
+  // without an account reaches a session, the interviewer or a review.
+  await step("guest rounds stay in the browser", async () => {
+    const freeRound = prompts.find((entry) => entry.access === "free");
+    const fakeId = crypto.randomUUID();
+    assert.equal((await call("POST", "/api/v1/sessions", { promptId: freeRound.id })).status, 401, "a visitor can't create a session");
+    assert.equal((await call("PUT", `/api/v1/sessions/${fakeId}/diagram`, { version: 0, diagram: { nodes: [], edges: [] } })).status, 401);
+    assert.equal((await call("POST", `/api/v1/sessions/${fakeId}/reviews`, { requestId: crypto.randomUUID() })).status, 401, "reviews need an account");
+    assert.equal((await call("POST", `/api/v1/sessions/${fakeId}/interview/messages`, { requestId: crypto.randomUUID(), content: "hi" })).status, 401, "the interviewer needs an account");
+  });
+
   await step("google sign-in redirects when unconfigured", async () => {
     const response = await fetch(`${base}/api/v1/auth/google?next=/library`, { redirect: "manual" });
     assert.equal(response.status, 302);
@@ -448,6 +459,28 @@ try {
     const stale = await call("PUT", `/api/v1/sessions/${session.id}/diagram`, { version: session.diagramVersion, diagram });
     assert.equal(stale.status, 409, "a stale version must not overwrite newer work");
     assert.equal((await call("PATCH", `/api/v1/sessions/${session.id}`, { status: "completed" })).status, 200);
+  });
+
+  // After sign-in the workspace copies a design drawn as a visitor into the learner's
+  // round with one ordinary save (src/workspace/guestDraft.js, issue #147).
+  await step("a design drawn before sign-in imports into a new round", async () => {
+    const prompt = prompts.filter((entry) => entry.access === "free")[1];
+    const started = await call("POST", "/api/v1/sessions", { promptId: prompt.id });
+    assert.equal(started.status, 201);
+    const fresh = started.body.session;
+    assert.equal(fresh.diagram?.nodes?.length ?? 0, 0, "a new round starts empty, so the draft is taken without asking");
+    const draft = {
+      nodes: [
+        { id: "g1", type: "systemNode", position: { x: 0, y: 0 }, data: { kind: "client", label: "Browser" } },
+        { id: "g2", type: "systemNode", position: { x: 240, y: 0 }, data: { kind: "service", label: "API" } },
+      ],
+      edges: [{ id: "ge1", source: "g1", target: "g2" }],
+    };
+    const saved = await call("PUT", `/api/v1/sessions/${fresh.id}/diagram`, { version: fresh.diagramVersion, diagram: draft });
+    assert.equal(saved.status, 200);
+    const reloaded = (await call("GET", `/api/v1/sessions/${fresh.id}`)).body.session;
+    assert.deepEqual(reloaded.diagram.nodes.map((node) => node.id), ["g1", "g2"], "the imported design is in the account");
+    assert.equal((await call("DELETE", `/api/v1/sessions/${fresh.id}`)).status, 200);
   });
 
   await step("AI review (fake provider) and idempotent retry", async () => {

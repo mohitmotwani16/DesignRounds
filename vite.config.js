@@ -6,13 +6,15 @@ export default defineConfig(({ mode }) => {
   // PostHog is reached through /ingest, as in production (vercel.json rewrites).
   const posthogHost = loadEnv(mode, process.cwd(), "VITE_").VITE_POSTHOG_HOST || "https://us.i.posthog.com";
   const posthogAssets = posthogHost.replace(".i.posthog.com", "-assets.i.posthog.com");
+  // The API server's port (server/index.js reads PORT); API_PORT lets a second dev copy run beside the first.
+  const apiPort = process.env.API_PORT || "8787";
   return {
     plugins: [react(), guideExcerptsPlugin()],
     server: {
       proxy: {
         // Keep the browser's Host header so the API's same-origin check sees localhost:5173.
         "/api": {
-          target: "http://localhost:8787",
+          target: `http://localhost:${apiPort}`,
           changeOrigin: false,
           configure: (proxy) => {
             proxy.on("error", (_err, _req, res) => {
@@ -21,7 +23,7 @@ export default defineConfig(({ mode }) => {
               res.end(JSON.stringify({
                 error: {
                   code: "API_UNREACHABLE",
-                  message: "Can't reach the API server. Run npm run dev and wait until you see [api] listening on http://localhost:8787.",
+                  message: `Can't reach the API server. Run npm run dev and wait until you see [api] listening on http://localhost:${apiPort}.`,
                 },
               }));
             });
