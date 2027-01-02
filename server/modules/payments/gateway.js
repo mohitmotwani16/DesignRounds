@@ -40,11 +40,14 @@ function credentials() {
   const keyId = (process.env.RAZORPAY_KEY_ID ?? "").trim();
   const keySecret = (process.env.RAZORPAY_KEY_SECRET ?? "").trim();
   if (!keyId || !keySecret || !keyAllowed(keyId)) {
-    if (keyId && !warned) {
+    if (!warned) {
       warned = true;
-      console.error(keyMode(keyId) === "live"
-        ? `[payments] Refusing a live Razorpay key in the ${deploymentEnv} environment; use rzp_test_ keys here.`
-        : "[payments] RAZORPAY_KEY_ID is not a Razorpay key id (expected rzp_test_… or rzp_live_…).");
+      const missing = [!keyId && "RAZORPAY_KEY_ID", !keySecret && "RAZORPAY_KEY_SECRET"].filter(Boolean);
+      console.error(missing.length
+        ? `[payments] Payments are off in the ${deploymentEnv} environment: ${missing.join(" and ")} not set.`
+        : keyMode(keyId) === "live"
+          ? `[payments] Refusing a live Razorpay key in the ${deploymentEnv} environment; use rzp_test_ keys here.`
+          : "[payments] RAZORPAY_KEY_ID is not a Razorpay key id (expected rzp_test_… or rzp_live_…).");
     }
     return null;
   }
