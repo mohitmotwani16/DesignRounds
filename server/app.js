@@ -135,7 +135,7 @@ export async function createApp({ migrate = true, serveFrontend = true } = {}) {
       res.sendFile(file);
     });
     app.use(express.static(distDir, { redirect: false, maxAge: "1h" }));
-    app.get(/^\/(signin|welcome|profile|start-free|start\/.+|workspace\/.+)$/, (_req, res) => {
+    app.get(/^\/(signin|welcome|profile|start-free|start\/.+|workspace\/.+|try\/.+)$/, (_req, res) => {
       res.set("X-Robots-Tag", "noindex, nofollow").sendFile(path.join(distDir, "app.html"));
     });
     app.use((_req, res) => res.status(404).sendFile(path.join(distDir, "404.html")));
