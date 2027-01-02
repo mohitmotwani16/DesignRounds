@@ -343,7 +343,7 @@ export function routeMeta(path) {
     return {
       ...base,
       title: "DesignRounds Plus: AI Mock System Design Interviews with Feedback",
-      description: `Every system design round, a live AI interviewer you talk your design through with, and feedback on your design and your communication. Passes from ${startingPriceText()}.`,
+      description: `A live AI interviewer for every system design round, with feedback on your design and how you explain it. Passes from ${startingPriceText()}.`,
       jsonLd: [
         {
           "@context": "https://schema.org",
