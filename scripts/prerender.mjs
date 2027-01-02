@@ -139,6 +139,7 @@ Disallow: /profile
 Disallow: /start/
 Disallow: /start-free
 Disallow: /workspace/
+Disallow: /try/
 Disallow: /learn/write
 Disallow: /admin`;
 write("robots.txt", `User-agent: *

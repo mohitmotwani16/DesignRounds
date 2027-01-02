@@ -40,6 +40,8 @@ export function useInterview({ sessionId, plan, roundActive, structureKey, settl
   }, []);
 
   const load = useCallback(async () => {
+    // A visitor's round (issue #147) has no session: the interviewer needs an account.
+    if (!sessionId) { setData({ status: "guest" }); return; }
     try {
       const result = await api.getInterview(sessionId);
       setData({ status: "ready", turns: [], ...result, receivedAt: Date.now() });
