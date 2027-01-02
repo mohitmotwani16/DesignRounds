@@ -81,8 +81,8 @@ function PassPicker({ user, onPlus, onPaid }) {
 
       {onPlus && <p className="plus-pass-note">A new pass starts the day after your current access ends.</p>}
       <p className="plus-pass-terms">
-        One-time payment that doesn't renew. All purchases are final, except payment errors (<Link to="/refunds">refund policy</Link>).
-        Pay by UPI, card, netbanking or wallet, processed securely by Razorpay. Your invoice is emailed to you and kept under Orders on your profile.
+        Pay by UPI, card, netbanking or wallet. Your invoice is emailed to you and kept under Orders on your profile.
+        {" "}<Link to="/refunds">Refund policy</Link>
       </p>
     </div>
   );
